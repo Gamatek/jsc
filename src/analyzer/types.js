@@ -1,0 +1,454 @@
+export const PrimitiveType = Object.freeze({
+    NUMBER: "number",
+    BOOLEAN: "boolean",
+    STRING: "string",
+    VOID: "void",
+    NULL: "null",
+    UNDEFINED: "undefined",
+});
+
+export class SemanticError extends Error {
+    constructor(message, line, col) {
+        super(`Semantic error (${line}:${col}): ${message}`);
+        this.name = "SemanticError";
+        this.line = line;
+        this.col = col;
+    }
+}
+
+export const T_NUMBER = Object.freeze({ kind: "Concrete", name: PrimitiveType.NUMBER });
+export const T_BOOLEAN = Object.freeze({ kind: "Concrete", name: PrimitiveType.BOOLEAN });
+export const T_STRING = Object.freeze({ kind: "Concrete", name: PrimitiveType.STRING });
+export const T_VOID = Object.freeze({ kind: "Concrete", name: PrimitiveType.VOID });
+export const T_NULL = Object.freeze({ kind: "Concrete", name: PrimitiveType.NULL });
+export const T_UNDEFINED = Object.freeze({ kind: "Concrete", name: PrimitiveType.UNDEFINED });
+
+export const ARRAY_METHODS = new Set([
+    "push", "pop", "shift", "unshift", "reverse", "slice", "indexOf", "includes",
+    "join", "forEach", "map", "filter", "reduce", "some", "every", "sort",
+    "fill", "concat",
+]);
+
+export const STRING_ONLY_METHODS = new Set([
+    "substring", "startsWith", "endsWith", "trim", "toUpperCase", "toLowerCase",
+    "repeat", "split", "replace", "replaceAll", "charCodeAt",
+]);
+
+export const STRING_METHODS = new Set([
+    ...STRING_ONLY_METHODS, "slice", "indexOf", "includes",
+]);
+
+export const MATH_CONSTANTS = new Map([
+    ["PI", Math.PI],
+    ["E", Math.E],
+    ["LN2", Math.LN2],
+    ["LN10", Math.LN10],
+    ["LOG2E", Math.LOG2E],
+    ["LOG10E", Math.LOG10E],
+    ["SQRT2", Math.SQRT2],
+    ["SQRT1_2", Math.SQRT1_2],
+]);
+
+export const NUMBER_CONSTANTS = new Map([
+    ["MAX_SAFE_INTEGER", Number.MAX_SAFE_INTEGER],
+    ["MIN_SAFE_INTEGER", Number.MIN_SAFE_INTEGER],
+    ["MAX_VALUE", Number.MAX_VALUE],
+    ["MIN_VALUE", Number.MIN_VALUE],
+    ["EPSILON", Number.EPSILON],
+    ["NaN", Number.NaN],
+    ["POSITIVE_INFINITY", Number.POSITIVE_INFINITY],
+    ["NEGATIVE_INFINITY", Number.NEGATIVE_INFINITY],
+]);
+
+export const MATH_UNARY_METHODS = new Set([
+    "abs", "floor", "ceil", "round", "trunc", "sqrt",
+    "sin", "cos", "tan", "log", "log2", "log10", "exp", "sign",
+]);
+
+export function isNullishType(t) {
+    return t.kind === "Concrete" && (t.name === PrimitiveType.NULL || t.name === PrimitiveType.UNDEFINED);
+}
+
+export function createErrorType(open = false) {
+    return {
+        kind: "Object",
+        fields: new Map([
+            ["message", T_STRING],
+            ["name", T_STRING],
+        ]),
+        open,
+        redirect: null,
+    };
+}
+
+export function safeLlvmMember(name) {
+    return name.replace(/^#/, "priv_");
+}
+
+export class Scope {
+    constructor(parent = null) {
+        this.parent = parent;
+        this.variables = new Map();
+    }
+
+    define(name, symbol, line, col) {
+        if (this.variables.has(name)) {
+            throw new SemanticError(`Variable '${name}' is already declared in this scope`, line, col);
+        }
+        this.variables.set(name, symbol);
+    }
+
+    lookup(name) {
+        if (this.variables.has(name)) {
+            return this.variables.get(name);
+        }
+        return this.parent ? this.parent.lookup(name) : null;
+    }
+}
+
+export function resolve(type) {
+    if (type.kind === "TypeVar" && type.instance !== null) {
+        type.instance = resolve(type.instance);
+        return type.instance;
+    }
+    if (type.kind === "Object" && type.redirect !== null) {
+        type.redirect = resolve(type.redirect);
+        return type.redirect;
+    }
+    return type;
+}
+
+export function occursIn(typeVar, type) {
+    const t = resolve(type);
+    if (t === typeVar) return true;
+    if (t.kind === "Array") return occursIn(typeVar, t.elem);
+    if (t.kind === "Map") return occursIn(typeVar, t.key) || occursIn(typeVar, t.val);
+    if (t.kind === "Set") return occursIn(typeVar, t.elem);
+    if (t.kind === "Promise") return occursIn(typeVar, t.value);
+    if (t.kind === "Nullable") return occursIn(typeVar, t.inner);
+    if (t.kind === "Object") {
+        for (const v of t.fields.values()) {
+            if (occursIn(typeVar, v)) return true;
+        }
+        return false;
+    }
+    if (t.kind === "Fn") {
+        return t.params.some((p) => occursIn(typeVar, p)) || occursIn(typeVar, t.ret);
+    }
+    return false;
+}
+
+export function lookupClassField(classInfo, propName) {
+    let cur = classInfo;
+    while (cur !== null) {
+        if (cur.ownFields.has(propName)) return cur.ownFields.get(propName);
+        cur = cur.superClass;
+    }
+    return null;
+}
+
+export function lookupClassMethod(classInfo, methodName) {
+    let cur = classInfo;
+    while (cur !== null) {
+        if (cur.methods.has(methodName)) return cur.methods.get(methodName);
+        cur = cur.superClass;
+    }
+    return null;
+}
+
+export function lookupClassGetter(classInfo, propName) {
+    let cur = classInfo;
+    while (cur !== null) {
+        if (cur.getters.has(propName)) return cur.getters.get(propName);
+        cur = cur.superClass;
+    }
+    return null;
+}
+
+export function lookupClassSetter(classInfo, propName) {
+    let cur = classInfo;
+    while (cur !== null) {
+        if (cur.setters.has(propName)) return cur.setters.get(propName);
+        cur = cur.superClass;
+    }
+    return null;
+}
+
+export function isSubclassOf(child, ancestor) {
+    let cur = child;
+    while (cur !== null) {
+        if (cur === ancestor) return true;
+        cur = cur.superClass;
+    }
+    return false;
+}
+
+export function formatType(type) {
+    const t = resolve(type);
+    if (t.kind === "Concrete") return t.name;
+    if (t.kind === "Class") return t.classInfo.name;
+    if (t.kind === "Array") return `Array<${formatType(t.elem)}>`;
+    if (t.kind === "Map") return `Map<${formatType(t.key)}, ${formatType(t.val)}>`;
+    if (t.kind === "Set") return `Set<${formatType(t.elem)}>`;
+    if (t.kind === "Promise") return `Promise<${formatType(t.value)}>`;
+    if (t.kind === "Nullable") return `Nullable<${formatType(t.inner)}>`;
+    if (t.kind === "Object") {
+        const parts = [];
+        for (const [k, v] of t.fields.entries()) {
+            parts.push(`${k}: ${formatType(v)}`);
+        }
+        return `{ ${parts.join(", ")} }`;
+    }
+    if (t.kind === "Fn") {
+        return `(${t.params.map(formatType).join(", ")}) => ${formatType(t.ret)}`;
+    }
+    return `<unknown #${t.id}>`;
+}
+
+export function unify(a, b, node) {
+    const t1 = resolve(a);
+    const t2 = resolve(b);
+
+    if (t1 === t2) return;
+
+    if (t1.kind === "TypeVar") {
+        if (occursIn(t1, t2)) {
+            throw new SemanticError("Infinite recursive type detected", node.line, node.col);
+        }
+        t1.instance = t2;
+        return;
+    }
+
+    if (t2.kind === "TypeVar") {
+        if (occursIn(t2, t1)) {
+            throw new SemanticError("Infinite recursive type detected", node.line, node.col);
+        }
+        t2.instance = t1;
+        return;
+    }
+
+    if (t1.kind === "Concrete" && t2.kind === "Concrete" && t1.name === t2.name) {
+        return;
+    }
+
+    if (t1.kind === "Class" && t2.kind === "Class") {
+        if (t1.classInfo === t2.classInfo || isSubclassOf(t2.classInfo, t1.classInfo)) {
+            return;
+        }
+        throw new SemanticError(
+            `Type mismatch: expected '${t1.classInfo.name}', got '${t2.classInfo.name}'`,
+            node.line,
+            node.col
+        );
+    }
+
+    if (t1.kind === "Object" && t1.open && t2.kind === "Class") {
+        for (const [k, v1] of t1.fields.entries()) {
+            const fieldType = lookupClassField(t2.classInfo, k);
+            if (!fieldType) {
+                throw new SemanticError(
+                    `Property '${k}' does not exist on class '${t2.classInfo.name}'`,
+                    node.line,
+                    node.col
+                );
+            }
+            unify(v1, fieldType, node);
+        }
+        t1.redirect = t2;
+        return;
+    }
+
+    if (t2.kind === "Object" && t2.open && t1.kind === "Class") {
+        for (const [k, v2] of t2.fields.entries()) {
+            const fieldType = lookupClassField(t1.classInfo, k);
+            if (!fieldType) {
+                throw new SemanticError(
+                    `Property '${k}' does not exist on class '${t1.classInfo.name}'`,
+                    node.line,
+                    node.col
+                );
+            }
+            unify(fieldType, v2, node);
+        }
+        t2.redirect = t1;
+        return;
+    }
+
+    if (t1.kind === "Array" && t2.kind === "Array") {
+        const e1 = resolve(t1.elem);
+        const e2 = resolve(t2.elem);
+        if (e1.kind === "Nullable" && e2.kind !== "Nullable" && e2.kind !== "TypeVar") {
+            unify(e1.inner, e2, node);
+            t2.elem = e1;
+            return;
+        }
+        if (e2.kind === "Nullable" && e1.kind !== "Nullable" && e1.kind !== "TypeVar") {
+            unify(e2.inner, e1, node);
+            t1.elem = e2;
+            return;
+        }
+        unify(t1.elem, t2.elem, node);
+        return;
+    }
+
+    if (t1.kind === "Map" && t2.kind === "Map") {
+        unify(t1.key, t2.key, node);
+        unify(t1.val, t2.val, node);
+        return;
+    }
+
+    if (t1.kind === "Set" && t2.kind === "Set") {
+        unify(t1.elem, t2.elem, node);
+        return;
+    }
+
+    if (t1.kind === "Promise" && t2.kind === "Promise") {
+        unify(t1.value, t2.value, node);
+        return;
+    }
+
+    if (t1.kind === "Nullable" && t2.kind === "Nullable") {
+        unify(t1.inner, t2.inner, node);
+        return;
+    }
+
+    if (t1.kind === "Nullable" && isNullishType(t2)) return;
+    if (t2.kind === "Nullable" && isNullishType(t1)) return;
+
+    if (t1.kind === "Nullable" && !isNullishType(t2) && t2.kind !== "TypeVar") {
+        unify(t1.inner, t2, node);
+        return;
+    }
+    if (t2.kind === "Nullable" && !isNullishType(t1) && t1.kind !== "TypeVar") {
+        unify(t2.inner, t1, node);
+        return;
+    }
+
+    if (t1.kind === "Object" && t2.kind === "Object") {
+        if (t1.open && t2.open) {
+            for (const [k, v2] of t2.fields.entries()) {
+                if (t1.fields.has(k)) {
+                    unify(t1.fields.get(k), v2, node);
+                } else {
+                    t1.fields.set(k, v2);
+                }
+            }
+            t2.redirect = t1;
+            return;
+        }
+
+        if (t1.open && !t2.open) {
+            for (const [k, v1] of t1.fields.entries()) {
+                if (!t2.fields.has(k)) {
+                    throw new SemanticError(
+                        `Property '${k}' does not exist on object type '${formatType(t2)}'`,
+                        node.line,
+                        node.col
+                    );
+                }
+                unify(v1, t2.fields.get(k), node);
+            }
+            t1.redirect = t2;
+            return;
+        }
+
+        if (!t1.open && t2.open) {
+            for (const [k, v2] of t2.fields.entries()) {
+                if (!t1.fields.has(k)) {
+                    throw new SemanticError(
+                        `Property '${k}' does not exist on object type '${formatType(t1)}'`,
+                        node.line,
+                        node.col
+                    );
+                }
+                unify(t1.fields.get(k), v2, node);
+            }
+            t2.redirect = t1;
+            return;
+        }
+
+        if (t1.fields.size !== t2.fields.size) {
+            throw new SemanticError(
+                `Type mismatch: expected '${formatType(t1)}', got '${formatType(t2)}'`,
+                node.line,
+                node.col
+            );
+        }
+        for (const [k, v1] of t1.fields.entries()) {
+            if (!t2.fields.has(k)) {
+                throw new SemanticError(
+                    `Type mismatch: expected '${formatType(t1)}', got '${formatType(t2)}'`,
+                    node.line,
+                    node.col
+                );
+            }
+            unify(v1, t2.fields.get(k), node);
+        }
+        return;
+    }
+
+    if (t1.kind === "Fn" && t2.kind === "Fn") {
+        if (t1.params.length !== t2.params.length) {
+            throw new SemanticError(
+                `Function arity mismatch: expected ${t1.params.length} parameter(s), got ${t2.params.length}`,
+                node.line,
+                node.col
+            );
+        }
+        for (let i = 0; i < t1.params.length; i++) {
+            unify(t1.params[i], t2.params[i], node);
+        }
+        unify(t1.ret, t2.ret, node);
+        return;
+    }
+
+    throw new SemanticError(
+        `Type mismatch: expected '${formatType(t1)}', got '${formatType(t2)}'`,
+        node.line,
+        node.col
+    );
+}
+
+export function finalizeType(raw, node, errMsg) {
+    const t = resolve(raw);
+    if (t.kind === "Concrete") return t.name;
+    if (t.kind === "Class") return { kind: "Class", classInfo: t.classInfo };
+    if (t.kind === "Array") {
+        return { kind: "Array", elem: finalizeType(t.elem, node, errMsg) };
+    }
+    if (t.kind === "Map") {
+        return {
+            kind: "Map",
+            key: finalizeType(t.key, node, errMsg),
+            val: finalizeType(t.val, node, errMsg),
+        };
+    }
+    if (t.kind === "Set") {
+        return { kind: "Set", elem: finalizeType(t.elem, node, errMsg) };
+    }
+    if (t.kind === "Promise") {
+        return { kind: "Promise", value: finalizeType(t.value, node, errMsg) };
+    }
+    if (t.kind === "Nullable") {
+        const inner = resolve(t.inner);
+        if (inner.kind === "TypeVar") {
+            return { kind: "Nullable", inner: PrimitiveType.VOID };
+        }
+        return { kind: "Nullable", inner: finalizeType(t.inner, node, errMsg) };
+    }
+    if (t.kind === "Object") {
+        const fields = new Map();
+        for (const [k, v] of t.fields.entries()) {
+            fields.set(k, finalizeType(v, node, errMsg));
+        }
+        return { kind: "Object", fields, getterKeys: t.getterKeys ?? new Set() };
+    }
+    if (t.kind === "Fn") {
+        return {
+            kind: "Fn",
+            params: t.params.map((p) => finalizeType(p, node, errMsg)),
+            ret: finalizeType(t.ret, node, errMsg),
+        };
+    }
+    throw new SemanticError(errMsg, node ? node.line : 0, node ? node.col : 0);
+}

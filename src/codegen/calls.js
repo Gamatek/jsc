@@ -1,0 +1,1183 @@
+import { PrimitiveType } from "../analyzer.js";
+import { alignOf, getStructLayout, sizeOf, toLlvmType } from "./layout.js";
+
+export function emitCallExpr(fn, expr) {
+    const {
+        emit,
+        emitLabel,
+        emitAlloca,
+        freshTemp,
+        freshLabel,
+        freshName,
+        internString,
+        emitSymPtr,
+        emitExpression,
+        promises,
+        values,
+    } = fn;
+    const { emitCoerceValue, emitPrintValue, emitEquals, emitKeyToBits, emitJsonStringify, emitToString } = values;
+
+    if (expr.isBuiltinConsoleLog) {
+        const evaluated = expr.args.map((arg) => ({
+            val: emitExpression(arg),
+            type: arg.inferredType,
+        }));
+        if (expr.consoleStderr) {
+            emit("call void @js_set_stderr(i1 true)");
+        }
+        for (let i = 0; i < evaluated.length; i++) {
+            if (i > 0) emit("call void @js_print_space()");
+            emitPrintValue(evaluated[i].val, evaluated[i].type, false);
+        }
+        emit("call void @js_print_newline()");
+        if (expr.consoleStderr) {
+            emit("call void @js_set_stderr(i1 false)");
+        }
+        return null;
+    }
+
+    if (expr.mathMethod) {
+        const m = expr.mathMethod;
+        if (m === "random") {
+            const tmp = freshTemp("rnd");
+            emit(`${tmp} = call double @js_math_random()`);
+            return tmp;
+        }
+        if (m === "pow") {
+            const a = emitExpression(expr.args[0]);
+            const b = emitExpression(expr.args[1]);
+            const tmp = freshTemp("pow");
+            emit(`${tmp} = call double @js_pow(double ${a}, double ${b})`);
+            return tmp;
+        }
+        if (m === "min" || m === "max") {
+            let acc = emitExpression(expr.args[0]);
+            for (let i = 1; i < expr.args.length; i++) {
+                const rhs = emitExpression(expr.args[i]);
+                const next = freshTemp(m);
+                emit(`${next} = call double @js_math_${m}(double ${acc}, double ${rhs})`);
+                acc = next;
+            }
+            return acc;
+        }
+        const argVal = emitExpression(expr.args[0]);
+        const tmp = freshTemp(m);
+        emit(`${tmp} = call double @js_math_${m}(double ${argVal})`);
+        return tmp;
+    }
+
+    if (expr.promiseStatic === "resolve") {
+        const valType = expr.inferredType.value;
+        const valBytes = valType === PrimitiveType.VOID ? 0 : sizeOf(valType);
+        const pPtr = freshTemp("prom");
+        emit(`${pPtr} = call ptr @js_promise_new(i64 ${valBytes})`);
+        if (valType !== PrimitiveType.VOID) {
+            const val = emitExpression(expr.args[0]);
+            const slot = freshTemp("pslot");
+            emit(`${slot} = call ptr @js_promise_fulfill_slot(ptr ${pPtr})`);
+            emit(`store ${toLlvmType(valType)} ${val}, ptr ${slot}, align ${alignOf(valType)}`);
+        }
+        emit(`call void @js_promise_notify_fulfilled(ptr ${pPtr})`);
+        return pPtr;
+    }
+
+    if (expr.promiseStatic === "reject") {
+        const valType = expr.inferredType.value;
+        const valBytes = valType === PrimitiveType.VOID ? 0 : sizeOf(valType);
+        const pPtr = freshTemp("prom");
+        const errVal = emitExpression(expr.args[0]);
+        emit(`${pPtr} = call ptr @js_promise_new(i64 ${valBytes})`);
+        emit(`call void @js_promise_reject(ptr ${pPtr}, ptr ${errVal})`);
+        return pPtr;
+    }
+
+    if (expr.promiseMethod) {
+        const pPtr = emitExpression(expr.promiseObject);
+        const cbVal = emitExpression(expr.args[0]);
+        const inValType = expr.promiseObject.inferredType.value;
+        const outValType = expr.inferredType.value;
+        const outBytes = outValType === PrimitiveType.VOID ? 0 : sizeOf(outValType);
+
+        const nextP = freshTemp("nprom");
+        emit(`${nextP} = call ptr @js_promise_new(i64 ${outBytes})`);
+
+        const hasRejectCb = expr.promiseMethod === "then" && expr.args.length === 2;
+        const tenvSize = hasRejectCb ? 48 : 32;
+        const tenv = freshTemp("tenv");
+        emit(`${tenv} = call ptr @js_alloc(i64 ${tenvSize})`);
+        const s0 = freshTemp("ts0");
+        const s1 = freshTemp("ts1");
+        const s2 = freshTemp("ts2");
+        emit(`${s0} = getelementptr inbounds i8, ptr ${tenv}, i64 0`);
+        emit(`store ptr ${pPtr}, ptr ${s0}, align 8`);
+        emit(`${s1} = getelementptr inbounds i8, ptr ${tenv}, i64 8`);
+        emit(`store ptr ${nextP}, ptr ${s1}, align 8`);
+        emit(`${s2} = getelementptr inbounds i8, ptr ${tenv}, i64 16`);
+        emit(`store { ptr, ptr } ${cbVal}, ptr ${s2}, align 8`);
+        if (hasRejectCb) {
+            const rejCbVal = emitExpression(expr.args[1]);
+            const s3 = freshTemp("ts3");
+            emit(`${s3} = getelementptr inbounds i8, ptr ${tenv}, i64 32`);
+            emit(`store { ptr, ptr } ${rejCbVal}, ptr ${s3}, align 8`);
+        }
+
+        const helperName = expr.promiseMethod === "then"
+            ? promises.emitThenHelper(inValType, expr.args[0].inferredType.ret, expr.callbackArity, outValType, expr.flattensPromise, hasRejectCb, expr.rejectCallbackArity ?? 1)
+            : promises.emitCatchHelper(outValType, expr.callbackArity);
+
+        emit(`call void @js_promise_add_reaction(ptr ${pPtr}, ptr ${helperName}, ptr ${tenv}, ptr ${nextP})`);
+        return nextP;
+    }
+
+    if (expr.isArrayIsArray) {
+        emitExpression(expr.args[0]);
+        return expr.isArrayResult ? "true" : "false";
+    }
+
+    if (expr.arrayFromMode) {
+        const outElemType = expr.inferredType.elem;
+        const outElemLlvm = toLlvmType(outElemType);
+        const outElemAlign = alignOf(outElemType);
+        const outArr = freshTemp("afrom");
+
+        if (expr.arrayFromMode === "arrayLike") {
+            const srcObj = emitExpression(expr.args[0]);
+            const srcLayout = getStructLayout(expr.args[0].inferredType);
+            const lenInfo = srcLayout.fieldMap.get("length");
+            const lenPtr = freshTemp("lfptr");
+            const lenD = freshTemp("lend");
+            const lenI64 = freshTemp("leni");
+            emit(`${lenPtr} = getelementptr inbounds i8, ptr ${srcObj}, i64 ${lenInfo.offset}`);
+            emit(`${lenD} = load double, ptr ${lenPtr}, align 8`);
+            emit(`${lenI64} = call i64 @js_to_index(double ${lenD})`);
+            emit(`${outArr} = call ptr @js_array_new_sized(i64 ${sizeOf(outElemType)}, i64 ${lenI64})`);
+
+            if (expr.args.length === 2) {
+                const cbVal = emitExpression(expr.args[1]);
+                const fnPtr = freshTemp("af_fn");
+                const envPtr = freshTemp("af_env");
+                emit(`${fnPtr} = extractvalue { ptr, ptr } ${cbVal}, 0`);
+                emit(`${envPtr} = extractvalue { ptr, ptr } ${cbVal}, 1`);
+
+                const idxPtr = emitAlloca(freshName("af_idx"), PrimitiveType.STRING);
+                emit(`store i64 0, ptr ${idxPtr}, align 8`);
+                const condLabel = freshLabel("af_cond");
+                const bodyLabel = freshLabel("af_body");
+                const doneLabel = freshLabel("af_done");
+
+                emit(`br label %${condLabel}`);
+                emitLabel(condLabel);
+                const curIdx = freshTemp("afi");
+                const more = freshTemp("afm");
+                emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+                emit(`${more} = icmp slt i64 ${curIdx}, ${lenI64}`);
+                emit(`br i1 ${more}, label %${bodyLabel}, label %${doneLabel}`);
+
+                emitLabel(bodyLabel);
+                const cbArgs = [`ptr ${envPtr}`];
+                if (expr.callbackArity >= 1) cbArgs.push("i8 2");
+                if (expr.callbackArity >= 2) {
+                    const idxD = freshTemp("afi_d");
+                    emit(`${idxD} = sitofp i64 ${curIdx} to double`);
+                    cbArgs.push(`double ${idxD}`);
+                }
+                const itemVal = freshTemp("af_val");
+                const slot = freshTemp("af_slot");
+                emit(`${itemVal} = call ${outElemLlvm} ${fnPtr}(${cbArgs.join(", ")})`);
+                emit(`${slot} = call ptr @js_array_elem_ptr(ptr ${outArr}, i64 ${curIdx})`);
+                emit(`store ${outElemLlvm} ${itemVal}, ptr ${slot}, align ${outElemAlign}`);
+
+                const nextIdx = freshTemp("af_next");
+                emit(`${nextIdx} = add i64 ${curIdx}, 1`);
+                emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+                emit(`br label %${condLabel}`);
+                emitLabel(doneLabel);
+            }
+            return outArr;
+        }
+
+        const srcArr = emitExpression(expr.args[0]);
+        const lenI64 = freshTemp("alen");
+        emit(`${lenI64} = call i64 @js_array_length_i64(ptr ${srcArr})`);
+        if (expr.args.length === 1) {
+            emit(`${outArr} = call ptr @js_array_slice(ptr ${srcArr}, double 0.0, i1 false, double 0.0)`);
+            return outArr;
+        }
+
+        const srcElemType = expr.args[0].inferredType.elem;
+        const srcElemLlvm = toLlvmType(srcElemType);
+        const srcElemAlign = alignOf(srcElemType);
+        emit(`${outArr} = call ptr @js_array_new_sized(i64 ${sizeOf(outElemType)}, i64 ${lenI64})`);
+        const cbVal = emitExpression(expr.args[1]);
+        const fnPtr = freshTemp("af_fn");
+        const envPtr = freshTemp("af_env");
+        emit(`${fnPtr} = extractvalue { ptr, ptr } ${cbVal}, 0`);
+        emit(`${envPtr} = extractvalue { ptr, ptr } ${cbVal}, 1`);
+
+        const idxPtr = emitAlloca(freshName("af_idx"), PrimitiveType.STRING);
+        emit(`store i64 0, ptr ${idxPtr}, align 8`);
+        const condLabel = freshLabel("af_cond");
+        const bodyLabel = freshLabel("af_body");
+        const doneLabel = freshLabel("af_done");
+
+        emit(`br label %${condLabel}`);
+        emitLabel(condLabel);
+        const curIdx = freshTemp("afi");
+        const more = freshTemp("afm");
+        emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+        emit(`${more} = icmp slt i64 ${curIdx}, ${lenI64}`);
+        emit(`br i1 ${more}, label %${bodyLabel}, label %${doneLabel}`);
+
+        emitLabel(bodyLabel);
+        const cbArgs = [`ptr ${envPtr}`];
+        if (expr.callbackArity >= 1) {
+            const sptr = freshTemp("afsptr");
+            const sval = freshTemp("afsval");
+            emit(`${sptr} = call ptr @js_array_elem_ptr(ptr ${srcArr}, i64 ${curIdx})`);
+            emit(`${sval} = load ${srcElemLlvm}, ptr ${sptr}, align ${srcElemAlign}`);
+            cbArgs.push(`${srcElemLlvm} ${sval}`);
+        }
+        if (expr.callbackArity >= 2) {
+            const idxD = freshTemp("afi_d");
+            emit(`${idxD} = sitofp i64 ${curIdx} to double`);
+            cbArgs.push(`double ${idxD}`);
+        }
+        const itemVal = freshTemp("af_val");
+        const slot = freshTemp("af_slot");
+        emit(`${itemVal} = call ${outElemLlvm} ${fnPtr}(${cbArgs.join(", ")})`);
+        emit(`${slot} = call ptr @js_array_elem_ptr(ptr ${outArr}, i64 ${curIdx})`);
+        emit(`store ${outElemLlvm} ${itemVal}, ptr ${slot}, align ${outElemAlign}`);
+
+        const nextIdx = freshTemp("af_next");
+        emit(`${nextIdx} = add i64 ${curIdx}, 1`);
+        emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+        emit(`br label %${condLabel}`);
+        emitLabel(doneLabel);
+        return outArr;
+    }
+
+    if (expr.isJsonStringify) {
+        const arg = expr.args[0];
+        const val = emitExpression(arg);
+        return emitJsonStringify(val, arg.inferredType);
+    }
+
+    if (expr.mapMethod) {
+        const mapPtr = emitExpression(expr.mapObject);
+        const mapType = expr.mapObject.inferredType;
+        const m = expr.mapMethod;
+
+        if (m === "clear") {
+            emit(`call void @js_map_clear(ptr ${mapPtr})`);
+            return null;
+        }
+        const keyVal = emitExpression(expr.args[0]);
+        const keyBits = emitKeyToBits(keyVal, mapType.key);
+
+        if (m === "has") {
+            const tmp = freshTemp("mhas");
+            emit(`${tmp} = call i1 @js_map_has(ptr ${mapPtr}, i64 ${keyBits})`);
+            return tmp;
+        }
+        if (m === "delete") {
+            const tmp = freshTemp("mdel");
+            emit(`${tmp} = call i1 @js_map_delete(ptr ${mapPtr}, i64 ${keyBits})`);
+            return tmp;
+        }
+        if (m === "get") {
+            const slot = freshTemp("mslot");
+            const tmp = freshTemp("mval");
+            emit(`${slot} = call ptr @js_map_get_slot(ptr ${mapPtr}, i64 ${keyBits})`);
+            emit(`${tmp} = load ${toLlvmType(mapType.val)}, ptr ${slot}, align ${alignOf(mapType.val)}`);
+            return tmp;
+        }
+        if (m === "set") {
+            const val = emitExpression(expr.args[1]);
+            const slot = freshTemp("mslot");
+            emit(`${slot} = call ptr @js_map_set_slot(ptr ${mapPtr}, i64 ${keyBits})`);
+            emit(`store ${toLlvmType(mapType.val)} ${val}, ptr ${slot}, align ${alignOf(mapType.val)}`);
+            return mapPtr;
+        }
+    }
+
+    if (expr.setMethod) {
+        const setPtr = emitExpression(expr.setObject);
+        const setType = expr.setObject.inferredType;
+        const m = expr.setMethod;
+
+        if (m === "clear") {
+            emit(`call void @js_map_clear(ptr ${setPtr})`);
+            return null;
+        }
+        const elemVal = emitExpression(expr.args[0]);
+        const keyBits = emitKeyToBits(elemVal, setType.elem);
+
+        if (m === "add") {
+            const ignored = freshTemp("sadd");
+            emit(`${ignored} = call ptr @js_map_set_slot(ptr ${setPtr}, i64 ${keyBits})`);
+            return setPtr;
+        }
+        if (m === "has") {
+            const tmp = freshTemp("shas");
+            emit(`${tmp} = call i1 @js_map_has(ptr ${setPtr}, i64 ${keyBits})`);
+            return tmp;
+        }
+        if (m === "delete") {
+            const tmp = freshTemp("sdel");
+            emit(`${tmp} = call i1 @js_map_delete(ptr ${setPtr}, i64 ${keyBits})`);
+            return tmp;
+        }
+    }
+
+    if (expr.builtinGlobal) {
+        const b = expr.builtinGlobal;
+        if (b === "setTimeout") {
+            const cbVal = emitExpression(expr.args[0]);
+            const delay = expr.args.length === 2 ? emitExpression(expr.args[1]) : "0.0";
+            const fnPtr = freshTemp("tfn");
+            const envPtr = freshTemp("tenv");
+            const idTmp = freshTemp("tid");
+            emit(`${fnPtr} = extractvalue { ptr, ptr } ${cbVal}, 0`);
+            emit(`${envPtr} = extractvalue { ptr, ptr } ${cbVal}, 1`);
+            emit(`${idTmp} = call double @js_set_timeout(ptr ${fnPtr}, ptr ${envPtr}, double ${delay})`);
+            return idTmp;
+        }
+        if (b === "clearTimeout") {
+            const idVal = emitExpression(expr.args[0]);
+            emit(`call void @js_clear_timeout(double ${idVal})`);
+            return null;
+        }
+        if (b === "String.fromCharCode") {
+            const code = emitExpression(expr.args[0]);
+            const tmp = freshTemp("chr");
+            emit(`${tmp} = call ptr @js_string_from_char_code(double ${code})`);
+            return tmp;
+        }
+        if (b === "parseInt") {
+            const s = emitExpression(expr.args[0]);
+            const hasRadix = expr.args.length === 2 ? "true" : "false";
+            const radix = expr.args.length === 2 ? emitExpression(expr.args[1]) : "0.0";
+            const tmp = freshTemp("pi");
+            emit(`${tmp} = call double @js_parse_int(ptr ${s}, i1 ${hasRadix}, double ${radix})`);
+            return tmp;
+        }
+        if (b === "parseFloat") {
+            const s = emitExpression(expr.args[0]);
+            const tmp = freshTemp("pf");
+            emit(`${tmp} = call double @js_parse_float(ptr ${s})`);
+            return tmp;
+        }
+        if (b === "isNaN") {
+            const v = emitExpression(expr.args[0]);
+            const tmp = freshTemp("nan");
+            emit(`${tmp} = call i1 @js_is_nan(double ${v})`);
+            return tmp;
+        }
+        if (b === "isFinite") {
+            const v = emitExpression(expr.args[0]);
+            const tmp = freshTemp("fin");
+            emit(`${tmp} = call i1 @js_is_finite(double ${v})`);
+            return tmp;
+        }
+        if (b === "Number.isInteger") {
+            const v = emitExpression(expr.args[0]);
+            const tmp = freshTemp("isint");
+            emit(`${tmp} = call i1 @js_is_integer(double ${v})`);
+            return tmp;
+        }
+    }
+
+    if (expr.stringMethod) {
+        const s = emitExpression(expr.stringObject);
+        const m = expr.stringMethod;
+        const tmp = freshTemp("str");
+
+        if (m === "trim") {
+            emit(`${tmp} = call ptr @js_string_trim(ptr ${s})`);
+            return tmp;
+        }
+        if (m === "toUpperCase") {
+            emit(`${tmp} = call ptr @js_string_to_upper(ptr ${s})`);
+            return tmp;
+        }
+        if (m === "toLowerCase") {
+            emit(`${tmp} = call ptr @js_string_to_lower(ptr ${s})`);
+            return tmp;
+        }
+        if (m === "slice" || m === "substring") {
+            const start = emitExpression(expr.args[0]);
+            const hasEnd = expr.args.length === 2 ? "true" : "false";
+            const end = expr.args.length === 2 ? emitExpression(expr.args[1]) : "0.0";
+            emit(`${tmp} = call ptr @js_string_${m}(ptr ${s}, double ${start}, i1 ${hasEnd}, double ${end})`);
+            return tmp;
+        }
+        if (m === "repeat") {
+            const count = emitExpression(expr.args[0]);
+            emit(`${tmp} = call ptr @js_string_repeat(ptr ${s}, double ${count})`);
+            return tmp;
+        }
+        if (m === "charCodeAt") {
+            const idx = emitExpression(expr.args[0]);
+            emit(`${tmp} = call double @js_string_char_code_at(ptr ${s}, double ${idx})`);
+            return tmp;
+        }
+        if (m === "indexOf") {
+            const needle = emitExpression(expr.args[0]);
+            emit(`${tmp} = call double @js_string_index_of(ptr ${s}, ptr ${needle})`);
+            return tmp;
+        }
+        if (m === "includes") {
+            const needle = emitExpression(expr.args[0]);
+            emit(`${tmp} = call i1 @js_string_includes(ptr ${s}, ptr ${needle})`);
+            return tmp;
+        }
+        if (m === "startsWith") {
+            const prefix = emitExpression(expr.args[0]);
+            emit(`${tmp} = call i1 @js_string_starts_with(ptr ${s}, ptr ${prefix})`);
+            return tmp;
+        }
+        if (m === "endsWith") {
+            const suffix = emitExpression(expr.args[0]);
+            emit(`${tmp} = call i1 @js_string_ends_with(ptr ${s}, ptr ${suffix})`);
+            return tmp;
+        }
+        if (m === "split") {
+            const sep = emitExpression(expr.args[0]);
+            emit(`${tmp} = call ptr @js_string_split(ptr ${s}, ptr ${sep})`);
+            return tmp;
+        }
+        if (m === "replace" || m === "replaceAll") {
+            const search = emitExpression(expr.args[0]);
+            const rep = emitExpression(expr.args[1]);
+            const allFlag = m === "replaceAll" ? "true" : "false";
+            emit(`${tmp} = call ptr @js_string_replace(ptr ${s}, ptr ${search}, ptr ${rep}, i1 ${allFlag})`);
+            return tmp;
+        }
+    }
+
+    if (expr.arrayMethod) {
+        const arrPtr = emitExpression(expr.arrayObject);
+        const arrType = expr.arrayObject.inferredType;
+        const elemType = arrType.elem;
+        const elemLlvm = toLlvmType(elemType);
+        const elemAlign = alignOf(elemType);
+        const method = expr.arrayMethod;
+
+        if (method === "push") {
+            for (const arg of expr.args) {
+                const rawVal = emitExpression(arg);
+                const val = emitCoerceValue(rawVal, arg.inferredType, elemType);
+                const slot = freshTemp("slot");
+                emit(`${slot} = call ptr @js_array_push_slot(ptr ${arrPtr})`);
+                emit(`store ${elemLlvm} ${val}, ptr ${slot}, align ${elemAlign}`);
+            }
+            const newLen = freshTemp("len");
+            emit(`${newLen} = call double @js_array_length(ptr ${arrPtr})`);
+            return newLen;
+        }
+
+        if (method === "pop") {
+            const slot = freshTemp("slot");
+            const val = freshTemp("popped");
+            emit(`${slot} = call ptr @js_array_pop_slot(ptr ${arrPtr})`);
+            emit(`${val} = load ${elemLlvm}, ptr ${slot}, align ${elemAlign}`);
+            return val;
+        }
+
+        if (method === "shift") {
+            const slot = freshTemp("slot");
+            const val = freshTemp("shifted");
+            emit(`${slot} = call ptr @js_array_shift_slot(ptr ${arrPtr})`);
+            emit(`${val} = load ${elemLlvm}, ptr ${slot}, align ${elemAlign}`);
+            return val;
+        }
+
+        if (method === "unshift") {
+            const vals = expr.args.map((arg) => emitExpression(arg));
+            for (let i = vals.length - 1; i >= 0; i--) {
+                const slot = freshTemp("slot");
+                emit(`${slot} = call ptr @js_array_unshift_slot(ptr ${arrPtr})`);
+                emit(`store ${elemLlvm} ${vals[i]}, ptr ${slot}, align ${elemAlign}`);
+            }
+            const newLen = freshTemp("len");
+            emit(`${newLen} = call double @js_array_length(ptr ${arrPtr})`);
+            return newLen;
+        }
+
+        if (method === "some" || method === "every") {
+            const cbVal = emitExpression(expr.args[0]);
+            const fnPtr = freshTemp("cb_fn");
+            const envPtr = freshTemp("cb_env");
+            emit(`${fnPtr} = extractvalue { ptr, ptr } ${cbVal}, 0`);
+            emit(`${envPtr} = extractvalue { ptr, ptr } ${cbVal}, 1`);
+
+            const len = freshTemp("len");
+            emit(`${len} = call i64 @js_array_length_i64(ptr ${arrPtr})`);
+            const idxPtr = emitAlloca(freshName("se_idx"), PrimitiveType.STRING);
+            const resPtr = emitAlloca(freshName("se_res"), PrimitiveType.BOOLEAN);
+            emit(`store i64 0, ptr ${idxPtr}, align 8`);
+            emit(`store i1 ${method === "every" ? "true" : "false"}, ptr ${resPtr}, align 1`);
+
+            const condLabel = freshLabel("se_cond");
+            const bodyLabel = freshLabel("se_body");
+            const earlyLabel = freshLabel("se_early");
+            const nextLabel = freshLabel("se_next");
+            const doneLabel = freshLabel("se_done");
+
+            emit(`br label %${condLabel}`);
+            emitLabel(condLabel);
+            const curIdx = freshTemp("si");
+            const more = freshTemp("smore");
+            emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+            emit(`${more} = icmp slt i64 ${curIdx}, ${len}`);
+            emit(`br i1 ${more}, label %${bodyLabel}, label %${doneLabel}`);
+
+            emitLabel(bodyLabel);
+            const eptr = freshTemp("septr");
+            const itemVal = freshTemp("sitem");
+            emit(`${eptr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${curIdx})`);
+            emit(`${itemVal} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}`);
+            const cbArgs = [`ptr ${envPtr}`, `${elemLlvm} ${itemVal}`];
+            if (expr.callbackArity === 2) {
+                const idxD = freshTemp("si_d");
+                emit(`${idxD} = sitofp i64 ${curIdx} to double`);
+                cbArgs.push(`double ${idxD}`);
+            }
+            const pred = freshTemp("spred");
+            emit(`${pred} = call i1 ${fnPtr}(${cbArgs.join(", ")})`);
+            if (method === "some") {
+                emit(`br i1 ${pred}, label %${earlyLabel}, label %${nextLabel}`);
+            } else {
+                emit(`br i1 ${pred}, label %${nextLabel}, label %${earlyLabel}`);
+            }
+
+            emitLabel(earlyLabel);
+            emit(`store i1 ${method === "some" ? "true" : "false"}, ptr ${resPtr}, align 1`);
+            emit(`br label %${doneLabel}`);
+
+            emitLabel(nextLabel);
+            const nextIdx = freshTemp("snext");
+            emit(`${nextIdx} = add i64 ${curIdx}, 1`);
+            emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+            emit(`br label %${condLabel}`);
+
+            emitLabel(doneLabel);
+            const out = freshTemp("se_out");
+            emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+            return out;
+        }
+
+        if (method === "reduce") {
+            const cbVal = emitExpression(expr.args[0]);
+            const initVal = emitExpression(expr.args[1]);
+            const accType = expr.inferredType;
+            const accLlvm = toLlvmType(accType);
+            const accAlign = alignOf(accType);
+
+            const fnPtr = freshTemp("cb_fn");
+            const envPtr = freshTemp("cb_env");
+            emit(`${fnPtr} = extractvalue { ptr, ptr } ${cbVal}, 0`);
+            emit(`${envPtr} = extractvalue { ptr, ptr } ${cbVal}, 1`);
+
+            const len = freshTemp("len");
+            emit(`${len} = call i64 @js_array_length_i64(ptr ${arrPtr})`);
+            const idxPtr = emitAlloca(freshName("red_idx"), PrimitiveType.STRING);
+            const accPtr = emitAlloca(freshName("red_acc"), accType);
+            emit(`store i64 0, ptr ${idxPtr}, align 8`);
+            emit(`store ${accLlvm} ${initVal}, ptr ${accPtr}, align ${accAlign}`);
+
+            const condLabel = freshLabel("red_cond");
+            const bodyLabel = freshLabel("red_body");
+            const doneLabel = freshLabel("red_done");
+
+            emit(`br label %${condLabel}`);
+            emitLabel(condLabel);
+            const curIdx = freshTemp("ri");
+            const more = freshTemp("rmore");
+            emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+            emit(`${more} = icmp slt i64 ${curIdx}, ${len}`);
+            emit(`br i1 ${more}, label %${bodyLabel}, label %${doneLabel}`);
+
+            emitLabel(bodyLabel);
+            const curAcc = freshTemp("racc");
+            const eptr = freshTemp("reptr");
+            const itemVal = freshTemp("ritem");
+            emit(`${curAcc} = load ${accLlvm}, ptr ${accPtr}, align ${accAlign}`);
+            emit(`${eptr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${curIdx})`);
+            emit(`${itemVal} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}`);
+            const cbArgs = [`ptr ${envPtr}`, `${accLlvm} ${curAcc}`, `${elemLlvm} ${itemVal}`];
+            if (expr.callbackArity === 3) {
+                const idxD = freshTemp("ri_d");
+                emit(`${idxD} = sitofp i64 ${curIdx} to double`);
+                cbArgs.push(`double ${idxD}`);
+            }
+            const nextAcc = freshTemp("rnext_acc");
+            emit(`${nextAcc} = call ${accLlvm} ${fnPtr}(${cbArgs.join(", ")})`);
+            emit(`store ${accLlvm} ${nextAcc}, ptr ${accPtr}, align ${accAlign}`);
+
+            const nextIdx = freshTemp("rnext");
+            emit(`${nextIdx} = add i64 ${curIdx}, 1`);
+            emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+            emit(`br label %${condLabel}`);
+
+            emitLabel(doneLabel);
+            const out = freshTemp("red_out");
+            emit(`${out} = load ${accLlvm}, ptr ${accPtr}, align ${accAlign}`);
+            return out;
+        }
+
+        if (method === "sort") {
+            const cbVal = emitExpression(expr.args[0]);
+            const fnPtr = freshTemp("cmp_fn");
+            const envPtr = freshTemp("cmp_env");
+            emit(`${fnPtr} = extractvalue { ptr, ptr } ${cbVal}, 0`);
+            emit(`${envPtr} = extractvalue { ptr, ptr } ${cbVal}, 1`);
+
+            const len = freshTemp("slen");
+            emit(`${len} = call i64 @js_array_length_i64(ptr ${arrPtr})`);
+
+            const gapPtr = emitAlloca(freshName("sgap"), PrimitiveType.STRING);
+            const iPtr = emitAlloca(freshName("si"), PrimitiveType.STRING);
+            const jPtr = emitAlloca(freshName("sj"), PrimitiveType.STRING);
+            const keyPtr = emitAlloca(freshName("skey"), elemType);
+
+            const initGap = freshTemp("sgap0");
+            emit(`${initGap} = sdiv i64 ${len}, 2`);
+            emit(`store i64 ${initGap}, ptr ${gapPtr}, align 8`);
+
+            const gapCond = freshLabel("sort_gap_cond");
+            const gapBody = freshLabel("sort_gap_body");
+            const iCond = freshLabel("sort_i_cond");
+            const iBody = freshLabel("sort_i_body");
+            const jCond = freshLabel("sort_j_cond");
+            const jCmp = freshLabel("sort_j_cmp");
+            const jShift = freshLabel("sort_j_shift");
+            const jDone = freshLabel("sort_j_done");
+            const gapNext = freshLabel("sort_gap_next");
+            const sortDone = freshLabel("sort_done");
+
+            emit(`br label %${gapCond}`);
+            emitLabel(gapCond);
+            const gap = freshTemp("gap");
+            const gapPos = freshTemp("gpos");
+            emit(`${gap} = load i64, ptr ${gapPtr}, align 8`);
+            emit(`${gapPos} = icmp sgt i64 ${gap}, 0`);
+            emit(`br i1 ${gapPos}, label %${gapBody}, label %${sortDone}`);
+
+            emitLabel(gapBody);
+            emit(`store i64 ${gap}, ptr ${iPtr}, align 8`);
+            emit(`br label %${iCond}`);
+
+            emitLabel(iCond);
+            const curI = freshTemp("ci");
+            const iMore = freshTemp("imore");
+            emit(`${curI} = load i64, ptr ${iPtr}, align 8`);
+            emit(`${iMore} = icmp slt i64 ${curI}, ${len}`);
+            emit(`br i1 ${iMore}, label %${iBody}, label %${gapNext}`);
+
+            emitLabel(iBody);
+            const iElemPtr = freshTemp("ieptr");
+            const keyVal = freshTemp("kval");
+            emit(`${iElemPtr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${curI})`);
+            emit(`${keyVal} = load ${elemLlvm}, ptr ${iElemPtr}, align ${elemAlign}`);
+            emit(`store ${elemLlvm} ${keyVal}, ptr ${keyPtr}, align ${elemAlign}`);
+            emit(`store i64 ${curI}, ptr ${jPtr}, align 8`);
+            emit(`br label %${jCond}`);
+
+            emitLabel(jCond);
+            const curJ = freshTemp("cj");
+            const jOk = freshTemp("jok");
+            emit(`${curJ} = load i64, ptr ${jPtr}, align 8`);
+            emit(`${jOk} = icmp sge i64 ${curJ}, ${gap}`);
+            emit(`br i1 ${jOk}, label %${jCmp}, label %${jDone}`);
+
+            emitLabel(jCmp);
+            const prevIdx = freshTemp("pidx");
+            const prevPtr = freshTemp("pptr");
+            const prevVal = freshTemp("pval");
+            const curKey = freshTemp("ckey");
+            const cmpRes = freshTemp("cmp");
+            const shouldShift = freshTemp("sshift");
+            emit(`${prevIdx} = sub i64 ${curJ}, ${gap}`);
+            emit(`${prevPtr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${prevIdx})`);
+            emit(`${prevVal} = load ${elemLlvm}, ptr ${prevPtr}, align ${elemAlign}`);
+            emit(`${curKey} = load ${elemLlvm}, ptr ${keyPtr}, align ${elemAlign}`);
+            emit(`${cmpRes} = call double ${fnPtr}(ptr ${envPtr}, ${elemLlvm} ${prevVal}, ${elemLlvm} ${curKey})`);
+            emit(`${shouldShift} = fcmp ogt double ${cmpRes}, 0.0`);
+            emit(`br i1 ${shouldShift}, label %${jShift}, label %${jDone}`);
+
+            emitLabel(jShift);
+            const jElemPtr = freshTemp("jeptr");
+            emit(`${jElemPtr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${curJ})`);
+            emit(`store ${elemLlvm} ${prevVal}, ptr ${jElemPtr}, align ${elemAlign}`);
+            emit(`store i64 ${prevIdx}, ptr ${jPtr}, align 8`);
+            emit(`br label %${jCond}`);
+
+            emitLabel(jDone);
+            const finalJ = freshTemp("fj");
+            const finalPtr = freshTemp("fptr");
+            const finalKey = freshTemp("fkey");
+            emit(`${finalJ} = load i64, ptr ${jPtr}, align 8`);
+            emit(`${finalPtr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${finalJ})`);
+            emit(`${finalKey} = load ${elemLlvm}, ptr ${keyPtr}, align ${elemAlign}`);
+            emit(`store ${elemLlvm} ${finalKey}, ptr ${finalPtr}, align ${elemAlign}`);
+
+            const nextI = freshTemp("ni");
+            emit(`${nextI} = add i64 ${curI}, 1`);
+            emit(`store i64 ${nextI}, ptr ${iPtr}, align 8`);
+            emit(`br label %${iCond}`);
+
+            emitLabel(gapNext);
+            const nextGap = freshTemp("ngap");
+            emit(`${nextGap} = sdiv i64 ${gap}, 2`);
+            emit(`store i64 ${nextGap}, ptr ${gapPtr}, align 8`);
+            emit(`br label %${gapCond}`);
+
+            emitLabel(sortDone);
+            return arrPtr;
+        }
+
+        if (method === "fill") {
+            const rawVal = emitExpression(expr.args[0]);
+            const fillVal = emitCoerceValue(rawVal, expr.args[0].inferredType, elemType);
+            const len = freshTemp("flen");
+            emit(`${len} = call i64 @js_array_length_i64(ptr ${arrPtr})`);
+            const idxPtr = emitAlloca(freshName("fill_idx"), PrimitiveType.STRING);
+            emit(`store i64 0, ptr ${idxPtr}, align 8`);
+
+            const condLabel = freshLabel("fill_cond");
+            const bodyLabel = freshLabel("fill_body");
+            const doneLabel = freshLabel("fill_done");
+            emit(`br label %${condLabel}`);
+            emitLabel(condLabel);
+            const curIdx = freshTemp("fi");
+            const more = freshTemp("fm");
+            emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+            emit(`${more} = icmp slt i64 ${curIdx}, ${len}`);
+            emit(`br i1 ${more}, label %${bodyLabel}, label %${doneLabel}`);
+
+            emitLabel(bodyLabel);
+            const slot = freshTemp("fslot");
+            emit(`${slot} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${curIdx})`);
+            emit(`store ${elemLlvm} ${fillVal}, ptr ${slot}, align ${elemAlign}`);
+            const nextIdx = freshTemp("fnext");
+            emit(`${nextIdx} = add i64 ${curIdx}, 1`);
+            emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+            emit(`br label %${condLabel}`);
+            emitLabel(doneLabel);
+            return arrPtr;
+        }
+
+        if (method === "concat") {
+            const otherPtr = emitExpression(expr.args[0]);
+            const res = freshTemp("concat");
+            emit(`${res} = call ptr @js_array_concat(ptr ${arrPtr}, ptr ${otherPtr})`);
+            return res;
+        }
+
+        if (method === "reverse") {
+            const res = freshTemp("rev");
+            emit(`${res} = call ptr @js_array_reverse(ptr ${arrPtr})`);
+            return res;
+        }
+
+        if (method === "slice") {
+            const startVal = expr.args.length >= 1 ? emitExpression(expr.args[0]) : "0.0";
+            const hasEnd = expr.args.length === 2 ? "true" : "false";
+            const endVal = expr.args.length === 2 ? emitExpression(expr.args[1]) : "0.0";
+            const res = freshTemp("sliced");
+            emit(`${res} = call ptr @js_array_slice(ptr ${arrPtr}, double ${startVal}, i1 ${hasEnd}, double ${endVal})`);
+            return res;
+        }
+
+        if (method === "indexOf" || method === "includes") {
+            const needle = emitExpression(expr.args[0]);
+            const len = freshTemp("len");
+            emit(`${len} = call i64 @js_array_length_i64(ptr ${arrPtr})`);
+            const idxPtr = emitAlloca(freshName("find_idx"), PrimitiveType.STRING);
+            const resPtr = emitAlloca(freshName("find_res"), method === "includes" ? PrimitiveType.BOOLEAN : PrimitiveType.NUMBER);
+            emit(`store i64 0, ptr ${idxPtr}, align 8`);
+            if (method === "includes") {
+                emit(`store i1 false, ptr ${resPtr}, align 1`);
+            } else {
+                emit(`store double -1.0, ptr ${resPtr}, align 8`);
+            }
+
+            const condLabel = freshLabel("find_cond");
+            const bodyLabel = freshLabel("find_body");
+            const hitLabel = freshLabel("find_hit");
+            const missLabel = freshLabel("find_miss");
+            const doneLabel = freshLabel("find_done");
+
+            emit(`br label %${condLabel}`);
+            emitLabel(condLabel);
+            const curIdx = freshTemp("fi");
+            const hasMore = freshTemp("fmore");
+            emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+            emit(`${hasMore} = icmp slt i64 ${curIdx}, ${len}`);
+            emit(`br i1 ${hasMore}, label %${bodyLabel}, label %${doneLabel}`);
+
+            emitLabel(bodyLabel);
+            const eptr = freshTemp("feptr");
+            const evalTmp = freshTemp("feval");
+            emit(`${eptr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${curIdx})`);
+            emit(`${evalTmp} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}`);
+            const eq = emitEquals(evalTmp, needle, elemType);
+            emit(`br i1 ${eq}, label %${hitLabel}, label %${missLabel}`);
+
+            emitLabel(hitLabel);
+            if (method === "includes") {
+                emit(`store i1 true, ptr ${resPtr}, align 1`);
+            } else {
+                const idxF64 = freshTemp("fidx_d");
+                emit(`${idxF64} = sitofp i64 ${curIdx} to double`);
+                emit(`store double ${idxF64}, ptr ${resPtr}, align 8`);
+            }
+            emit(`br label %${doneLabel}`);
+
+            emitLabel(missLabel);
+            const nextIdx = freshTemp("fnext");
+            emit(`${nextIdx} = add i64 ${curIdx}, 1`);
+            emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+            emit(`br label %${condLabel}`);
+
+            emitLabel(doneLabel);
+            const out = freshTemp("find_out");
+            if (method === "includes") {
+                emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+            } else {
+                emit(`${out} = load double, ptr ${resPtr}, align 8`);
+            }
+            return out;
+        }
+
+        if (method === "join") {
+            const sepPtr = expr.args.length === 1 ? emitExpression(expr.args[0]) : internString(",");
+            const len = freshTemp("len");
+            emit(`${len} = call i64 @js_array_length_i64(ptr ${arrPtr})`);
+            const idxPtr = emitAlloca(freshName("join_idx"), PrimitiveType.STRING);
+            const accPtr = emitAlloca(freshName("join_acc"), PrimitiveType.STRING);
+            emit(`store i64 0, ptr ${idxPtr}, align 8`);
+            emit(`store ptr ${internString("")}, ptr ${accPtr}, align 8`);
+
+            const condLabel = freshLabel("join_cond");
+            const bodyLabel = freshLabel("join_body");
+            const sepLabel = freshLabel("join_sep");
+            const appendLabel = freshLabel("join_append");
+            const doneLabel = freshLabel("join_done");
+
+            emit(`br label %${condLabel}`);
+            emitLabel(condLabel);
+            const curIdx = freshTemp("ji");
+            const hasMore = freshTemp("jmore");
+            emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+            emit(`${hasMore} = icmp slt i64 ${curIdx}, ${len}`);
+            emit(`br i1 ${hasMore}, label %${bodyLabel}, label %${doneLabel}`);
+
+            emitLabel(bodyLabel);
+            const needSep = freshTemp("jsep");
+            emit(`${needSep} = icmp sgt i64 ${curIdx}, 0`);
+            emit(`br i1 ${needSep}, label %${sepLabel}, label %${appendLabel}`);
+
+            emitLabel(sepLabel);
+            const acc1 = freshTemp("jacc1");
+            const acc2 = freshTemp("jacc2");
+            emit(`${acc1} = load ptr, ptr ${accPtr}, align 8`);
+            emit(`${acc2} = call ptr @js_string_concat(ptr ${acc1}, ptr ${sepPtr})`);
+            emit(`store ptr ${acc2}, ptr ${accPtr}, align 8`);
+            emit(`br label %${appendLabel}`);
+
+            emitLabel(appendLabel);
+            const eptr = freshTemp("jeptr");
+            const evalTmp = freshTemp("jeval");
+            emit(`${eptr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${curIdx})`);
+            emit(`${evalTmp} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}`);
+            const strVal = emitToString(evalTmp, elemType);
+            const acc3 = freshTemp("jacc3");
+            const acc4 = freshTemp("jacc4");
+            emit(`${acc3} = load ptr, ptr ${accPtr}, align 8`);
+            emit(`${acc4} = call ptr @js_string_concat(ptr ${acc3}, ptr ${strVal})`);
+            emit(`store ptr ${acc4}, ptr ${accPtr}, align 8`);
+
+            const nextIdx = freshTemp("jnext");
+            emit(`${nextIdx} = add i64 ${curIdx}, 1`);
+            emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+            emit(`br label %${condLabel}`);
+
+            emitLabel(doneLabel);
+            const res = freshTemp("join_out");
+            emit(`${res} = load ptr, ptr ${accPtr}, align 8`);
+            return res;
+        }
+
+        if (method === "forEach" || method === "map" || method === "filter") {
+            const cbVal = emitExpression(expr.args[0]);
+            const cbType = expr.args[0].inferredType;
+            const fnPtr = freshTemp("cb_fn");
+            const envPtr = freshTemp("cb_env");
+            emit(`${fnPtr} = extractvalue { ptr, ptr } ${cbVal}, 0`);
+            emit(`${envPtr} = extractvalue { ptr, ptr } ${cbVal}, 1`);
+
+            const len = freshTemp("len");
+            emit(`${len} = call i64 @js_array_length_i64(ptr ${arrPtr})`);
+            let outArr = null;
+            if (method === "map" || method === "filter") {
+                const outElemType = expr.inferredType.elem;
+                outArr = freshTemp("hof_out");
+                emit(`${outArr} = call ptr @js_array_new(i64 ${sizeOf(outElemType)}, i64 4)`);
+            }
+
+            const idxPtr = emitAlloca(freshName("hof_idx"), PrimitiveType.STRING);
+            emit(`store i64 0, ptr ${idxPtr}, align 8`);
+
+            const condLabel = freshLabel("hof_cond");
+            const bodyLabel = freshLabel("hof_body");
+            const nextLabel = freshLabel("hof_next");
+            const doneLabel = freshLabel("hof_done");
+
+            emit(`br label %${condLabel}`);
+            emitLabel(condLabel);
+            const curIdx = freshTemp("hi");
+            const hasMore = freshTemp("hmore");
+            emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+            emit(`${hasMore} = icmp slt i64 ${curIdx}, ${len}`);
+            emit(`br i1 ${hasMore}, label %${bodyLabel}, label %${doneLabel}`);
+
+            emitLabel(bodyLabel);
+            const eptr = freshTemp("heptr");
+            const itemVal = freshTemp("hitem");
+            emit(`${eptr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${curIdx})`);
+            emit(`${itemVal} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}`);
+
+            const cbArgs = [`ptr ${envPtr}`, `${elemLlvm} ${itemVal}`];
+            if (expr.callbackArity === 2) {
+                const idxD = freshTemp("hi_d");
+                emit(`${idxD} = sitofp i64 ${curIdx} to double`);
+                cbArgs.push(`double ${idxD}`);
+            }
+
+            if (method === "forEach") {
+                const cbRetLlvm = toLlvmType(cbType.ret);
+                if (cbType.ret === PrimitiveType.VOID) {
+                    emit(`call void ${fnPtr}(${cbArgs.join(", ")})`);
+                } else {
+                    const ignored = freshTemp("hign");
+                    emit(`${ignored} = call ${cbRetLlvm} ${fnPtr}(${cbArgs.join(", ")})`);
+                }
+                emit(`br label %${nextLabel}`);
+            } else if (method === "map") {
+                const outElemType = expr.inferredType.elem;
+                const outElemLlvm = toLlvmType(outElemType);
+                const mapped = freshTemp("hmapped");
+                const slot = freshTemp("hslot");
+                emit(`${mapped} = call ${outElemLlvm} ${fnPtr}(${cbArgs.join(", ")})`);
+                emit(`${slot} = call ptr @js_array_push_slot(ptr ${outArr})`);
+                emit(`store ${outElemLlvm} ${mapped}, ptr ${slot}, align ${alignOf(outElemType)}`);
+                emit(`br label %${nextLabel}`);
+            } else {
+                const keep = freshTemp("hkeep");
+                const keepLabel = freshLabel("hof_keep");
+                emit(`${keep} = call i1 ${fnPtr}(${cbArgs.join(", ")})`);
+                emit(`br i1 ${keep}, label %${keepLabel}, label %${nextLabel}`);
+
+                emitLabel(keepLabel);
+                const slot = freshTemp("hslot");
+                emit(`${slot} = call ptr @js_array_push_slot(ptr ${outArr})`);
+                emit(`store ${elemLlvm} ${itemVal}, ptr ${slot}, align ${elemAlign}`);
+                emit(`br label %${nextLabel}`);
+            }
+
+            emitLabel(nextLabel);
+            const nextIdx = freshTemp("hnext");
+            emit(`${nextIdx} = add i64 ${curIdx}, 1`);
+            emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+            emit(`br label %${condLabel}`);
+
+            emitLabel(doneLabel);
+            return outArr;
+        }
+    }
+
+    if (expr.isSuperCtorCall) {
+        const ctor = expr.superClassInfo.constructorInfo;
+        const thisPtr = emitSymPtr(expr.callee.thisSymbol);
+        const thisVal = freshTemp("this");
+        emit(`${thisVal} = load ptr, ptr ${thisPtr}, align 8`);
+
+        const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
+        const argParts = ["ptr null", `ptr ${thisVal}`];
+        for (let i = 0; i < allArgs.length; i++) {
+            const rawVal = emitExpression(allArgs[i]);
+            const targetType = ctor.paramTypes[i + 1];
+            const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+            argParts.push(`${toLlvmType(targetType)} ${val}`);
+        }
+        emit(`call void @${ctor.llvmName}(${argParts.join(", ")})`);
+        return null;
+    }
+
+    if (expr.isSuperMethodCall) {
+        const mInfo = expr.classMethodInfo;
+        const thisPtr = emitSymPtr(expr.superThisSymbol);
+        const thisVal = freshTemp("this");
+        emit(`${thisVal} = load ptr, ptr ${thisPtr}, align 8`);
+
+        const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
+        const argParts = ["ptr null", `ptr ${thisVal}`];
+        for (let i = 0; i < allArgs.length; i++) {
+            const rawVal = emitExpression(allArgs[i]);
+            const targetType = mInfo.paramTypes[i + 1];
+            const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+            argParts.push(`${toLlvmType(targetType)} ${val}`);
+        }
+        const retLlvm = toLlvmType(mInfo.returnType);
+        if (mInfo.returnType === PrimitiveType.VOID) {
+            emit(`call void @${mInfo.llvmName}(${argParts.join(", ")})`);
+            return null;
+        }
+        const tmp = freshTemp();
+        emit(`${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`);
+        return tmp;
+    }
+
+    if (expr.isStaticMethodCall) {
+        const mInfo = expr.classMethodInfo;
+        const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
+        const argParts = ["ptr null"];
+        for (let i = 0; i < allArgs.length; i++) {
+            const rawVal = emitExpression(allArgs[i]);
+            const targetType = mInfo.paramTypes[i];
+            const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+            argParts.push(`${toLlvmType(targetType)} ${val}`);
+        }
+        const retLlvm = toLlvmType(mInfo.returnType);
+        if (mInfo.returnType === PrimitiveType.VOID) {
+            emit(`call void @${mInfo.llvmName}(${argParts.join(", ")})`);
+            return null;
+        }
+        const tmp = freshTemp();
+        emit(`${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`);
+        return tmp;
+    }
+
+    if (expr.classMethodInfo) {
+        const mInfo = expr.classMethodInfo;
+        const recvVal = emitExpression(expr.classReceiver);
+        const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
+        const argParts = ["ptr null", `ptr ${recvVal}`];
+        for (let i = 0; i < allArgs.length; i++) {
+            const rawVal = emitExpression(allArgs[i]);
+            const targetType = mInfo.paramTypes[i + 1];
+            const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+            argParts.push(`${toLlvmType(targetType)} ${val}`);
+        }
+        const retLlvm = toLlvmType(mInfo.returnType);
+        if (mInfo.returnType === PrimitiveType.VOID) {
+            emit(`call void @${mInfo.llvmName}(${argParts.join(", ")})`);
+            return null;
+        }
+        const tmp = freshTemp();
+        emit(`${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`);
+        return tmp;
+    }
+
+    if (expr.builtinConversion) {
+        const arg = expr.args[0];
+        const val = emitExpression(arg);
+        const fromType = arg.inferredType;
+
+        if (expr.builtinConversion === "String") {
+            return emitToString(val, fromType);
+        }
+        if (expr.builtinConversion === "Number") {
+            if (fromType === PrimitiveType.NUMBER) return val;
+            const tmp = freshTemp();
+            if (fromType === PrimitiveType.BOOLEAN) {
+                emit(`${tmp} = uitofp i1 ${val} to double`);
+                return tmp;
+            }
+            emit(`${tmp} = call double @js_string_to_number(ptr ${val})`);
+            return tmp;
+        }
+        if (expr.builtinConversion === "Boolean") {
+            if (fromType === PrimitiveType.BOOLEAN) return val;
+            const tmp = freshTemp();
+            if (fromType === PrimitiveType.NUMBER) {
+                emit(`${tmp} = fcmp one double ${val}, 0.0`);
+                return tmp;
+            }
+            emit(`${tmp} = call i1 @js_string_to_bool(ptr ${val})`);
+            return tmp;
+        }
+    }
+
+    function emitPackedArgs(paramTypes, initialParts) {
+        const argParts = [...initialParts];
+        if (expr.packRestFromIndex !== undefined) {
+            const fixedCount = expr.packRestFromIndex;
+            const fixedNodes = [...expr.args.slice(0, Math.min(expr.args.length, fixedCount)), ...(expr.defaultArgNodes ?? [])];
+            for (let i = 0; i < fixedNodes.length; i++) {
+                const val = emitExpression(fixedNodes[i]);
+                argParts.push(`${toLlvmType(paramTypes[i])} ${val}`);
+            }
+            const restNodes = expr.args.slice(fixedCount);
+            const restArrType = paramTypes[fixedCount];
+            const elemType = restArrType.elem;
+            const elemLlvm = toLlvmType(elemType);
+            const elemAlign = alignOf(elemType);
+            const restArr = freshTemp("rest_arr");
+            emit(`${restArr} = call ptr @js_array_new(i64 ${sizeOf(elemType)}, i64 ${Math.max(4, restNodes.length)})`);
+            for (const rn of restNodes) {
+                const rv = emitExpression(rn);
+                const slot = freshTemp("rslot");
+                emit(`${slot} = call ptr @js_array_push_slot(ptr ${restArr})`);
+                emit(`store ${elemLlvm} ${rv}, ptr ${slot}, align ${elemAlign}`);
+            }
+            argParts.push(`ptr ${restArr}`);
+            return argParts;
+        }
+        const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
+        for (let i = 0; i < allArgs.length; i++) {
+            const rawVal = emitExpression(allArgs[i]);
+            const targetType = paramTypes[i];
+            const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+            argParts.push(`${toLlvmType(targetType)} ${val}`);
+        }
+        return argParts;
+    }
+
+    if (expr.isIndirectCall) {
+        const clsVal = emitExpression(expr.callee);
+        const fnType = expr.callee.inferredType;
+        const fnPtr = freshTemp("fn_ptr");
+        const envPtr = freshTemp("env_ptr");
+        emit(`${fnPtr} = extractvalue { ptr, ptr } ${clsVal}, 0`);
+        emit(`${envPtr} = extractvalue { ptr, ptr } ${clsVal}, 1`);
+
+        const argParts = emitPackedArgs(fnType.params, [`ptr ${envPtr}`]);
+
+        const retLlvmType = toLlvmType(fnType.ret);
+        if (fnType.ret === PrimitiveType.VOID) {
+            emit(`call void ${fnPtr}(${argParts.join(", ")})`);
+            return null;
+        }
+
+        const tmp = freshTemp();
+        emit(`${tmp} = call ${retLlvmType} ${fnPtr}(${argParts.join(", ")})`);
+        return tmp;
+    }
+
+    const fnInfo = expr.fnInfo;
+    const argParts = emitPackedArgs(fnInfo.paramTypes, ["ptr null"]);
+
+    const retLlvmType = toLlvmType(fnInfo.returnType);
+    const target = `@${fnInfo.llvmName}`;
+    if (fnInfo.returnType === PrimitiveType.VOID) {
+        emit(`call void ${target}(${argParts.join(", ")})`);
+        return null;
+    }
+
+    const tmp = freshTemp();
+    emit(`${tmp} = call ${retLlvmType} ${target}(${argParts.join(", ")})`);
+    return tmp;
+}

@@ -1,0 +1,110 @@
+import { describe, test } from "node:test";
+import { compareWithNode, hasToolchain } from "./helpers.js";
+
+describe("builtins & standard library", () => {
+    test("String(), Number(), and Boolean() conversions", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            console.log(String(42), String(3.5), String(true), String(false), String("ok"));
+            console.log(Number("42"), Number("  -3.25  "), Number(""), Number("nope"), Number(true), Number(false));
+            console.log(Boolean(0), Boolean(1), Boolean(-5), Boolean(0 / 0), Boolean(""), Boolean("hi"), Boolean(true));
+        `);
+    });
+
+    test("template literals (multi-line, expressions, and nested)", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const name = "jsc";
+            const a = 6;
+            const b = 7;
+
+            console.log(\`Plain template\`);
+            console.log(\`Hello \${name}! \${a} * \${b} = \${a * b}, ok=\${a < b}\`);
+            console.log(\`Nested: \${\`inner(\${a + b})\`}\`);
+            console.log(\`Line 1
+Line 2\`);
+        `);
+    });
+
+    test("Math, parseInt, parseFloat, isNaN, isFinite, and console.error/warn", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            console.log(Math.abs(-7), Math.floor(3.9), Math.ceil(3.1), Math.trunc(-3.9));
+            console.log(Math.round(2.5), Math.round(-2.5), Math.sqrt(81), Math.pow(2, 10));
+            console.log(Math.sign(-5), Math.sign(0), Math.sign(5));
+            console.log(Math.min(5, 2, 9, -1, 4), Math.max(5, 2, 9, -1, 4));
+            console.log(Math.floor(Math.PI * 1000), Math.floor(Math.E * 1000));
+            console.log(Math.log2(1024), Math.log10(1000), Math.cos(0), Math.sin(0));
+
+            const r = Math.random();
+            console.log("random in [0,1):", r >= 0 && r < 1);
+
+            console.log(parseInt("42px"), parseInt("0xff"), parseInt("1011", 2), parseInt("nope"));
+            console.log(parseFloat("3.14xyz"), parseFloat("  -2.5  "), parseFloat("nope"));
+            console.log(isNaN(0 / 0), isNaN(42), isFinite(42), isFinite(1 / 0), isFinite(0 / 0));
+
+            console.error("err:", 123, [1, 2]);
+            console.warn("warn:", true);
+        `, { checkStderr: true });
+    });
+
+    test("String methods, indexing, length, split, replace, and fromCharCode", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const s = "  Hello, JavaScript World!  ";
+            const t = s.trim();
+            console.log(t, t.length, t[0], t[7]);
+            console.log(t.toUpperCase());
+            console.log(t.toLowerCase());
+            console.log(t.slice(0, 5), t.slice(-6), t.substring(7, 17));
+            console.log(t.indexOf("Script"), t.indexOf("Rust"), t.includes("World"), t.startsWith("Hello"), t.endsWith("!"));
+            console.log("ha".repeat(3));
+            console.log("a,b,c".split(","), "abc".split(""));
+            console.log("foo bar foo".replace("foo", "baz"));
+            console.log("foo bar foo".replaceAll("foo", "baz"));
+            console.log("ABC".charCodeAt(0), String.fromCharCode(65));
+        `);
+    });
+
+    test("JSON.stringify on primitives, arrays, objects, and classes", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            console.log(JSON.stringify(42), JSON.stringify(true), JSON.stringify(0 / 0), JSON.stringify(1 / 0));
+            console.log(JSON.stringify("hello\\n\\"world\\"\\t\\\\"));
+            console.log(JSON.stringify([1, 2, 3]));
+            console.log(JSON.stringify({ name: "jsc", version: 1, fast: true, tags: ["llvm", "aot"] }));
+
+            class Point {
+                constructor(x, y) {
+                    this.x = x;
+                    this.y = y;
+                }
+                sum() { return this.x + this.y; }
+            }
+            console.log(JSON.stringify(new Point(10, 20)));
+        `);
+    });
+
+    test("Map and Set collections", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const scores = new Map();
+            scores.set("alice", 100);
+            scores.set("bob", 85);
+            scores.set("alice", 120);
+            console.log(scores.size, scores.has("alice"), scores.has("charlie"), scores.get("alice"), scores.get("bob"));
+            console.log(scores.delete("bob"), scores.delete("bob"), scores.size);
+            scores.clear();
+            console.log(scores.size, scores.has("alice"));
+
+            const numMap = new Map();
+            for (let i = 0; i < 30; i++) {
+                numMap.set(i, { doubled: i * 2 });
+            }
+            console.log(numMap.size, numMap.get(15).doubled, numMap.get(29).doubled);
+
+            const visited = new Set();
+            visited.add("a");
+            visited.add("b");
+            visited.add("a");
+            console.log(visited.size, visited.has("a"), visited.has("c"));
+            console.log(visited.delete("a"), visited.size, visited.has("a"));
+            visited.clear();
+            console.log(visited.size);
+        `);
+    });
+});

@@ -1,0 +1,289 @@
+import {
+    PrimitiveType,
+    SemanticError,
+    T_VOID,
+    finalizeType,
+    formatType,
+    lookupClassMethod,
+    resolve,
+    unify,
+} from "./types.js";
+
+function isPrintableType(t) {
+    const r = resolve(t);
+    if (r.kind === "Concrete") return r.name !== PrimitiveType.VOID;
+    if (r.kind === "Nullable") {
+        const inner = resolve(r.inner);
+        return (
+            inner.kind === "TypeVar" ||
+            (inner.kind === "Concrete" && inner.name === PrimitiveType.VOID) ||
+            isPrintableType(inner)
+        );
+    }
+    return false;
+}
+
+function isConsolePrintable(t) {
+    const r = resolve(t);
+    if (r.kind === "Concrete") return r.name !== PrimitiveType.VOID;
+    if (r.kind === "Nullable") return isConsolePrintable(r.inner);
+    if (r.kind === "Array") return isConsolePrintable(r.elem);
+    if (r.kind === "Object") {
+        for (const v of r.fields.values()) {
+            if (!isConsolePrintable(v)) return false;
+        }
+        return true;
+    }
+    if (r.kind === "Class") {
+        let cur = r.classInfo;
+        while (cur !== null) {
+            for (const v of cur.ownFields.values()) {
+                if (!isConsolePrintable(v)) return false;
+            }
+            cur = cur.superClass;
+        }
+        return true;
+    }
+    return false;
+}
+
+export function finalizeAnalysis(ctx) {
+    const {
+        functions,
+        classes,
+        classMethods,
+        lambdas,
+        trackedPromises,
+        constraints,
+        trackedSymbols,
+        trackedNodes,
+    } = ctx;
+
+    const allFunctions = [...functions.values(), ...classMethods, ...lambdas];
+
+    // Default unconstrained function return types to void (only when no value is returned)
+    for (const fnInfo of allFunctions) {
+        if (!fnInfo.hasValueReturn) {
+            const raw = fnInfo.isAsync ? fnInfo.rawInnerReturnType : fnInfo.rawReturnType;
+            const ret = resolve(raw);
+            if (ret.kind === "TypeVar") {
+                ret.instance = T_VOID;
+            }
+        }
+    }
+
+    // Default unconstrained Promise value types (e.g. Promise.reject().catch(() => {})) to void
+    for (const prom of trackedPromises) {
+        const inner = resolve(prom.value);
+        if (inner.kind === "TypeVar") {
+            inner.instance = T_VOID;
+        }
+    }
+
+    // Resolve deferred method calls on TypeVars before validating constraints
+    for (const c of constraints) {
+        if (c.kind !== "DeferredMethodCall") continue;
+        const resolved = resolve(c.type);
+        const { expr, prop, argTypes, retType } = c;
+
+        if (resolved.kind === "Class") {
+            const mInfo = lookupClassMethod(resolved.classInfo, prop);
+            if (!mInfo) {
+                throw new SemanticError(
+                    `Method '${prop}' does not exist on class '${resolved.classInfo.name}'`,
+                    expr.line,
+                    expr.col
+                );
+            }
+            const expectedMax = mInfo.params.length - 1;
+            if (argTypes.length > expectedMax) {
+                throw new SemanticError(
+                    `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${argTypes.length}`,
+                    expr.line,
+                    expr.col
+                );
+            }
+            const defaultArgNodes = [];
+            for (let i = argTypes.length; i < expectedMax; i++) {
+                if (mInfo.paramDefaults[i + 1] === null) {
+                    throw new SemanticError(
+                        `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${argTypes.length}`,
+                        expr.line,
+                        expr.col
+                    );
+                }
+                defaultArgNodes.push(mInfo.paramDefaults[i + 1]);
+            }
+            for (let i = 0; i < argTypes.length; i++) {
+                unify(mInfo.rawParamTypes[i + 1], argTypes[i], expr.args[i]);
+            }
+            unify(mInfo.rawReturnType, retType, expr);
+            expr.classMethodInfo = mInfo;
+            expr.classReceiver = expr.callee.object;
+            expr.defaultArgNodes = defaultArgNodes;
+            continue;
+        }
+
+        if (resolved.kind === "Object") {
+            if (!resolved.fields.has(prop)) {
+                throw new SemanticError(
+                    `Property '${prop}' does not exist on object type '${formatType(resolved)}'`,
+                    expr.line,
+                    expr.col
+                );
+            }
+            const fieldFnType = resolved.fields.get(prop);
+            unify(fieldFnType, { kind: "Fn", params: argTypes, ret: retType }, expr);
+            expr.callee.isObjectField = true;
+            ctx.setNodeType(expr.callee, fieldFnType);
+            expr.isIndirectCall = true;
+            expr.defaultArgNodes = [];
+            continue;
+        }
+
+        throw new SemanticError(
+            `Cannot call method '.${prop}()' on type '${formatType(resolved)}'`,
+            expr.line,
+            expr.col
+        );
+    }
+
+    // Validate deferred constraints
+    for (const c of constraints) {
+        if (c.kind === "DeferredMethodCall") continue;
+        const resolved = resolve(c.type);
+
+        if (c.kind === "NonVoid") {
+            if (resolved.kind === "Concrete" && resolved.name === PrimitiveType.VOID) {
+                throw new SemanticError(c.message, c.node.line, c.node.col);
+            }
+            continue;
+        }
+
+        if (resolved.kind === "TypeVar") {
+            throw new SemanticError(
+                "Cannot infer concrete type for expression",
+                c.node.line,
+                c.node.col
+            );
+        }
+
+        if (c.kind === "HasLength") {
+            if (resolved.kind === "Concrete" && resolved.name === PrimitiveType.STRING) {
+                c.expr.isStringLength = true;
+            } else if (resolved.kind === "Array") {
+                c.expr.isArrayLength = true;
+            } else {
+                throw new SemanticError(
+                    `Property 'length' is not supported on type '${formatType(resolved)}'`,
+                    c.node.line,
+                    c.node.col
+                );
+            }
+            continue;
+        }
+
+        if (c.kind === "Addable") {
+            if (resolved.kind !== "Concrete" || (resolved.name !== PrimitiveType.NUMBER && resolved.name !== PrimitiveType.STRING)) {
+                throw new SemanticError(
+                    `Operator '+' cannot be applied to type '${formatType(resolved)}'`,
+                    c.node.line,
+                    c.node.col
+                );
+            }
+        } else if (c.kind === "Equatable") {
+            if (resolved.kind !== "Concrete" || resolved.name === PrimitiveType.VOID) {
+                throw new SemanticError(
+                    `Operator '${c.node.operator ?? "=="}' cannot be applied to type '${formatType(resolved)}'`,
+                    c.node.line,
+                    c.node.col
+                );
+            }
+        } else if (c.kind === "Printable") {
+            if (!isPrintableType(resolved)) {
+                throw new SemanticError(
+                    `Cannot print or convert type '${formatType(resolved)}'`,
+                    c.node.line,
+                    c.node.col
+                );
+            }
+        } else if (c.kind === "ConsolePrintable") {
+            if (!isConsolePrintable(resolved)) {
+                throw new SemanticError(
+                    `Cannot print type '${formatType(resolved)}'`,
+                    c.node.line,
+                    c.node.col
+                );
+            }
+        }
+    }
+
+    // Resolve all function & lambda signatures
+    for (const fnInfo of allFunctions) {
+        fnInfo.paramTypes = fnInfo.rawParamTypes.map((raw, i) =>
+            finalizeType(
+                raw,
+                fnInfo.node,
+                `Cannot infer type for parameter '${fnInfo.params[i]}' of function '${fnInfo.name}'`
+            )
+        );
+        fnInfo.returnType = finalizeType(
+            fnInfo.rawReturnType,
+            fnInfo.node,
+            `Cannot infer return type of function '${fnInfo.name}'`
+        );
+        if (fnInfo.isAsync) {
+            fnInfo.innerReturnType = finalizeType(
+                fnInfo.rawInnerReturnType,
+                fnInfo.node,
+                `Cannot infer return type of async function '${fnInfo.name}'`
+            );
+        }
+    }
+
+    // Resolve all class field & static field types
+    for (const classInfo of classes.values()) {
+        classInfo.resolvedOwnFields = new Map();
+        for (const [fieldName, rawType] of classInfo.ownFields.entries()) {
+            classInfo.resolvedOwnFields.set(
+                fieldName,
+                finalizeType(
+                    rawType,
+                    classInfo.node,
+                    `Cannot infer type for field '${fieldName}' of class '${classInfo.name}'`
+                )
+            );
+        }
+        classInfo.resolvedStaticFields = new Map();
+        for (const [fieldName, sf] of classInfo.staticFields.entries()) {
+            sf.type = finalizeType(
+                sf.rawType,
+                classInfo.node,
+                `Cannot infer type for static field '${fieldName}' of class '${classInfo.name}'`
+            );
+            classInfo.resolvedStaticFields.set(fieldName, sf.type);
+        }
+    }
+
+    // Resolve all symbols
+    for (const sym of trackedSymbols) {
+        sym.type = finalizeType(sym.rawType, null, `Cannot infer type for variable '${sym.name}'`);
+    }
+
+    // Resolve all AST node types
+    for (const node of trackedNodes) {
+        node.inferredType = finalizeType(node.rawType, node, "Cannot infer type for expression");
+    }
+
+    // Keep IndexExpr / IndexAssignExpr types strictly in sync with their finalized array element type
+    for (const node of trackedNodes) {
+        if (
+            (node.type === "IndexExpr" || node.type === "IndexAssignExpr") &&
+            !node.isStringIndex &&
+            node.object.inferredType &&
+            node.object.inferredType.kind === "Array"
+        ) {
+            node.inferredType = node.object.inferredType.elem;
+        }
+    }
+}

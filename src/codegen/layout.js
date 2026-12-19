@@ -1,0 +1,210 @@
+import { PrimitiveType } from "../analyzer.js";
+
+export function isFnType(type) {
+    return typeof type === "object" && type !== null && type.kind === "Fn";
+}
+
+export function isArrayType(type) {
+    return typeof type === "object" && type !== null && type.kind === "Array";
+}
+
+export function isObjectType(type) {
+    return typeof type === "object" && type !== null && type.kind === "Object";
+}
+
+export function isClassType(type) {
+    return typeof type === "object" && type !== null && type.kind === "Class";
+}
+
+export function isMapType(type) {
+    return typeof type === "object" && type !== null && type.kind === "Map";
+}
+
+export function isSetType(type) {
+    return typeof type === "object" && type !== null && type.kind === "Set";
+}
+
+export function isPromiseType(type) {
+    return typeof type === "object" && type !== null && type.kind === "Promise";
+}
+
+export function isNullableType(type) {
+    return typeof type === "object" && type !== null && type.kind === "Nullable";
+}
+
+export function isNullishType(type) {
+    return type === PrimitiveType.NULL || type === PrimitiveType.UNDEFINED;
+}
+
+export function typeofName(type) {
+    if (isFnType(type)) return "function";
+    if (type === PrimitiveType.NUMBER) return "number";
+    if (type === PrimitiveType.STRING) return "string";
+    if (type === PrimitiveType.BOOLEAN) return "boolean";
+    if (type === PrimitiveType.UNDEFINED || type === PrimitiveType.VOID) return "undefined";
+    return "object";
+}
+
+export function mapKeyKind(keyType) {
+    if (keyType === PrimitiveType.NUMBER) return 0;
+    if (keyType === PrimitiveType.STRING) return 1;
+    if (keyType === PrimitiveType.BOOLEAN) return 2;
+    throw new Error(`Unsupported Map/Set key type: ${JSON.stringify(keyType)}`);
+}
+
+export function toLlvmType(type) {
+    if (isFnType(type)) return "{ ptr, ptr }";
+    if (isNullableType(type)) {
+        if (type.inner === PrimitiveType.VOID) return "i8";
+        return `{ i8, ${toLlvmType(type.inner)} }`;
+    }
+    if (isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "ptr";
+    switch (type) {
+        case PrimitiveType.NUMBER: return "double";
+        case PrimitiveType.BOOLEAN: return "i1";
+        case PrimitiveType.STRING: return "ptr";
+        case PrimitiveType.VOID: return "void";
+        case PrimitiveType.NULL:
+        case PrimitiveType.UNDEFINED: return "i8";
+        default:
+            throw new Error(`Unknown type: ${JSON.stringify(type)}`);
+    }
+}
+
+export function alignOf(type) {
+    if (isNullableType(type)) return type.inner === PrimitiveType.VOID ? 1 : 8;
+    if (isFnType(type) || isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return 8;
+    switch (type) {
+        case PrimitiveType.NUMBER: return 8;
+        case PrimitiveType.STRING: return 8;
+        case PrimitiveType.BOOLEAN:
+        case PrimitiveType.NULL:
+        case PrimitiveType.UNDEFINED: return 1;
+        default: return 8;
+    }
+}
+
+export function sizeOf(type) {
+    if (isFnType(type)) return 16;
+    if (isNullableType(type)) return type.inner === PrimitiveType.VOID ? 8 : 8 + sizeOf(type.inner);
+    return 8;
+}
+
+export function zeroValueOf(type) {
+    if (isFnType(type) || isNullableType(type)) return "zeroinitializer";
+    if (isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "null";
+    switch (type) {
+        case PrimitiveType.NUMBER: return "0.0";
+        case PrimitiveType.BOOLEAN: return "false";
+        case PrimitiveType.STRING: return "null";
+        case PrimitiveType.NULL: return "0";
+        case PrimitiveType.UNDEFINED: return "2";
+        default:
+            throw new Error(`No zero value for type: ${JSON.stringify(type)}`);
+    }
+}
+
+export function getClassLayout(classInfo) {
+    const chain = [];
+    let cur = classInfo;
+    while (cur !== null) {
+        chain.unshift(cur);
+        cur = cur.superClass;
+    }
+
+    const fieldMap = new Map();
+    const insertionOrderKeys = [];
+    let offset = 0;
+
+    for (const cls of chain) {
+        const ownKeys = [...cls.resolvedOwnFields.keys()];
+        for (const key of ownKeys) {
+            insertionOrderKeys.push(key);
+        }
+        const sortedOwnKeys = [...ownKeys].sort();
+        for (const key of sortedOwnKeys) {
+            const type = cls.resolvedOwnFields.get(key);
+            const sz = sizeOf(type);
+            fieldMap.set(key, {
+                key,
+                type,
+                offset,
+                size: sz,
+                llvmType: toLlvmType(type),
+                align: alignOf(type),
+            });
+            offset += sz;
+        }
+    }
+
+    return {
+        fieldMap,
+        insertionOrderKeys,
+        totalSize: offset > 0 ? offset : 8,
+    };
+}
+
+export function getObjectLayout(objType) {
+    const sortedKeys = [...objType.fields.keys()].sort();
+    const fieldMap = new Map();
+    let offset = 0;
+
+    for (const key of sortedKeys) {
+        const type = objType.fields.get(key);
+        const sz = sizeOf(type);
+        fieldMap.set(key, {
+            key,
+            type,
+            offset,
+            size: sz,
+            llvmType: toLlvmType(type),
+            align: alignOf(type),
+        });
+        offset += sz;
+    }
+
+    return {
+        fieldMap,
+        totalSize: offset > 0 ? offset : 8,
+    };
+}
+
+export function getStructLayout(type) {
+    if (isClassType(type)) return getClassLayout(type.classInfo);
+    return getObjectLayout(type);
+}
+
+export function formatDouble(value) {
+    if (Number.isNaN(value)) return "0x7FF8000000000000";
+    if (value === Number.POSITIVE_INFINITY) return "0x7FF0000000000000";
+    if (value === Number.NEGATIVE_INFINITY) return "0xFFF0000000000000";
+    if (Object.is(value, -0)) return "-0.0";
+    if (Math.abs(value) > 1e100 || (value !== 0 && Math.abs(value) < 1e-100)) {
+        const buf = new ArrayBuffer(8);
+        new DataView(buf).setFloat64(0, value, false);
+        const hi = new DataView(buf).getUint32(0, false).toString(16).toUpperCase().padStart(8, "0");
+        const lo = new DataView(buf).getUint32(4, false).toString(16).toUpperCase().padStart(8, "0");
+        return `0x${hi}${lo}`;
+    }
+    const str = String(value);
+    if (str.includes("e") || str.includes("E")) {
+        return str.includes(".") ? str : str.replace(/[eE]/, ".0e");
+    }
+    return str.includes(".") ? str : `${str}.0`;
+}
+
+export function encodeLlvmString(str) {
+    const bytes = Buffer.from(str, "utf8");
+    let escaped = "";
+    for (const byte of bytes) {
+        if (byte >= 0x20 && byte <= 0x7e && byte !== 0x22 && byte !== 0x5c) {
+            escaped += String.fromCharCode(byte);
+        } else {
+            escaped += `\\${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+        }
+    }
+    return {
+        length: bytes.length + 1,
+        literal: `c"${escaped}\\00"`,
+    };
+}

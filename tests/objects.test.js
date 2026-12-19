@@ -1,0 +1,107 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { SemanticError } from "../src/analyzer.js";
+import { analyzeSource, compareWithNode, hasToolchain } from "./helpers.js";
+
+describe("objects", () => {
+    test("rejects accessing a non-existent property", () => {
+        assert.throws(
+            () => analyzeSource("const p = { x: 1, y: 2 }; console.log(p.z);"),
+            SemanticError
+        );
+    });
+
+    test("literals, shorthand, structural inference, and mutations", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const x = 10;
+            const y = 20;
+            const pt = { x, y };
+            console.log(pt, pt.x, pt.y);
+
+            const user = { name: "Alice", age: 30, active: true };
+            console.log(user);
+
+            user.age = 31;
+            user.age++;
+            user.name += " Smith";
+            console.log(user);
+
+            function formatUser(u) {
+                u.age += 1;
+                return \`\${u.name} (\${u.age})\`;
+            }
+            console.log(formatUser(user));
+            console.log("mutated age:", user.age);
+            console.log({});
+        `);
+    });
+
+    test("nested objects, arrays of objects, method shorthand, and closure methods", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const rect = {
+                origin: { x: 2, y: 3 },
+                size: { w: 10, h: 5 },
+            };
+            console.log(rect, rect.origin.x + rect.size.w);
+
+            const points = [
+                { x: 1, y: 2 },
+                { y: 4, x: 3 },
+                { x: 5, y: 6 },
+            ];
+            console.log(points[0], points[1].x, points[1].y, points[2]);
+            console.log(points.map(p => p.x + p.y));
+
+            const calc = {
+                add(x, y) { return x + y; },
+                mul(x, y) { return x * y; },
+                dist({ x, y }) { return Math.sqrt(x * x + y * y); },
+            };
+            console.log(calc.add(3, 4), calc.mul(5, 6), calc.dist({ x: 3, y: 4 }));
+
+            function makeCounterObj(start) {
+                let count = start;
+                return {
+                    inc: () => { count++; return count; },
+                    get: () => count,
+                };
+            }
+            const counter = makeCounterObj(10);
+            console.log(counter.get(), counter.inc(), counter.inc(), counter.get());
+        `);
+    });
+
+    test("destructuring (with renaming) and spread (with overrides)", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const user = { name: "Alice", age: 30, role: "admin" };
+            const { name, age: userAge } = user;
+            console.log(name, userAge);
+
+            function describeUser() {
+                return \`\${name} is \${userAge}\`;
+            }
+            console.log(describeUser());
+
+            const base = { x: 1, y: 2 };
+            const extra = { z: 3 };
+            const updated = { ...base, y: 20, ...extra };
+            console.log(updated);
+            console.log("original unchanged:", base);
+        `);
+    });
+
+    test("getters and literal computed property names", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            let calls = 0;
+            const obj = {
+                ["answer"]: 42,
+                [1]: "one",
+                get next() {
+                    calls++;
+                    return calls * 10;
+                },
+            };
+            console.log(obj.answer, obj.next, obj.next, calls);
+        `);
+    });
+});

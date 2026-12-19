@@ -1,0 +1,497 @@
+import {
+    PrimitiveType,
+    Scope,
+    SemanticError,
+    T_BOOLEAN,
+    T_UNDEFINED,
+    T_VOID,
+    createErrorType,
+    isNullishType,
+    resolve,
+    unify,
+} from "./types.js";
+
+export function createStatementAnalyzer(ctx) {
+    const { globalScope, functions, lambdas, constraints, functionStack } = ctx;
+
+    function analyzeFunctionBody(fnInfo, bodyBlock, parentScope = globalScope) {
+        const fnScope = new Scope(parentScope);
+        const prevFunction = ctx.currentFunction;
+        const prevLoopDepth = ctx.loopDepth;
+        const prevSwitchDepth = ctx.switchDepth;
+
+        // Analyze default parameter values in global scope
+        ctx.currentFunction = null;
+        ctx.loopDepth = 0;
+        ctx.switchDepth = 0;
+        for (let i = 0; i < fnInfo.paramDefaults.length; i++) {
+            const defExpr = fnInfo.paramDefaults[i];
+            if (defExpr !== null) {
+                const defType = ctx.analyzeExpression(defExpr, globalScope);
+                constraints.push({
+                    kind: "NonVoid",
+                    type: defType,
+                    message: `Default value for parameter '${fnInfo.params[i]}' cannot be 'void'`,
+                    node: defExpr,
+                });
+                unify(fnInfo.rawParamTypes[i], defType, defExpr);
+            }
+        }
+
+        const prevReturnTarget = ctx.returnTargetFunction;
+        const prevTryReturnState = ctx.currentTryReturnState;
+        functionStack.push(fnInfo);
+        ctx.currentFunction = fnInfo;
+        ctx.returnTargetFunction = fnInfo;
+        ctx.currentTryReturnState = null;
+
+        for (let i = 0; i < fnInfo.params.length; i++) {
+            const paramName = fnInfo.params[i];
+            const sym = ctx.createSymbol(paramName, "param", fnInfo.rawParamTypes[i], fnScope);
+            fnScope.define(paramName, sym, fnInfo.node.line, fnInfo.node.col);
+            fnInfo.paramSymbols.push(sym);
+        }
+
+        for (const bodyStmt of bodyBlock.body) {
+            analyzeStatement(bodyStmt, fnScope);
+        }
+
+        functionStack.pop();
+        ctx.currentFunction = prevFunction;
+        ctx.returnTargetFunction = prevReturnTarget;
+        ctx.currentTryReturnState = prevTryReturnState;
+        ctx.loopDepth = prevLoopDepth;
+        ctx.switchDepth = prevSwitchDepth;
+    }
+
+    function analyzeClass(classInfo) {
+        if (classInfo.analyzed) return;
+        if (classInfo.superClass !== null) {
+            analyzeClass(classInfo.superClass);
+        }
+        classInfo.analyzed = true;
+
+        const prevClass = ctx.currentClass;
+        const prevInCtor = ctx.inConstructor;
+
+        ctx.currentClass = classInfo;
+
+        // Analyze static field initializers in declaration order
+        ctx.inConstructor = false;
+        for (const fNode of classInfo.staticFieldInits) {
+            const sf = classInfo.staticFields.get(fNode.name);
+            if (fNode.init !== null) {
+                const initType = ctx.analyzeExpression(fNode.init, globalScope);
+                const resolvedInit = resolve(initType);
+                if (isNullishType(resolvedInit)) {
+                    sf.rawType = { kind: "Nullable", inner: ctx.freshTypeVar() };
+                } else {
+                    sf.rawType = initType;
+                }
+                sf.initExpr = fNode.init;
+            } else {
+                sf.rawType = T_UNDEFINED;
+                sf.initExpr = null;
+            }
+        }
+
+        // Analyze static methods
+        for (const mInfo of classInfo.staticMethods.values()) {
+            analyzeFunctionBody(mInfo, mInfo.node.body, globalScope);
+        }
+
+        // Inject instance field initializers as `this.<field> = <init>` into constructor body
+        if (classInfo.instanceFieldInits.length > 0) {
+            const fieldAssignStmts = classInfo.instanceFieldInits.map((fNode) => ({
+                type: "ExprStmt",
+                expression: {
+                    type: "MemberAssignExpr",
+                    operator: "=",
+                    object: { type: "ThisExpr", line: fNode.line, col: fNode.col },
+                    property: fNode.name,
+                    value: fNode.init ?? { type: "Identifier", name: "undefined", line: fNode.line, col: fNode.col },
+                    line: fNode.line,
+                    col: fNode.col,
+                },
+                line: fNode.line,
+                col: fNode.col,
+            }));
+            const ctorBody = classInfo.constructorInfo.node.body;
+            const firstStmt = ctorBody.body[0];
+            if (firstStmt && firstStmt.type === "ExprStmt" && firstStmt.expression.type === "CallExpr" && firstStmt.expression.callee.type === "SuperExpr") {
+                ctorBody.body.splice(1, 0, ...fieldAssignStmts);
+            } else {
+                ctorBody.body.unshift(...fieldAssignStmts);
+            }
+        }
+
+        ctx.inConstructor = true;
+        if (classInfo.constructorInfo.node.isImplicit && classInfo.superClass !== null) {
+            classInfo.constructorInfo.implicitSuperCall = classInfo.superClass;
+        }
+        analyzeFunctionBody(classInfo.constructorInfo, classInfo.constructorInfo.node.body, globalScope);
+
+        ctx.inConstructor = false;
+        for (const mInfo of classInfo.methods.values()) {
+            analyzeFunctionBody(mInfo, mInfo.node.body, globalScope);
+        }
+        for (const gInfo of classInfo.getters.values()) {
+            analyzeFunctionBody(gInfo, gInfo.node.body, globalScope);
+        }
+        for (const sInfo of classInfo.setters.values()) {
+            analyzeFunctionBody(sInfo, sInfo.node.body, globalScope);
+        }
+
+        ctx.currentClass = prevClass;
+        ctx.inConstructor = prevInCtor;
+    }
+
+    function analyzeStatement(stmt, scope) {
+        switch (stmt.type) {
+            case "EmptyStmt":
+                return;
+
+            case "ClassDecl": {
+                if (ctx.currentFunction !== null || scope !== globalScope) {
+                    throw new SemanticError(
+                        "Nested class declarations are not supported yet",
+                        stmt.line,
+                        stmt.col
+                    );
+                }
+                analyzeClass(stmt.classInfo);
+                return;
+            }
+
+            case "FunctionDecl": {
+                if (ctx.currentFunction !== null || scope !== globalScope) {
+                    throw new SemanticError(
+                        "Nested function declarations are not supported yet",
+                        stmt.line,
+                        stmt.col
+                    );
+                }
+                const fnInfo = functions.get(stmt.name);
+                analyzeFunctionBody(fnInfo, stmt.body);
+                return;
+            }
+
+            case "VarDecl": {
+                let varType;
+                if (stmt.init !== null) {
+                    const initType = ctx.analyzeExpression(stmt.init, scope);
+                    constraints.push({
+                        kind: "NonVoid",
+                        type: initType,
+                        message: `Cannot assign 'void' to variable '${stmt.name}'`,
+                        node: stmt,
+                    });
+                    const resolvedInit = resolve(initType);
+                    if (stmt.kind !== "const" && isNullishType(resolvedInit)) {
+                        varType = { kind: "Nullable", inner: ctx.freshTypeVar() };
+                    } else {
+                        varType = initType;
+                    }
+                } else {
+                    varType = ctx.freshTypeVar();
+                }
+
+                const sym = ctx.createSymbol(stmt.name, stmt.kind, varType, scope);
+                if (stmt.kind === "const" && stmt.init !== null && stmt.init.type === "FunctionExpr") {
+                    sym.directFnInfo = stmt.init.fnInfo;
+                }
+                scope.define(stmt.name, sym, stmt.line, stmt.col);
+                stmt.symbol = sym;
+                ctx.setNodeType(stmt, varType);
+                return;
+            }
+
+            case "DestructureDecl": {
+                for (const innerStmt of stmt.statements) {
+                    analyzeStatement(innerStmt, scope);
+                }
+                return;
+            }
+
+            case "BlockStmt": {
+                const blockScope = new Scope(scope);
+                for (const innerStmt of stmt.body) {
+                    analyzeStatement(innerStmt, blockScope);
+                }
+                return;
+            }
+
+            case "IfStmt": {
+                const testType = ctx.analyzeExpression(stmt.test, scope);
+                unify(T_BOOLEAN, testType, stmt.test);
+                analyzeStatement(stmt.consequent, scope);
+                if (stmt.alternate !== null) {
+                    analyzeStatement(stmt.alternate, scope);
+                }
+                return;
+            }
+
+            case "WhileStmt": {
+                const testType = ctx.analyzeExpression(stmt.test, scope);
+                unify(T_BOOLEAN, testType, stmt.test);
+                ctx.loopDepth++;
+                analyzeStatement(stmt.body, scope);
+                ctx.loopDepth--;
+                return;
+            }
+
+            case "DoWhileStmt": {
+                ctx.loopDepth++;
+                analyzeStatement(stmt.body, scope);
+                ctx.loopDepth--;
+                const testType = ctx.analyzeExpression(stmt.test, scope);
+                unify(T_BOOLEAN, testType, stmt.test);
+                return;
+            }
+
+            case "ForStmt": {
+                const forScope = new Scope(scope);
+                if (stmt.init !== null) {
+                    if (stmt.init.type === "VarDecl" || stmt.init.type === "DestructureDecl") {
+                        analyzeStatement(stmt.init, forScope);
+                    } else {
+                        ctx.analyzeExpression(stmt.init, forScope);
+                    }
+                }
+                if (stmt.test !== null) {
+                    const testType = ctx.analyzeExpression(stmt.test, forScope);
+                    unify(T_BOOLEAN, testType, stmt.test);
+                }
+                if (stmt.update !== null) {
+                    ctx.analyzeExpression(stmt.update, forScope);
+                }
+                ctx.loopDepth++;
+                analyzeStatement(stmt.body, forScope);
+                ctx.loopDepth--;
+                return;
+            }
+
+            case "ForOfStmt": {
+                const iterType = ctx.analyzeExpression(stmt.iterable, scope);
+                const elemType = ctx.freshTypeVar();
+                unify(iterType, { kind: "Array", elem: elemType }, stmt.iterable);
+
+                const forScope = new Scope(scope);
+                const sym = ctx.createSymbol(stmt.name, stmt.kind, elemType, forScope);
+                forScope.define(stmt.name, sym, stmt.line, stmt.col);
+                stmt.symbol = sym;
+                ctx.setNodeType(stmt, elemType);
+
+                ctx.loopDepth++;
+                analyzeStatement(stmt.body, forScope);
+                ctx.loopDepth--;
+                return;
+            }
+
+            case "SwitchStmt": {
+                const discType = ctx.analyzeExpression(stmt.discriminant, scope);
+                constraints.push({
+                    kind: "Equatable",
+                    type: discType,
+                    node: stmt.discriminant,
+                });
+
+                const switchScope = new Scope(scope);
+                ctx.switchDepth++;
+                for (const clause of stmt.cases) {
+                    if (clause.test !== null) {
+                        const testType = ctx.analyzeExpression(clause.test, switchScope);
+                        unify(discType, testType, clause.test);
+                    }
+                    for (const innerStmt of clause.consequent) {
+                        analyzeStatement(innerStmt, switchScope);
+                    }
+                }
+                ctx.switchDepth--;
+                return;
+            }
+
+            case "BreakStmt": {
+                if (ctx.loopDepth === 0 && ctx.switchDepth === 0) {
+                    throw new SemanticError(
+                        "'break' statement is only allowed inside a loop or switch",
+                        stmt.line,
+                        stmt.col
+                    );
+                }
+                return;
+            }
+
+            case "ContinueStmt": {
+                if (ctx.loopDepth === 0) {
+                    throw new SemanticError(
+                        "'continue' statement is only allowed inside a loop",
+                        stmt.line,
+                        stmt.col
+                    );
+                }
+                return;
+            }
+
+            case "ThrowStmt": {
+                const argType = ctx.analyzeExpression(stmt.argument, scope);
+                const resolved = resolve(argType);
+                if (resolved.kind === "Concrete" && resolved.name === PrimitiveType.STRING) {
+                    stmt.throwString = true;
+                } else {
+                    unify(createErrorType(true), argType, stmt.argument);
+                    stmt.throwString = false;
+                }
+                return;
+            }
+
+            case "TryStmt": {
+                const enclosingRetFn = ctx.returnTargetFunction;
+                const tryId = ctx.nextLambdaId++;
+
+                const effectiveRetType = enclosingRetFn !== null
+                    ? (enclosingRetFn.isAsync ? enclosingRetFn.rawInnerReturnType : enclosingRetFn.rawReturnType)
+                    : null;
+                const tryRetState = enclosingRetFn !== null ? {
+                    didReturnSym: ctx.createSymbol(`__try_did_ret_${tryId}`, "let", T_BOOLEAN, scope),
+                    retValSym: ctx.createSymbol(`__try_ret_val_${tryId}`, "let", effectiveRetType, scope),
+                    used: false,
+                    enclosingFn: enclosingRetFn,
+                } : null;
+
+                function liftBlockAsTryFn(blockNode, extraScopeSetup) {
+                    const fnId = ctx.nextLambdaId++;
+                    const fnInfo = {
+                        name: `<try#${fnId}>`,
+                        llvmName: `js_try_${fnId}`,
+                        params: [],
+                        paramDefaults: [],
+                        rawParamTypes: [],
+                        rawReturnType: T_VOID,
+                        hasValueReturn: false,
+                        paramSymbols: [],
+                        captures: [],
+                        captureSet: new Set(),
+                        paramTypes: [],
+                        returnType: PrimitiveType.VOID,
+                        node: blockNode,
+                    };
+                    lambdas.push(fnInfo);
+
+                    const prevFn = ctx.currentFunction;
+                    const prevLoop = ctx.loopDepth;
+                    const prevSwitch = ctx.switchDepth;
+                    const prevTryRet = ctx.currentTryReturnState;
+
+                    const innerScope = new Scope(scope);
+                    functionStack.push(fnInfo);
+                    ctx.currentFunction = fnInfo;
+                    ctx.loopDepth = 0;
+                    ctx.switchDepth = 0;
+                    ctx.currentTryReturnState = tryRetState;
+
+                    if (extraScopeSetup) extraScopeSetup(innerScope);
+                    for (const innerStmt of blockNode.body) {
+                        analyzeStatement(innerStmt, innerScope);
+                    }
+
+                    functionStack.pop();
+                    ctx.currentFunction = prevFn;
+                    ctx.loopDepth = prevLoop;
+                    ctx.switchDepth = prevSwitch;
+                    ctx.currentTryReturnState = prevTryRet;
+                    return fnInfo;
+                }
+
+                stmt.tryFnInfo = liftBlockAsTryFn(stmt.block, null);
+                stmt.tryRetState = tryRetState;
+
+                if (stmt.handler !== null) {
+                    if (stmt.finalizer !== null) {
+                        stmt.catchFnInfo = liftBlockAsTryFn(stmt.handler, (catchScope) => {
+                            if (stmt.catchParam !== null) {
+                                const errSym = ctx.createSymbol(stmt.catchParam, "let", createErrorType(), catchScope);
+                                catchScope.define(stmt.catchParam, errSym, stmt.handler.line, stmt.handler.col);
+                                stmt.catchParamSym = errSym;
+                            }
+                        });
+                    } else {
+                        const catchScope = new Scope(scope);
+                        if (stmt.catchParam !== null) {
+                            const errSym = ctx.createSymbol(stmt.catchParam, "let", createErrorType(), catchScope);
+                            catchScope.define(stmt.catchParam, errSym, stmt.handler.line, stmt.handler.col);
+                            stmt.catchParamSym = errSym;
+                        }
+                        for (const innerStmt of stmt.handler.body) {
+                            analyzeStatement(innerStmt, catchScope);
+                        }
+                    }
+                }
+
+                if (stmt.finalizer !== null) {
+                    const finScope = new Scope(scope);
+                    for (const innerStmt of stmt.finalizer.body) {
+                        analyzeStatement(innerStmt, finScope);
+                    }
+                }
+
+                return;
+            }
+
+            case "ReturnStmt": {
+                if (ctx.returnTargetFunction === null) {
+                    throw new SemanticError(
+                        "Return statement is only allowed inside a function",
+                        stmt.line,
+                        stmt.col
+                    );
+                }
+                if (ctx.currentTryReturnState !== null) {
+                    ctx.currentTryReturnState.used = true;
+                    ctx.captureVariable(ctx.currentTryReturnState.didReturnSym);
+                    stmt.tryReturnState = ctx.currentTryReturnState;
+                }
+                const targetRet = ctx.returnTargetFunction.isAsync
+                    ? ctx.returnTargetFunction.rawInnerReturnType
+                    : ctx.returnTargetFunction.rawReturnType;
+                stmt.inAsyncFunction = Boolean(ctx.returnTargetFunction.isAsync);
+
+                if (stmt.argument !== null) {
+                    ctx.returnTargetFunction.hasValueReturn = true;
+                    const argType = ctx.analyzeExpression(stmt.argument, scope);
+                    const resolvedArg = resolve(argType);
+                    if (ctx.returnTargetFunction.isAsync && resolvedArg.kind === "Promise") {
+                        unify(targetRet, resolvedArg.value, stmt.argument);
+                        stmt.unwrapsReturnedPromise = true;
+                        ctx.setNodeType(stmt, resolvedArg.value);
+                    } else {
+                        unify(targetRet, argType, stmt.argument);
+                        ctx.setNodeType(stmt, argType);
+                    }
+                    if (ctx.currentTryReturnState !== null) {
+                        ctx.captureVariable(ctx.currentTryReturnState.retValSym);
+                    }
+                } else {
+                    unify(targetRet, T_VOID, stmt);
+                    ctx.setNodeType(stmt, T_VOID);
+                }
+                return;
+            }
+
+            case "ExprStmt": {
+                const exprType = ctx.analyzeExpression(stmt.expression, scope);
+                ctx.setNodeType(stmt, exprType);
+                return;
+            }
+
+            default:
+                throw new SemanticError(
+                    `Unsupported statement type '${stmt.type}'`,
+                    stmt.line,
+                    stmt.col
+                );
+        }
+    }
+
+    return { analyzeStatement, analyzeFunctionBody, analyzeClass };
+}

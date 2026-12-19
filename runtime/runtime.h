@@ -1,0 +1,101 @@
+#ifndef JSC_RUNTIME_H
+#define JSC_RUNTIME_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct {
+    uint8_t *data;
+    int64_t length;
+    int64_t capacity;
+    int64_t elem_size;
+} JSArray;
+
+typedef struct {
+    int64_t key_kind;
+    int64_t val_size;
+    int64_t capacity;
+    int64_t size;
+    int64_t used;
+    uint8_t *states;   // 0=empty, 1=occupied, 2=tombstone
+    uint64_t *keys;
+    uint8_t *values;
+} JSMap;
+
+typedef struct {
+    const char *message; // offset 0 ("message" < "name")
+    const char *name;    // offset 8
+} JSError;
+
+typedef struct JSPromise JSPromise;
+typedef void (*JSTryBodyFn)(void *env);
+
+// core.c
+void *js_alloc(int64_t size);
+void js_init_console(void);
+void js_set_stderr(uint8_t enabled);
+void js_print_number(double value);
+void js_print_bool(uint8_t value);
+void js_print_string(const char *str);
+void js_print_quoted_string(const char *str);
+void js_print_space(void);
+void js_print_newline(void);
+double js_pow(double base, double exp);
+int32_t js_to_int32(double value);
+char *js_number_to_string(double value);
+const char *js_bool_to_string(uint8_t value);
+double js_string_to_number(const char *str);
+bool js_string_to_bool(const char *str);
+char *js_json_number(double value);
+
+// string.c
+char *js_str_dup_len(const char *src, size_t len);
+char *js_string_concat(const char *a, const char *b);
+bool js_string_eq(const char *a, const char *b);
+char *js_json_escape_string(const char *str);
+
+// array.c
+int64_t js_to_index(double value);
+JSArray *js_array_new(int64_t elem_size, int64_t initial_cap);
+JSArray *js_array_new_sized(int64_t elem_size, int64_t length);
+JSArray *js_array_concat(JSArray *a, JSArray *b);
+double js_array_length(JSArray *arr);
+int64_t js_array_length_i64(JSArray *arr);
+void *js_array_elem_ptr(JSArray *arr, int64_t index);
+void *js_array_push_slot(JSArray *arr);
+void *js_array_pop_slot(JSArray *arr);
+void *js_array_shift_slot(JSArray *arr);
+void *js_array_unshift_slot(JSArray *arr);
+JSArray *js_array_reverse(JSArray *arr);
+JSArray *js_array_slice(JSArray *arr, double start_d, uint8_t has_end, double end_d);
+
+// collections.c
+JSMap *js_map_new(int64_t key_kind, int64_t val_size);
+void *js_map_set_slot(JSMap *m, uint64_t raw_key);
+void *js_map_get_slot(JSMap *m, uint64_t raw_key);
+bool js_map_has(JSMap *m, uint64_t raw_key);
+bool js_map_delete(JSMap *m, uint64_t raw_key);
+void js_map_clear(JSMap *m);
+double js_map_size(JSMap *m);
+
+// async.c
+JSError *js_error_new(const char *message);
+void js_throw(JSError *err);
+void js_rethrow(void);
+JSError *js_get_exception(void);
+bool js_try_exec(JSTryBodyFn body_fn, void *env);
+double js_set_timeout(JSTryBodyFn fn, void *env, double delay_d);
+void js_clear_timeout(double id_d);
+void js_event_loop_run(void);
+JSPromise *js_promise_new(int64_t val_size);
+void *js_promise_fulfill_slot(JSPromise *p);
+void js_promise_notify_fulfilled(JSPromise *p);
+void js_promise_reject(JSPromise *p, JSError *err);
+int32_t js_promise_state(JSPromise *p);
+void *js_promise_value_ptr(JSPromise *p);
+JSError *js_promise_reason(JSPromise *p);
+void js_promise_add_reaction(JSPromise *p, JSTryBodyFn fn, void *env, JSPromise *reject_target);
+void *js_promise_await(JSPromise *p);
+
+#endif

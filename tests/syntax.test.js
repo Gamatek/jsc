@@ -1,0 +1,212 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { SemanticError } from "../src/analyzer.js";
+import { analyzeSource, compareWithNode, hasToolchain } from "./helpers.js";
+
+describe("syntax & control flow", () => {
+    test("rejects break outside loops or switch", () => {
+        assert.throws(() => analyzeSource("break;"), SemanticError);
+    });
+
+    test("rejects continue outside loops", () => {
+        assert.throws(() => analyzeSource("switch (1) { case 1: continue; }"), SemanticError);
+    });
+
+    test("rejects mutating const with ++ or +=", () => {
+        assert.throws(() => analyzeSource("const x = 1; x++;"), SemanticError);
+        assert.throws(() => analyzeSource("const x = 1; x += 2;"), SemanticError);
+    });
+
+    test("variables, shadowing, globals, and short-circuit logic", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const greeting = "Hello";
+            function makeMessage(name) {
+                return greeting + ", " + name + "!";
+            }
+            function sideEffect(label) {
+                console.log("called:", label);
+                return true;
+            }
+
+            console.log(makeMessage("World"));
+            console.log("abc" === "abc", "abc" !== "def", "abc" === "xyz");
+
+            let x = 10;
+            {
+                let x = "shadowed";
+                console.log(x);
+            }
+            console.log(x);
+
+            console.log(false && sideEffect("never1"));
+            console.log(true || sideEffect("never2"));
+            console.log(true && sideEffect("yes1"));
+            console.log(false || sideEffect("yes2"));
+        `);
+    });
+
+    test("arithmetic, unary operators, and while loops", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            let total = 0;
+            let i = 1;
+            while (i <= 5) {
+                total = total + i * 2;
+                i = i + 1;
+            }
+            console.log(total, -total, total % 7, !false, !true);
+        `);
+    });
+
+    test("compound assignments, ++/--, **, and ternary", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            let x = 10;
+            x += 5;
+            x -= 3;
+            x *= 2;
+            x /= 4;
+            x %= 4;
+            console.log(x);
+
+            let a = 5;
+            let b = a++;
+            let c = ++a;
+            let d = a--;
+            let e = --a;
+            console.log(a, b, c, d, e);
+
+            let msg = "Hi";
+            msg += ", ";
+            msg += "jsc!";
+            console.log(msg);
+
+            console.log(2 ** 3, 2 ** 3 ** 2, 2 ** -1);
+
+            for (let i = -1; i <= 1; i++) {
+                let label = i < 0 ? "neg" : i === 0 ? "zero" : "pos";
+                console.log(i, label);
+            }
+        `);
+    });
+
+    test("break, continue, do...while, and switch with fallthrough", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            let sum = 0;
+            for (let i = 0; i < 10; i++) {
+                if (i % 2 === 0) continue;
+                if (i > 7) break;
+                sum += i;
+            }
+            console.log("sum:", sum);
+
+            let count = 0;
+            do {
+                count++;
+            } while (count < 0);
+            console.log("do-once:", count);
+
+            function classify(n) {
+                switch (n) {
+                    case 1:
+                    case 2:
+                        return "small";
+                    case 3:
+                        return "three";
+                    default:
+                        return "other";
+                }
+            }
+            console.log(classify(1), classify(2), classify(3), classify(99));
+
+            function route(method) {
+                let out = "";
+                switch (method) {
+                    case "GET":
+                        out += "read-";
+                    case "HEAD":
+                        out += "ok";
+                        break;
+                    case "POST":
+                        out += "write";
+                        break;
+                    default:
+                        out += "unknown";
+                }
+                return out;
+            }
+            console.log(route("GET"), route("HEAD"), route("POST"), route("DELETE"));
+        `);
+    });
+
+    test("bitwise operators and compound assignments", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            console.log(5 & 3, 5 | 3, 5 ^ 3, ~5, ~(-1));
+            console.log(1 << 4, 32 >> 2, -8 >> 1, -1 >>> 0, -8 >>> 1);
+            console.log(4294967295 | 0, 3.9 | 0);
+
+            let flags = 1;
+            flags |= 4;
+            flags <<= 1;
+            flags ^= 2;
+            flags &= 15;
+            flags >>= 1;
+            console.log("flags:", flags);
+
+            let u = -1;
+            u >>>= 24;
+            console.log("u:", u);
+        `);
+    });
+
+    test("var, multi-declarations, empty stmt, comma operator, and numeric literals", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            ;
+            var a = 1, b = 2, c = 3;
+            console.log(a, b, c);
+            console.log(0xff, 0b1010, 0o755, 1_000_000, 2.5e3, 1.5e-2);
+            console.log(Number.MAX_SAFE_INTEGER, Number.isInteger(4.0), Number.isInteger(4.5), Number.isNaN(NaN), Number.isFinite(Infinity));
+
+            let pairs = "";
+            for (let i = 0, j = 4; i < j; i++, j--) {
+                pairs += \`(\${i},\${j}) \`;
+            }
+            console.log(pairs, (10, 20, 30));
+        `);
+    });
+
+    test("null, undefined, Nullable<T>, ??, ??=, and typeof", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            console.log(null, undefined);
+            console.log(null === null, null === undefined, null == undefined, null !== undefined, null != undefined);
+
+            console.log(
+                typeof 42,
+                typeof "hi",
+                typeof true,
+                typeof undefined,
+                typeof null,
+                typeof (() => 1),
+                typeof [1, 2],
+                typeof { a: 1 },
+                typeof doesNotExist
+            );
+
+            let score = null;
+            console.log(score, score === null, score ?? 100, typeof score);
+            score = 0;
+            console.log(score, score === null, score ?? 100, typeof score);
+            score = undefined;
+            console.log(score, score === undefined, score == null, score ?? 42, typeof score);
+            score ??= 77;
+            console.log(score);
+            score ??= 99;
+            console.log(score);
+
+            let name = null;
+            console.log(name ?? "anon");
+            name = "";
+            console.log(\`[\${name ?? "anon"}]\`);
+            name = "jsc";
+            console.log(name ?? "anon", typeof name);
+        `);
+    });
+});
