@@ -230,12 +230,15 @@ function prepareBackend({
     const toolLabel = toolchain.kind === "zig" ? "zig cc" : toolchain.command;
     const linkLabel = `${toolLabel} -${optLevel}${strip ? " -s" : ""}`;
 
+    const extraLibs = !isWindowsBinary && toolchain.kind === "clang" ? ["-lm"] : [];
+
     return {
         finalOutput,
         toolchain,
         resolvedTarget,
         runtimeSources,
         baseArgs: args,
+        extraLibs,
         linkLabel,
     };
 }
@@ -303,7 +306,7 @@ export function compileFile({
         onStage?.("link", { linkLabel: be.linkLabel, toolchain: be.toolchain.kind });
 
         const tLink = performance.now();
-        const args = [...be.baseArgs, irFilePath, ...be.runtimeSources, "-o", be.finalOutput];
+        const args = [...be.baseArgs, irFilePath, ...be.runtimeSources, ...be.extraLibs, "-o", be.finalOutput];
         const result = spawnSync(be.toolchain.command, args, { encoding: "utf8" });
         const linkMs = performance.now() - tLink;
 
@@ -388,7 +391,7 @@ export async function compileFileAsync({
         onStage?.("link", { linkLabel: be.linkLabel, toolchain: be.toolchain.kind });
 
         const tLink = performance.now();
-        const args = [...be.baseArgs, irFilePath, ...be.runtimeSources, "-o", be.finalOutput];
+        const args = [...be.baseArgs, irFilePath, ...be.runtimeSources, ...be.extraLibs, "-o", be.finalOutput];
         const result = await runCommandAsync(be.toolchain.command, args);
         const linkMs = performance.now() - tLink;
 
