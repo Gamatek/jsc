@@ -1,4 +1,4 @@
-import { SemanticError, T_VOID, safeLlvmMember } from "./types.js";
+import { SemanticError, T_VOID, safeLlvmIdent, safeLlvmMember } from "./types.js";
 
 export function hoistTopLevel(ctx, ast) {
     const { classes, functions, classMethods, trackedPromises } = ctx;
@@ -9,6 +9,7 @@ export function hoistTopLevel(ctx, ast) {
                 throw new SemanticError(`Class '${stmt.name}' is already declared`, stmt.line, stmt.col);
             }
 
+            const safeCls = safeLlvmIdent(stmt.name);
             const classInfo = {
                 name: stmt.name,
                 displayName: stmt.displayName ?? stmt.name,
@@ -37,7 +38,7 @@ export function hoistTopLevel(ctx, ast) {
             for (const fNode of classInfo.staticFieldInits) {
                 classInfo.staticFields.set(fNode.name, {
                     name: fNode.name,
-                    uniqueName: `js_cls_${stmt.name}_static_${safeLlvmMember(fNode.name)}`,
+                    uniqueName: `js_cls_${safeCls}_static_${safeLlvmMember(fNode.name)}`,
                     rawType: ctx.freshTypeVar(),
                     type: null,
                     init: fNode.init,
@@ -64,7 +65,7 @@ export function hoistTopLevel(ctx, ast) {
 
             classInfo.constructorInfo = {
                 name: `${stmt.name}.constructor`,
-                llvmName: `js_cls_${stmt.name}_ctor`,
+                llvmName: `js_cls_${safeCls}_ctor`,
                 params: ["this", ...ctorNode.params],
                 paramDefaults: [null, ...ctorNode.paramDefaults],
                 rawParamTypes: ctorParamTypes,
@@ -101,7 +102,7 @@ export function hoistTopLevel(ctx, ast) {
                 const mInfo = {
                     name: `${stmt.name}.${mNode.name}`,
                     methodName: mNode.name,
-                    llvmName: `js_cls_${stmt.name}_${safeLlvmMember(mNode.name)}`,
+                    llvmName: `js_cls_${safeCls}_${safeLlvmMember(mNode.name)}`,
                     params: ["this", ...mNode.params],
                     paramDefaults: [null, ...mNode.paramDefaults],
                     rawParamTypes: mParamTypes,
@@ -133,7 +134,7 @@ export function hoistTopLevel(ctx, ast) {
                 const mInfo = {
                     name: `${stmt.name}.${mNode.name}`,
                     methodName: mNode.name,
-                    llvmName: `js_cls_${stmt.name}_s_${safeLlvmMember(mNode.name)}`,
+                    llvmName: `js_cls_${safeCls}_s_${safeLlvmMember(mNode.name)}`,
                     params: [...mNode.params],
                     paramDefaults: [...mNode.paramDefaults],
                     rawParamTypes: mParamTypes,
@@ -160,7 +161,7 @@ export function hoistTopLevel(ctx, ast) {
             for (const gNode of stmt.getters ?? []) {
                 const gInfo = {
                     name: `${stmt.name}.get ${gNode.name}`,
-                    llvmName: `js_cls_${stmt.name}_get_${safeLlvmMember(gNode.name)}`,
+                    llvmName: `js_cls_${safeCls}_get_${safeLlvmMember(gNode.name)}`,
                     params: ["this"],
                     paramDefaults: [null],
                     rawParamTypes: [classInfo.instanceType],
@@ -186,7 +187,7 @@ export function hoistTopLevel(ctx, ast) {
             for (const sNode of stmt.setters ?? []) {
                 const sInfo = {
                     name: `${stmt.name}.set ${sNode.name}`,
-                    llvmName: `js_cls_${stmt.name}_set_${safeLlvmMember(sNode.name)}`,
+                    llvmName: `js_cls_${safeCls}_set_${safeLlvmMember(sNode.name)}`,
                     params: ["this", ...sNode.params],
                     paramDefaults: [null, ...sNode.paramDefaults],
                     rawParamTypes: [classInfo.instanceType, ctx.freshTypeVar()],
@@ -289,7 +290,7 @@ export function hoistTopLevel(ctx, ast) {
             if (isAsync) trackedPromises.push(rawRet);
             const fnInfo = {
                 name: stmt.name,
-                llvmName: `js_fn_${stmt.name}`,
+                llvmName: `js_fn_${safeLlvmIdent(stmt.name)}`,
                 params: allParamNames,
                 fixedParamCount: stmt.params.length,
                 restParam: stmt.restParam ?? null,

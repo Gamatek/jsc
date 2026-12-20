@@ -72,3 +72,12 @@ test("throws LexerError with line and column on unknown character", () => {
 test("throws LexerError on unterminated string literal", () => {
     assert.throws(() => tokenize("let s = \"oops;"), LexerError);
 });
+
+test("supports Unicode identifiers and validates unicode escapes", () => {
+    const tokens = tokenize("const café = 1; let π = 3.14; let \u0061 = 2; let 𝐱 = 5;");
+    const idents = tokens.filter((t) => t.type === TokenType.IDENT).map((t) => t.value);
+    assert.deepEqual(idents, ["café", "π", "a", "𝐱"]);
+
+    assert.throws(() => tokenize("let \\u0020x = 1;"), LexerError);
+    assert.throws(() => tokenize("let \\u0030x = 1;"), LexerError);
+});

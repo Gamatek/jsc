@@ -81,8 +81,12 @@ export function createErrorType(open = false) {
     };
 }
 
+export function safeLlvmIdent(name) {
+    return name.replace(/[^a-zA-Z0-9_$]/gu, (ch) => `_u${ch.codePointAt(0).toString(16)}_`);
+}
+
 export function safeLlvmMember(name) {
-    return name.replace(/^#/, "priv_");
+    return safeLlvmIdent(name.replace(/^#/, "priv_"));
 }
 
 export class Scope {

@@ -166,17 +166,34 @@ function isDigit(ch) {
     return ch >= "0" && ch <= "9";
 }
 
+const RE_ID_START = /^\p{ID_Start}$/u;
+const RE_ID_CONTINUE = /^\p{ID_Continue}$/u;
+
 function isIdentStart(ch) {
-    return (
+    if (
         (ch >= "a" && ch <= "z") ||
         (ch >= "A" && ch <= "Z") ||
         ch === "_" ||
         ch === "$"
-    );
+    ) {
+        return true;
+    }
+    return ch.codePointAt(0) >= 0x80 && RE_ID_START.test(ch);
 }
 
 function isIdentPart(ch) {
-    return isIdentStart(ch) || isDigit(ch);
+    if (
+        (ch >= "a" && ch <= "z") ||
+        (ch >= "A" && ch <= "Z") ||
+        (ch >= "0" && ch <= "9") ||
+        ch === "_" ||
+        ch === "$" ||
+        ch === "\u200C" ||
+        ch === "\u200D"
+    ) {
+        return true;
+    }
+    return ch.codePointAt(0) >= 0x80 && RE_ID_CONTINUE.test(ch);
 }
 
 /**
@@ -193,6 +210,24 @@ export function tokenize(source) {
 
     function peek(offset = 0) {
         return pos + offset < source.length ? source[pos + offset] : "\0";
+    }
+
+    function peekCodePoint(offset = 0) {
+        const idx = pos + offset;
+        if (idx >= source.length) return "\0";
+        const cp = source.codePointAt(idx);
+        return cp > 0xffff ? source.slice(idx, idx + 2) : source[idx];
+    }
+
+    function advanceCodePoint() {
+        const cp = source.codePointAt(pos);
+        if (cp > 0xffff) {
+            const pair = source.slice(pos, pos + 2);
+            pos += 2;
+            col += 2;
+            return pair;
+        }
+        return advance();
     }
 
     function isLineTerminator(ch) {
@@ -534,12 +569,13 @@ export function tokenize(source) {
         let hasEscape = false;
 
         while (true) {
-            if (isIdentPart(peek())) {
-                raw += advance();
-            } else if (peek() === "\\" && peek(1) === "u") {
+            const cp = peekCodePoint();
+            if (isIdentPart(cp)) {
+                raw += advanceCodePoint();
+            } else if (cp === "\\" && peek(1) === "u") {
                 hasEscape = true;
                 const decoded = readIdentUnicodeEscape(startLine, startCol);
-                if (raw.length === 0 && isDigit(decoded)) {
+                if (raw.length === 0 ? !isIdentStart(decoded) : !isIdentPart(decoded)) {
                     throw new LexerError(`Invalid unicode escape character '${decoded}' in identifier`, startLine, startCol);
                 }
                 raw += decoded;
@@ -615,18 +651,18 @@ export function tokenize(source) {
         }
 
         // Private identifiers: #name
-        if (ch === "#" && isIdentStart(peek(1))) {
+        if (ch === "#" && isIdentStart(peekCodePoint(1))) {
             advance(); // "#"
             let raw = "#";
-            while (isIdentPart(peek())) {
-                raw += advance();
+            while (isIdentPart(peekCodePoint())) {
+                raw += advanceCodePoint();
             }
             tokens.push({ type: TokenType.HASH_IDENT, value: raw, line: startLine, col: startCol });
             continue;
         }
 
         // Identifiers & Keywords
-        if (isIdentStart(ch) || (ch === "\\" && peek(1) === "u")) {
+        if (isIdentStart(peekCodePoint()) || (ch === "\\" && peek(1) === "u")) {
             tokens.push(readIdentifierOrKeyword());
             continue;
         }

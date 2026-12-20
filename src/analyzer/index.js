@@ -1,4 +1,4 @@
-import { PrimitiveType, Scope, SemanticError } from "./types.js";
+import { PrimitiveType, Scope, SemanticError, safeLlvmIdent } from "./types.js";
 import { hoistTopLevel } from "./hoist.js";
 import { createStatementAnalyzer } from "./statements.js";
 import { createExpressionAnalyzer } from "./expressions.js";
@@ -46,7 +46,7 @@ export function analyze(ast) {
         createSymbol(name, kind, type, scope) {
             const sym = {
                 name,
-                uniqueName: `${name}_${ctx.nextSymbolId++}`,
+                uniqueName: `${safeLlvmIdent(name)}_${ctx.nextSymbolId++}`,
                 kind,
                 rawType: type,
                 type: null,
