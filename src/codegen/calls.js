@@ -1,5 +1,14 @@
 import { PrimitiveType } from "../analyzer.js";
-import { alignOf, getStructLayout, sizeOf, toLlvmType } from "./layout.js";
+import {
+    alignOf,
+    getObjectLayout,
+    getStructLayout,
+    isClassType,
+    isNullableType,
+    isNullishType,
+    sizeOf,
+    toLlvmType,
+} from "./layout.js";
 
 export function emitCallExpr(fn, expr) {
     const {
@@ -14,6 +23,7 @@ export function emitCallExpr(fn, expr) {
         emitLoadArrayLen,
         emitLoadArrayData,
         emitUncheckedElemPtr,
+        emitInlineAlloc,
         emitInlinePushSlot,
         tryEmitExprAsI64,
         int64Fns,
@@ -21,7 +31,7 @@ export function emitCallExpr(fn, expr) {
         promises,
         values,
     } = fn;
-    const { emitCoerceValue, emitPrintValue, emitEquals, emitKeyToBits, emitJsonStringify, emitToString } = values;
+    const { emitCoerceValue, emitExtractTag, emitPrintValue, emitEquals, emitKeyToBits, emitJsonStringify, emitToString } = values;
 
     function emitCallbackTarget(cbNode) {
         if (cbNode.type === "FunctionExpr" && cbNode.fnInfo) {
@@ -293,6 +303,171 @@ export function emitCallExpr(fn, expr) {
         emit(`br label %${condLabel}`);
         emitLabel(doneLabel);
         return outArr;
+    }
+
+    if (expr.objectMethod) {
+        const m = expr.objectMethod;
+        if (m === "identity") {
+            return emitExpression(expr.args[0]);
+        }
+        if (m === "is") {
+            const aVal = emitExpression(expr.args[0]);
+            const bVal = emitExpression(expr.args[1]);
+            if (expr.objectIsAlwaysFalse) return "false";
+            const aType = expr.args[0].inferredType;
+            const bType = expr.args[1].inferredType;
+
+            const emitSameValue = (av, bv, t) => {
+                if (t === PrimitiveType.NUMBER) {
+                    const aNan = freshTemp("anan");
+                    const bNan = freshTemp("bnan");
+                    const bothNan = freshTemp("bnans");
+                    const ab = freshTemp("ab");
+                    const bb = freshTemp("bb");
+                    const bitsEq = freshTemp("beq");
+                    const res = freshTemp("ois");
+                    emit(`${aNan} = fcmp uno double ${av}, ${av}`);
+                    emit(`${bNan} = fcmp uno double ${bv}, ${bv}`);
+                    emit(`${bothNan} = and i1 ${aNan}, ${bNan}`);
+                    emit(`${ab} = bitcast double ${av} to i64`);
+                    emit(`${bb} = bitcast double ${bv} to i64`);
+                    emit(`${bitsEq} = icmp eq i64 ${ab}, ${bb}`);
+                    emit(`${res} = or i1 ${bothNan}, ${bitsEq}`);
+                    return res;
+                }
+                return emitEquals(av, bv, t);
+            };
+
+            if (expr.objectIsNullish) {
+                const aTag = emitExtractTag(aVal, aType);
+                const bTag = emitExtractTag(bVal, bType);
+                if (isNullishType(aType) || isNullishType(bType)) {
+                    const res = freshTemp("ois");
+                    emit(`${res} = icmp eq i8 ${aTag}, ${bTag}`);
+                    return res;
+                }
+                const resPtr = emitAlloca(freshName("ois_r"), PrimitiveType.BOOLEAN);
+                const tagsEq = freshTemp("teq");
+                const bothPresent = freshTemp("bp");
+                const isOne = freshTemp("isone");
+                const cmpInner = freshLabel("ois_inner");
+                const doneLabel = freshLabel("ois_done");
+                emit(`${tagsEq} = icmp eq i8 ${aTag}, ${bTag}`);
+                emit(`store i1 ${tagsEq}, ptr ${resPtr}, align 1`);
+                emit(`${isOne} = icmp eq i8 ${aTag}, 1`);
+                emit(`${bothPresent} = and i1 ${tagsEq}, ${isOne}`);
+                emit(`br i1 ${bothPresent}, label %${cmpInner}, label %${doneLabel}`);
+
+                emitLabel(cmpInner);
+                const av = isNullableType(aType) ? (() => { const t = freshTemp("oa"); emit(`${t} = extractvalue ${toLlvmType(aType)} ${aVal}, 1`); return t; })() : aVal;
+                const bv = isNullableType(bType) ? (() => { const t = freshTemp("ob"); emit(`${t} = extractvalue ${toLlvmType(bType)} ${bVal}, 1`); return t; })() : bVal;
+                const innerT = isNullableType(aType) ? aType.inner : bType.inner;
+                if (innerT !== PrimitiveType.VOID) {
+                    const innerEq = emitSameValue(av, bv, innerT);
+                    emit(`store i1 ${innerEq}, ptr ${resPtr}, align 1`);
+                }
+                emit(`br label %${doneLabel}`);
+
+                emitLabel(doneLabel);
+                const out = freshTemp("ois_out");
+                emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+                return out;
+            }
+            return emitSameValue(aVal, bVal, aType);
+        }
+
+        if (m === "keys") {
+            emitExpression(expr.args[0]);
+            const objType = expr.args[0].inferredType;
+            const layout = getStructLayout(objType);
+            const keys = isClassType(objType)
+                ? layout.insertionOrderKeys.filter((k) => !k.startsWith("#"))
+                : [...objType.fields.keys()];
+            const arrPtr = freshTemp("okeys");
+            emit(`${arrPtr} = call ptr @js_array_new(i64 8, i64 ${Math.max(4, keys.length)})`);
+            for (const k of keys) {
+                const slot = emitInlinePushSlot(arrPtr, PrimitiveType.STRING);
+                emit(`store ptr ${internString(k)}, ptr ${slot}, align 8, !tbaa !4`);
+            }
+            return arrPtr;
+        }
+
+        if (m === "values") {
+            const objPtr = emitExpression(expr.args[0]);
+            const objType = expr.args[0].inferredType;
+            const layout = getStructLayout(objType);
+            const keys = isClassType(objType)
+                ? layout.insertionOrderKeys.filter((k) => !k.startsWith("#"))
+                : [...objType.fields.keys()];
+            const elemType = expr.inferredType.elem;
+            const elemLlvm = toLlvmType(elemType);
+            const elemAlign = alignOf(elemType);
+            const arrPtr = freshTemp("ovals");
+            emit(`${arrPtr} = call ptr @js_array_new(i64 ${sizeOf(elemType)}, i64 ${Math.max(4, keys.length)})`);
+            for (const k of keys) {
+                const info = layout.fieldMap.get(k);
+                const fptr = freshTemp("ofp");
+                const rawVal = freshTemp("ofv");
+                emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+                emit(`${rawVal} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
+                const val = emitCoerceValue(rawVal, info.type, elemType);
+                const slot = emitInlinePushSlot(arrPtr, elemType);
+                emit(`store ${elemLlvm} ${val}, ptr ${slot}, align ${elemAlign}, !tbaa !4`);
+            }
+            return arrPtr;
+        }
+
+        if (m === "hasOwn") {
+            emitExpression(expr.args[0]);
+            const objType = expr.args[0].inferredType;
+            const layout = getStructLayout(objType);
+            const keys = isClassType(objType)
+                ? layout.insertionOrderKeys.filter((k) => !k.startsWith("#"))
+                : [...objType.fields.keys()];
+            if (expr.args[1].type === "StringLiteral") {
+                return keys.includes(expr.args[1].value) ? "true" : "false";
+            }
+            const needle = emitExpression(expr.args[1]);
+            if (keys.length === 0) return "false";
+            let acc = freshTemp("ho");
+            emit(`${acc} = call i1 @js_string_eq(ptr ${needle}, ptr ${internString(keys[0])})`);
+            for (let i = 1; i < keys.length; i++) {
+                const eq = freshTemp("ho");
+                const next = freshTemp("ho");
+                emit(`${eq} = call i1 @js_string_eq(ptr ${needle}, ptr ${internString(keys[i])})`);
+                emit(`${next} = or i1 ${acc}, ${eq}`);
+                acc = next;
+            }
+            return acc;
+        }
+
+        if (m === "assignClone" || m === "assignMutate") {
+            const dstLayout = getStructLayout(expr.inferredType);
+            const dstPtr = m === "assignClone"
+                ? emitInlineAlloc(dstLayout.totalSize)
+                : emitExpression(expr.args[0]);
+            for (let i = 1; i < expr.args.length; i++) {
+                const srcPtr = emitExpression(expr.args[i]);
+                const srcType = expr.args[i].inferredType;
+                const srcLayout = getStructLayout(srcType);
+                const srcKeys = isClassType(srcType)
+                    ? srcLayout.insertionOrderKeys.filter((k) => !k.startsWith("#"))
+                    : [...srcType.fields.keys()];
+                for (const k of srcKeys) {
+                    const sInfo = srcLayout.fieldMap.get(k);
+                    const dInfo = dstLayout.fieldMap.get(k);
+                    const sptr = freshTemp("as_sp");
+                    const sval = freshTemp("as_sv");
+                    const dptr = freshTemp("as_dp");
+                    emit(`${sptr} = getelementptr inbounds i8, ptr ${srcPtr}, i64 ${sInfo.offset}`);
+                    emit(`${sval} = load ${sInfo.llvmType}, ptr ${sptr}, align ${sInfo.align}`);
+                    const cval = emitCoerceValue(sval, sInfo.type, dInfo.type);
+                    emit(`${dptr} = getelementptr inbounds i8, ptr ${dstPtr}, i64 ${dInfo.offset}`);
+                    emit(`store ${dInfo.llvmType} ${cval}, ptr ${dptr}, align ${dInfo.align}`);
+                }
+            }
+            return dstPtr;
+        }
     }
 
     if (expr.isJsonStringify) {

@@ -173,9 +173,94 @@ export function finalizeAnalysis(ctx) {
         }
     }
 
+    // Resolve deferred Object.values / Object.assign unifications before validation
+    for (const c of constraints) {
+        if (c.kind === "ObjectValues") {
+            const resolved = resolve(c.type);
+            if (resolved.kind === "Object") {
+                for (const v of resolved.fields.values()) {
+                    unify(c.elemType, v, c.node);
+                }
+            } else if (resolved.kind === "Class") {
+                let cur = resolved.classInfo;
+                while (cur !== null) {
+                    for (const [k, v] of cur.ownFields.entries()) {
+                        if (!k.startsWith("#")) unify(c.elemType, v, c.node);
+                    }
+                    cur = cur.superClass;
+                }
+            } else {
+                throw new SemanticError(
+                    `Object.values() expects an object or class instance, got '${formatType(resolved)}'`,
+                    c.node.line,
+                    c.node.col
+                );
+            }
+        } else if (c.kind === "ObjectAssign") {
+            const src = resolve(c.type);
+            const dst = resolve(c.targetType);
+            const srcFields = new Map();
+            if (src.kind === "Object") {
+                for (const [k, v] of src.fields.entries()) srcFields.set(k, v);
+            } else if (src.kind === "Class") {
+                let cur = src.classInfo;
+                while (cur !== null) {
+                    for (const [k, v] of cur.ownFields.entries()) {
+                        if (!k.startsWith("#")) srcFields.set(k, v);
+                    }
+                    cur = cur.superClass;
+                }
+            } else {
+                throw new SemanticError(
+                    `Object.assign() source must be an object or class instance, got '${formatType(src)}'`,
+                    c.node.line,
+                    c.node.col
+                );
+            }
+            for (const [k, v] of srcFields.entries()) {
+                if (dst.kind === "Object") {
+                    if (!dst.fields.has(k)) {
+                        throw new SemanticError(
+                            `Property '${k}' does not exist on target object type '${formatType(dst)}'`,
+                            c.node.line,
+                            c.node.col
+                        );
+                    }
+                    unify(dst.fields.get(k), v, c.node);
+                } else if (dst.kind === "Class") {
+                    let cur = dst.classInfo;
+                    let found = null;
+                    while (cur !== null) {
+                        if (cur.ownFields.has(k)) { found = cur.ownFields.get(k); break; }
+                        cur = cur.superClass;
+                    }
+                    if (!found) {
+                        throw new SemanticError(
+                            `Property '${k}' does not exist on class '${dst.classInfo.name}'`,
+                            c.node.line,
+                            c.node.col
+                        );
+                    }
+                    unify(found, v, c.node);
+                } else {
+                    throw new SemanticError(
+                        `Object.assign() target must be an object or class instance, got '${formatType(dst)}'`,
+                        c.node.line,
+                        c.node.col
+                    );
+                }
+            }
+        }
+    }
+
     // Validate deferred constraints
     for (const c of constraints) {
-        if (c.kind === "DeferredMethodCall" || c.kind === "DeferredArrayCtor") continue;
+        if (
+            c.kind === "DeferredMethodCall" ||
+            c.kind === "DeferredArrayCtor" ||
+            c.kind === "ObjectValues" ||
+            c.kind === "ObjectAssign"
+        ) continue;
         const resolved = resolve(c.type);
 
         if (c.kind === "NonVoid") {
@@ -252,6 +337,17 @@ export function finalizeAnalysis(ctx) {
             }
 
             expr.instanceofConst = false;
+            continue;
+        }
+
+        if (c.kind === "ObjectStruct") {
+            if (resolved.kind !== "Object" && resolved.kind !== "Class") {
+                throw new SemanticError(
+                    `Expected an object or class instance, got '${formatType(resolved)}'`,
+                    c.node.line,
+                    c.node.col
+                );
+            }
             continue;
         }
 

@@ -392,6 +392,7 @@ export function createFunctionEmitter(
         emitLoadArrayLen,
         emitLoadArrayData,
         emitUncheckedElemPtr,
+        emitInlineAlloc,
         emitInlinePushSlot,
         tryEmitExprAsI64,
         i32Symbols,

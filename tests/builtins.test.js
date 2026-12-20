@@ -107,4 +107,34 @@ Line 2\`);
             console.log(visited.size);
         `);
     });
+
+    test("Object.is, Object.keys, Object.values, Object.hasOwn, Object.assign, and Object.freeze", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            console.log(
+                Object.is(0 / 0, 0 / 0),
+                Object.is(0, -0),
+                Object.is(-0, -0),
+                Object.is(42, 42),
+                Object.is("a", "a"),
+                Object.is(null, null),
+                Object.is(null, undefined)
+            );
+
+            const scores = { alice: 10, bob: 20, carol: 30 };
+            console.log(Object.keys(scores));
+            console.log(Object.values(scores));
+            const dynKey = "bob";
+            console.log(Object.hasOwn(scores, "alice"), Object.hasOwn(scores, dynKey), Object.hasOwn(scores, "nope"));
+
+            const cloned = Object.assign({}, { a: 1, b: 2 }, { b: 20, c: 3 });
+            console.log("cloned:", cloned);
+
+            const target = { a: 0, b: 0 };
+            const ret = Object.assign(target, { a: 7 });
+            console.log("mutated:", target, ret === target);
+
+            const frozen = Object.freeze({ x: 99 });
+            console.log("frozen:", frozen.x);
+        `);
+    });
 });

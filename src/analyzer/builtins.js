@@ -206,6 +206,111 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
         throw new SemanticError(`Unsupported Promise static method 'Promise.${prop}()'`, expr.line, expr.col);
     }
 
+    if (objName === "Object" && !scope.lookup("Object")) {
+        if (prop === "is") {
+            if (expr.args.length !== 2) {
+                throw new SemanticError(`Object.is() expects 2 arguments, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            const aType = ctx.analyzeExpression(expr.args[0], scope);
+            const bType = ctx.analyzeExpression(expr.args[1], scope);
+            const rA = resolve(aType);
+            const rB = resolve(bType);
+            expr.objectMethod = "is";
+            if (isNullishType(rA) || isNullishType(rB) || rA.kind === "Nullable" || rB.kind === "Nullable") {
+                expr.objectIsNullish = true;
+                return ctx.setNodeType(expr, T_BOOLEAN);
+            }
+            if (rA.kind === "Concrete" && rB.kind === "Concrete" && rA.name !== rB.name) {
+                expr.objectIsAlwaysFalse = true;
+                return ctx.setNodeType(expr, T_BOOLEAN);
+            }
+            unify(aType, bType, expr);
+            constraints.push({ kind: "RefEquatable", type: aType, node: expr });
+            return ctx.setNodeType(expr, T_BOOLEAN);
+        }
+        if (prop === "keys") {
+            if (expr.args.length !== 1) {
+                throw new SemanticError(`Object.keys() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            const objType = ctx.analyzeExpression(expr.args[0], scope);
+            constraints.push({ kind: "ObjectStruct", type: objType, node: expr.args[0] });
+            expr.objectMethod = "keys";
+            return ctx.setNodeType(expr, { kind: "Array", elem: T_STRING });
+        }
+        if (prop === "values") {
+            if (expr.args.length !== 1) {
+                throw new SemanticError(`Object.values() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            const objType = ctx.analyzeExpression(expr.args[0], scope);
+            const elemType = ctx.freshTypeVar();
+            constraints.push({ kind: "ObjectValues", type: objType, elemType, node: expr });
+            expr.objectMethod = "values";
+            return ctx.setNodeType(expr, { kind: "Array", elem: elemType });
+        }
+        if (prop === "hasOwn") {
+            if (expr.args.length !== 2) {
+                throw new SemanticError(`Object.hasOwn() expects 2 arguments, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            const objType = ctx.analyzeExpression(expr.args[0], scope);
+            unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            constraints.push({ kind: "ObjectStruct", type: objType, node: expr.args[0] });
+            expr.objectMethod = "hasOwn";
+            return ctx.setNodeType(expr, T_BOOLEAN);
+        }
+        if (prop === "freeze" || prop === "seal" || prop === "preventExtensions") {
+            if (expr.args.length !== 1) {
+                throw new SemanticError(`Object.${prop}() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            const objType = ctx.analyzeExpression(expr.args[0], scope);
+            expr.objectMethod = "identity";
+            return ctx.setNodeType(expr, objType);
+        }
+        if (prop === "assign") {
+            if (expr.args.length < 1) {
+                throw new SemanticError("Object.assign() expects at least 1 argument", expr.line, expr.col);
+            }
+            const targetNode = expr.args[0];
+            const targetType = ctx.analyzeExpression(targetNode, scope);
+            const srcTypes = expr.args.slice(1).map((a) => ctx.analyzeExpression(a, scope));
+            if (targetNode.type === "ObjectLiteral" && targetNode.properties.length === 0) {
+                const mergedFields = new Map();
+                for (let i = 0; i < srcTypes.length; i++) {
+                    const st = resolve(srcTypes[i]);
+                    if (st.kind === "Object") {
+                        for (const [k, v] of st.fields.entries()) mergedFields.set(k, v);
+                    } else if (st.kind === "Class") {
+                        let cur = st.classInfo;
+                        while (cur !== null) {
+                            for (const [k, v] of cur.ownFields.entries()) {
+                                if (!k.startsWith("#")) mergedFields.set(k, v);
+                            }
+                            cur = cur.superClass;
+                        }
+                    } else {
+                        throw new SemanticError(
+                            `Object.assign() source must be an object or class instance`,
+                            expr.args[i + 1].line,
+                            expr.args[i + 1].col
+                        );
+                    }
+                }
+                expr.objectMethod = "assignClone";
+                return ctx.setNodeType(expr, { kind: "Object", fields: mergedFields, open: false, redirect: null });
+            }
+            for (let i = 0; i < srcTypes.length; i++) {
+                constraints.push({
+                    kind: "ObjectAssign",
+                    type: srcTypes[i],
+                    targetType,
+                    node: expr.args[i + 1],
+                });
+            }
+            expr.objectMethod = "assignMutate";
+            return ctx.setNodeType(expr, targetType);
+        }
+        throw new SemanticError(`Unsupported Object method 'Object.${prop}()'`, expr.line, expr.col);
+    }
+
     if (objName === "JSON" && prop === "stringify" && !scope.lookup("JSON")) {
         if (expr.args.length !== 1) {
             throw new SemanticError(`JSON.stringify() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
