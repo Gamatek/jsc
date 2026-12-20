@@ -6,11 +6,17 @@ import {
     finalizeType,
     formatType,
     isSubclassOf,
+    lookupClassField,
     lookupClassGetter,
     lookupClassMethod,
     resolve,
     unify,
 } from "./types.js";
+
+const ERROR_NAMES = new Set([
+    "Error", "TypeError", "ReferenceError", "SyntaxError",
+    "RangeError", "EvalError", "URIError",
+]);
 
 function isPrintableType(t) {
     const r = resolve(t);
@@ -26,28 +32,31 @@ function isPrintableType(t) {
     return false;
 }
 
-function isConsolePrintable(t) {
+function isConsolePrintable(t, visited = new Set()) {
     const r = resolve(t);
     if (r.kind === "Concrete") return r.name !== PrimitiveType.VOID;
-    if (r.kind === "Nullable") return isConsolePrintable(r.inner);
-    if (r.kind === "Array") return isConsolePrintable(r.elem);
-    if (r.kind === "Object") {
+    if (visited.has(r)) return true;
+    visited.add(r);
+    let ok = false;
+    if (r.kind === "Nullable") ok = isConsolePrintable(r.inner, visited);
+    else if (r.kind === "Array") ok = isConsolePrintable(r.elem, visited);
+    else if (r.kind === "Object") {
+        ok = true;
         for (const v of r.fields.values()) {
-            if (!isConsolePrintable(v)) return false;
+            if (!isConsolePrintable(v, visited)) { ok = false; break; }
         }
-        return true;
-    }
-    if (r.kind === "Class") {
+    } else if (r.kind === "Class") {
+        ok = true;
         let cur = r.classInfo;
-        while (cur !== null) {
+        while (cur !== null && ok) {
             for (const v of cur.ownFields.values()) {
-                if (!isConsolePrintable(v)) return false;
+                if (!isConsolePrintable(v, visited)) { ok = false; break; }
             }
             cur = cur.superClass;
         }
-        return true;
     }
-    return false;
+    visited.delete(r);
+    return ok;
 }
 
 export function finalizeAnalysis(ctx) {
@@ -64,46 +73,31 @@ export function finalizeAnalysis(ctx) {
 
     const allFunctions = [...functions.values(), ...classMethods, ...lambdas];
 
-    // Default unconstrained function return types to void (only when no value is returned)
-    for (const fnInfo of allFunctions) {
-        if (!fnInfo.hasValueReturn) {
-            const raw = fnInfo.isAsync ? fnInfo.rawInnerReturnType : fnInfo.rawReturnType;
-            const ret = resolve(raw);
-            if (ret.kind === "TypeVar") {
-                ret.instance = T_VOID;
-            }
-        }
-    }
-
-    // Default unconstrained Promise value types (e.g. Promise.reject().catch(() => {})) to void
-    for (const prom of trackedPromises) {
-        const inner = resolve(prom.value);
-        if (inner.kind === "TypeVar") {
-            inner.instance = T_VOID;
-        }
-    }
-
-    // Resolve deferred new Array(x) constructor modes (sized vs single-element)
-    for (const c of constraints) {
-        if (c.kind !== "DeferredArrayCtor") continue;
-        const resolvedArg = resolve(c.argType);
-        if (resolvedArg.kind === "Concrete" && resolvedArg.name === PrimitiveType.NUMBER) {
-            c.expr.arrayCtorMode = "sized";
-        } else {
-            c.expr.arrayCtorMode = "elements";
-            unify(c.elemType, c.argType, c.node);
-        }
-    }
-
-    // Resolve deferred method calls on TypeVars before validating constraints
+    // 1. Resolve deferred method calls on TypeVars before defaulting return types / array ctors / uninit vars
     for (const c of constraints) {
         if (c.kind !== "DeferredMethodCall") continue;
         const resolved = resolve(c.type);
-        const { expr, prop, argTypes, retType } = c;
+        const { expr, prop, argTypes, retType, enclosingClass = null } = c;
 
         if (resolved.kind === "Class") {
+            if (prop.startsWith("#") && enclosingClass !== resolved.classInfo) {
+                throw new SemanticError(
+                    `Private field or method '${prop}' is not accessible outside class '${resolved.classInfo.name}'`,
+                    expr.line,
+                    expr.col
+                );
+            }
             const mInfo = lookupClassMethod(resolved.classInfo, prop);
             if (!mInfo) {
+                const fieldType = lookupClassField(resolved.classInfo, prop);
+                if (fieldType) {
+                    unify(fieldType, { kind: "Fn", params: argTypes, ret: retType }, expr);
+                    expr.callee.isObjectField = true;
+                    ctx.setNodeType(expr.callee, fieldType);
+                    expr.isIndirectCall = true;
+                    expr.defaultArgNodes = [];
+                    continue;
+                }
                 throw new SemanticError(
                     `Method '${prop}' does not exist on class '${resolved.classInfo.name}'`,
                     expr.line,
@@ -130,6 +124,14 @@ export function finalizeAnalysis(ctx) {
                 defaultArgNodes.push(mInfo.paramDefaults[i + 1]);
             }
             for (let i = 0; i < argTypes.length; i++) {
+                const resolvedArg = resolve(argTypes[i]);
+                if (resolvedArg.kind === "Concrete" && resolvedArg.name === PrimitiveType.VOID) {
+                    throw new SemanticError(
+                        `Cannot pass 'void' as argument ${i + 1} to '${mInfo.name}'`,
+                        expr.args[i].line,
+                        expr.args[i].col
+                    );
+                }
                 unify(mInfo.rawParamTypes[i + 1], argTypes[i], expr.args[i]);
             }
             unify(mInfo.rawReturnType, retType, expr);
@@ -163,17 +165,7 @@ export function finalizeAnalysis(ctx) {
         );
     }
 
-    // Default uninitialized let/var bindings with no inferred value type to undefined
-    for (const sym of trackedSymbols) {
-        if (sym.isUninitializedVarDecl) {
-            const r = resolve(sym.rawType);
-            if (r.kind === "TypeVar") {
-                r.instance = T_UNDEFINED;
-            }
-        }
-    }
-
-    // Resolve deferred Object.values / Object.assign unifications before validation
+    // 2. Resolve deferred Object.values / Object.assign unifications before defaulting uninit vars
     for (const c of constraints) {
         if (c.kind === "ObjectValues") {
             const resolved = resolve(c.type);
@@ -182,10 +174,14 @@ export function finalizeAnalysis(ctx) {
                     unify(c.elemType, v, c.node);
                 }
             } else if (resolved.kind === "Class") {
+                const seen = new Set();
                 let cur = resolved.classInfo;
                 while (cur !== null) {
                     for (const [k, v] of cur.ownFields.entries()) {
-                        if (!k.startsWith("#")) unify(c.elemType, v, c.node);
+                        if (!k.startsWith("#") && !seen.has(k)) {
+                            seen.add(k);
+                            unify(c.elemType, v, c.node);
+                        }
                     }
                     cur = cur.superClass;
                 }
@@ -206,7 +202,7 @@ export function finalizeAnalysis(ctx) {
                 let cur = src.classInfo;
                 while (cur !== null) {
                     for (const [k, v] of cur.ownFields.entries()) {
-                        if (!k.startsWith("#")) srcFields.set(k, v);
+                        if (!k.startsWith("#") && !srcFields.has(k)) srcFields.set(k, v);
                     }
                     cur = cur.superClass;
                 }
@@ -228,12 +224,7 @@ export function finalizeAnalysis(ctx) {
                     }
                     unify(dst.fields.get(k), v, c.node);
                 } else if (dst.kind === "Class") {
-                    let cur = dst.classInfo;
-                    let found = null;
-                    while (cur !== null) {
-                        if (cur.ownFields.has(k)) { found = cur.ownFields.get(k); break; }
-                        cur = cur.superClass;
-                    }
+                    const found = lookupClassField(dst.classInfo, k);
                     if (!found) {
                         throw new SemanticError(
                             `Property '${k}' does not exist on class '${dst.classInfo.name}'`,
@@ -249,6 +240,47 @@ export function finalizeAnalysis(ctx) {
                         c.node.col
                     );
                 }
+            }
+        }
+    }
+
+    // 3. Default unconstrained function return types to void (only when no value is returned)
+    for (const fnInfo of allFunctions) {
+        if (!fnInfo.hasValueReturn) {
+            const raw = fnInfo.isAsync ? fnInfo.rawInnerReturnType : fnInfo.rawReturnType;
+            const ret = resolve(raw);
+            if (ret.kind === "TypeVar") {
+                ret.instance = T_VOID;
+            }
+        }
+    }
+
+    // 4. Default unconstrained Promise value types (e.g. Promise.reject().catch(() => {})) to void
+    for (const prom of trackedPromises) {
+        const inner = resolve(prom.value);
+        if (inner.kind === "TypeVar") {
+            inner.instance = T_VOID;
+        }
+    }
+
+    // 5. Resolve deferred new Array(x) constructor modes (sized vs single-element)
+    for (const c of constraints) {
+        if (c.kind !== "DeferredArrayCtor") continue;
+        const resolvedArg = resolve(c.argType);
+        if (resolvedArg.kind === "Concrete" && resolvedArg.name === PrimitiveType.NUMBER) {
+            c.expr.arrayCtorMode = "sized";
+        } else {
+            c.expr.arrayCtorMode = "elements";
+            unify(c.elemType, c.argType, c.node);
+        }
+    }
+
+    // 6. Default uninitialized let/var bindings with no inferred value type to undefined
+    for (const sym of trackedSymbols) {
+        if (sym.isUninitializedVarDecl) {
+            const r = resolve(sym.rawType);
+            if (r.kind === "TypeVar") {
+                r.instance = T_UNDEFINED;
             }
         }
     }
@@ -282,10 +314,6 @@ export function finalizeAnalysis(ctx) {
             const { expr } = c;
             const targetName = expr.instanceofTarget;
             const targetCls = expr.instanceofTargetClass;
-            const ERROR_NAMES = new Set([
-                "Error", "TypeError", "ReferenceError", "SyntaxError",
-                "RangeError", "EvalError", "URIError",
-            ]);
 
             const isNullable = resolved.kind === "Nullable";
             const inner = isNullable ? resolve(resolved.inner) : resolved;

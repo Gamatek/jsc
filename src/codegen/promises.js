@@ -4,6 +4,12 @@ import { alignOf, toLlvmType } from "./layout.js";
 export function createPromiseHelperEmitter(helperDefs) {
     let nextHelperFnId = 0;
     let hasRejectTrampoline = false;
+    const resolveCache = new Map();
+    const forwardCache = new Map();
+    const thenCache = new Map();
+    const catchCache = new Map();
+
+    const reprKey = (t) => (t === PrimitiveType.VOID ? "v" : `${toLlvmType(t)}_${alignOf(t)}`);
 
     function ensureRejectTrampoline() {
         if (hasRejectTrampoline) return "@js_prom_reject_trampoline";
@@ -19,6 +25,8 @@ export function createPromiseHelperEmitter(helperDefs) {
     }
 
     function emitResolveHelper(valType) {
+        const key = reprKey(valType);
+        if (resolveCache.has(key)) return resolveCache.get(key);
         const name = `js_prom_resolve_${nextHelperFnId++}`;
         const lines = [];
         if (valType === PrimitiveType.VOID) {
@@ -43,10 +51,14 @@ export function createPromiseHelperEmitter(helperDefs) {
             );
         }
         helperDefs.push(lines.join("\n"));
-        return `@${name}`;
+        const ref = `@${name}`;
+        resolveCache.set(key, ref);
+        return ref;
     }
 
     function emitForwardHelper(valType) {
+        const key = reprKey(valType);
+        if (forwardCache.has(key)) return forwardCache.get(key);
         const name = `js_prom_fwd_${nextHelperFnId++}`;
         const isVoid = valType === PrimitiveType.VOID;
         const lines = [
@@ -81,10 +93,14 @@ export function createPromiseHelperEmitter(helperDefs) {
             "}"
         );
         helperDefs.push(lines.join("\n"));
-        return `@${name}`;
+        const ref = `@${name}`;
+        forwardCache.set(key, ref);
+        return ref;
     }
 
     function emitThenHelper(inValType, cbRetType, cbArity, outValType, flattensPromise, hasRejectCb = false, rejArity = 1) {
+        const key = `${reprKey(inValType)}|${reprKey(cbRetType)}|${cbArity}|${reprKey(outValType)}|${flattensPromise ? 1 : 0}|${hasRejectCb ? 1 : 0}|${rejArity}`;
+        if (thenCache.has(key)) return thenCache.get(key);
         const name = `js_prom_then_${nextHelperFnId++}`;
         const fwdHelper = flattensPromise ? emitForwardHelper(outValType) : null;
         const lines = [
@@ -175,10 +191,14 @@ export function createPromiseHelperEmitter(helperDefs) {
         }
 
         helperDefs.push(lines.join("\n"));
-        return `@${name}`;
+        const ref = `@${name}`;
+        thenCache.set(key, ref);
+        return ref;
     }
 
     function emitCatchHelper(valType, cbArity) {
+        const key = `${reprKey(valType)}|${cbArity}`;
+        if (catchCache.has(key)) return catchCache.get(key);
         const name = `js_prom_catch_${nextHelperFnId++}`;
         const isVoid = valType === PrimitiveType.VOID;
         const lines = [
@@ -238,7 +258,9 @@ export function createPromiseHelperEmitter(helperDefs) {
         }
 
         helperDefs.push(lines.join("\n"));
-        return `@${name}`;
+        const ref = `@${name}`;
+        catchCache.set(key, ref);
+        return ref;
     }
 
     return {

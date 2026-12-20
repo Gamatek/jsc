@@ -16,11 +16,14 @@ function resolveImportPath(fromFile, specifier) {
         throw new ModuleError(`Only relative ES module imports are supported (got '${specifier}' in '${fromFile}')`);
     }
     const base = path.resolve(path.dirname(fromFile), specifier);
-    if (fs.existsSync(base) && fs.statSync(base).isFile()) {
-        return base;
-    }
-    if (!base.endsWith(".js") && fs.existsSync(`${base}.js`)) {
-        return `${base}.js`;
+    try {
+        if (fs.statSync(base).isFile()) return base;
+    } catch { /* try .js suffix */ }
+    if (!base.endsWith(".js")) {
+        const withJs = `${base}.js`;
+        try {
+            if (fs.statSync(withJs).isFile()) return withJs;
+        } catch { /* fall through */ }
     }
     throw new ModuleError(`Cannot resolve module '${specifier}' from '${fromFile}'`);
 }
@@ -50,17 +53,25 @@ function isStaticRequireCall(node) {
     );
 }
 
-function collectStaticRequires(node, outSet) {
+function scanModuleSyntax(node, reqOut, state) {
     if (!node || typeof node !== "object") return;
+    if (node.type === "ImportMetaExpr") {
+        state.hasImportMeta = true;
+        return;
+    }
     if (isStaticRequireCall(node)) {
-        outSet.add(node.args[0].value);
+        reqOut.add(node.args[0].value);
         return;
     }
     for (const val of Object.values(node)) {
         if (Array.isArray(val)) {
-            for (const item of val) collectStaticRequires(item, outSet);
+            for (const item of val) {
+                if (item && typeof item === "object" && item.type) {
+                    scanModuleSyntax(item, reqOut, state);
+                }
+            }
         } else if (val && typeof val === "object" && val.type) {
-            collectStaticRequires(val, outSet);
+            scanModuleSyntax(val, reqOut, state);
         }
     }
 }
@@ -115,22 +126,8 @@ function getImportMetaValue(absPath, prop) {
     return null;
 }
 
-function hasImportMeta(node) {
-    if (!node || typeof node !== "object") return false;
-    if (node.type === "ImportMetaExpr") return true;
-    for (const val of Object.values(node)) {
-        if (Array.isArray(val)) {
-            for (const item of val) {
-                if (hasImportMeta(item)) return true;
-            }
-        } else if (val && typeof val === "object" && val.type) {
-            if (hasImportMeta(val)) return true;
-        }
-    }
-    return false;
-}
-
 function renameStatementList(stmts, renameMap, shadowed, nsMap, modulePath) {
+    if (stmts.length === 0) return stmts;
     const localShadowed = new Set(shadowed);
     for (const s of stmts) {
         collectDeclaredNames(s, localShadowed);
@@ -244,6 +241,7 @@ function renameNode(node, renameMap, shadowed, nsMap = null, modulePath = null) 
         case "FunctionDecl":
         case "FunctionExpr": {
             const fnShadowed = new Set(shadowed);
+            if (node.type === "FunctionExpr" && node.name) fnShadowed.add(node.name);
             for (const p of node.params) fnShadowed.add(p);
             const paramDefaults = (node.paramDefaults ?? []).map((d) => r(d));
             return {
@@ -318,9 +316,7 @@ function renameNode(node, renameMap, shadowed, nsMap = null, modulePath = null) 
 
         case "ForStmt": {
             const forShadowed = new Set(shadowed);
-            if (node.init && node.init.type === "VarDecl") {
-                forShadowed.add(node.init.name);
-            }
+            if (node.init) collectDeclaredNames(node.init, forShadowed);
             return {
                 ...node,
                 init: r(node.init, forShadowed),
@@ -340,16 +336,21 @@ function renameNode(node, renameMap, shadowed, nsMap = null, modulePath = null) 
             };
         }
 
-        case "SwitchStmt":
+        case "SwitchStmt": {
+            const switchShadowed = new Set(shadowed);
+            for (const c of node.cases) {
+                for (const s of c.consequent) collectDeclaredNames(s, switchShadowed);
+            }
             return {
                 ...node,
                 discriminant: r(node.discriminant),
                 cases: node.cases.map((c) => ({
                     ...c,
                     test: r(c.test),
-                    consequent: rList(c.consequent),
+                    consequent: c.consequent.map((s) => renameNode(s, renameMap, switchShadowed, nsMap, modulePath)),
                 })),
             };
+        }
 
         case "TryStmt": {
             const catchShadowed = new Set(shadowed);
@@ -395,7 +396,7 @@ function renameNode(node, renameMap, shadowed, nsMap = null, modulePath = null) 
             };
 
         case "CallExpr":
-            if (isStaticRequireCall(node) && nsMap && nsMap.has(`__req:${node.args[0].value}`)) {
+            if (isStaticRequireCall(node) && !shadowed.has("require") && nsMap && nsMap.has(`__req:${node.args[0].value}`)) {
                 const target = nsMap.get(`__req:${node.args[0].value}`);
                 if (typeof target === "string") {
                     return { type: "Identifier", name: target, line: node.line, col: node.col };
@@ -412,6 +413,20 @@ function renameNode(node, renameMap, shadowed, nsMap = null, modulePath = null) 
                 const metaVal = getImportMetaValue(modulePath, node.property);
                 if (metaVal !== null) {
                     return { type: "StringLiteral", value: metaVal, line: node.line, col: node.col };
+                }
+            }
+            if (
+                isStaticRequireCall(node.object) &&
+                !shadowed.has("require") &&
+                nsMap &&
+                nsMap.has(`__req:${node.object.args[0].value}`)
+            ) {
+                const target = nsMap.get(`__req:${node.object.args[0].value}`);
+                if (target instanceof Map) {
+                    if (!target.has(node.property)) {
+                        throw new ModuleError(`Module '${node.object.args[0].value}' does not export '${node.property}'`);
+                    }
+                    return { type: "Identifier", name: target.get(node.property), line: node.line, col: node.col };
                 }
             }
             if (
@@ -567,7 +582,9 @@ export function bundleEntryFile(entryPath) {
         }
 
         const reqSpecs = new Set();
-        collectStaticRequires(ast, reqSpecs);
+        const scanState = { hasImportMeta: false };
+        scanModuleSyntax(ast, reqSpecs, scanState);
+        mod.hasImportMeta = scanState.hasImportMeta;
         for (const spec of reqSpecs) {
             const depPath = resolveImportPath(absPath, spec);
             const depMod = loadModule(depPath);
@@ -587,13 +604,13 @@ export function bundleEntryFile(entryPath) {
         const only = ordered[0];
         const hasModSyntax =
             only.cjsDeps.size > 0 ||
+            only.hasImportMeta ||
             only.ast.body.some(
                 (s) =>
                     s.type === "ImportDecl" ||
                     s.type === "ExportDecl" ||
                     (s.type === "ExprStmt" && (isModuleExportsAssign(s.expression) || isCjsExportsMember(s.expression) !== null))
-            ) ||
-            hasImportMeta(only.ast);
+            );
         if (!hasModSyntax) {
             only.ast.moduleCount = 1;
             only.ast.moduleFiles = [only.absPath];
@@ -622,6 +639,10 @@ export function bundleEntryFile(entryPath) {
                 nsMap.set(stmt.namespaceImport, depMod.exports);
             }
             for (const spec of stmt.namedImports) {
+                if (depMod.namespaces.has(spec.imported)) {
+                    nsMap.set(spec.local, depMod.namespaces.get(spec.imported));
+                    continue;
+                }
                 if (!depMod.exports.has(spec.imported)) {
                     throw new ModuleError(
                         `Module '${stmt.source}' does not export '${spec.imported}' (imported by '${mod.absPath}')`
@@ -797,9 +818,12 @@ export function bundleEntryFile(entryPath) {
                     rawStmts.push({ ...decl, name: mangled });
                 } else if (decl.type === "DestructureDecl") {
                     const renamedInner = decl.statements.map((inner) => {
+                        if (inner.type === "VarDecl" && processVarDeclForRequire(inner)) {
+                            return { ...inner, name: `${prefix}${inner.name}` };
+                        }
                         const mangled = `${prefix}${inner.name}`;
                         renameMap.set(inner.name, mangled);
-                        if (!inner.name.startsWith("__destr_")) {
+                        if (!inner.name.startsWith("__destr_") && !inner.name.startsWith("__def_")) {
                             mod.exports.set(inner.name, mangled);
                         }
                         return { ...inner, name: mangled };

@@ -12,7 +12,7 @@
 
 `jsc` compiles JavaScript directly into native executables with **zero npm dependencies**. Types are inferred automatically and compiled with a small C runtime into a fast native binary.
 
-<img src="assets/demo.gif" width="840" height="400">
+<img src="assets/demo.gif" width="840" height="400"/>
 
 ## Quick Start
 
@@ -38,10 +38,10 @@ npm link
 ### Run & Build
 
 ```sh
-# Run directly like Node.js (dev mode, cached)
-jsc examples/hello.js
-jsc examples/qrcode.js
-jsc app.js --port 3000
+# Run directly (dev mode, cached)
+jsc run examples/hello.js
+jsc run examples/qrcode.js
+jsc run app.js -- --port 3000
 
 # Build a native binary -> build/debug/ or build/release/
 jsc build examples/qrcode.js
@@ -61,13 +61,11 @@ jsc build --release  # build/release/my-app[.exe]
 
 ```text
 USAGE
-  jsc [options] <file.js> [args...]   Run script in dev mode
   jsc [options] <command> [args...]   Run a compiler command
 ```
 
 | Command | Alias | Description |
 | --- | --- | --- |
-| `jsc <file.js> [args]` | - | Compile and execute immediately like Node.js |
 | `jsc build [file]` | `b` | Compile project or file into `build/` (`debug` by default, `-r` for `release`) |
 | `jsc run [file] [-- args]` | `r` | Compile and run project entry or file |
 | `jsc check [file]` | `c` | Type-check and verify LLVM IR without linking |
@@ -148,7 +146,7 @@ flowchart TD
 ## Progress
 
 <p align="center">
-  <img src="assets/test262.svg" alt="test262 Core JS progress" />
+  <img src="assets/test262.svg" alt="test262 Core JS progress"/>
 </p>
 
 ## Testing

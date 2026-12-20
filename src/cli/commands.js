@@ -169,10 +169,6 @@ export async function cmdRun(opts, styler, version) {
         process.exit(runRes.status ?? 0);
     }
 
-    if (!fs.existsSync(inputArg)) {
-        throw new Error(`Cannot find file '${inputArg}'`);
-    }
-
     const profile = getProfile(opts.release);
     const optLevel = opts.optLevel ?? profile.optLevel;
     const strip = profile.strip;

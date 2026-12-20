@@ -137,4 +137,33 @@ Line 2\`);
             console.log("frozen:", frozen.x);
         `);
     });
+
+    test("regression: runtime edge cases (repeat, replaceAll empty, slice NaN, split empty, Map churn, sort throw)", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            console.log("ab".repeat(3), "x".repeat(0), "".repeat(5));
+            console.log("ab".replaceAll("", "-"), "".replaceAll("", "z"));
+            console.log("hello".slice(NaN, 3), "hello".substring(NaN, 2));
+            console.log("abc".split(""));
+
+            const m = new Map();
+            for (let i = 0; i < 200; i++) {
+                m.set(\`k\${i}\`, i);
+                if (i > 0) m.delete(\`k\${i - 1}\`);
+            }
+            console.log("map size:", m.size, m.has("k199"), m.get("k199"));
+
+            let caught = false;
+            try {
+                const a = [3, 1, 2];
+                a.sort((x, y) => {
+                    if (x === 1 || y === 1) throw new Error("boom");
+                    return x - y;
+                });
+            } catch (e) {
+                caught = true;
+                console.log("sort caught:", e.message);
+            }
+            console.log("after sort:", caught);
+        `);
+    });
 });

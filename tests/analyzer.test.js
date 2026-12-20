@@ -162,3 +162,47 @@ test("rejects function whose parameter type cannot be inferred", () => {
         SemanticError
     );
 });
+
+test("regression: handles cyclic class in console.log without stack overflow", () => {
+    assert.doesNotThrow(() => analyzeSource(`
+        class Node {
+            constructor(v) {
+                this.value = v;
+                this.next = null;
+            }
+        }
+        const a = new Node(1);
+        const b = new Node(2);
+        a.next = b;
+        console.log(a);
+    `));
+});
+
+test("regression: rejects private method call on deferred TypeVar parameter", () => {
+    assert.throws(
+        () => analyzeSource(`
+            class Secret {
+                #hidden() { return 42; }
+            }
+            function leak(x) {
+                return x.#hidden();
+            }
+            leak(new Secret());
+        `),
+        SemanticError
+    );
+});
+
+test("regression: DeferredMethodCall resolves before DeferredArrayCtor", () => {
+    const { ast } = analyzeSource(`
+        class Sizer {
+            len() { return 5; }
+        }
+        function make(s) {
+            return new Array(s.len()).fill(0);
+        }
+        const arr = make(new Sizer());
+        console.log(arr.length);
+    `);
+    assert.ok(ast);
+});

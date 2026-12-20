@@ -87,3 +87,41 @@ test("generates loop blocks for for and while loops", () => {
     assert.match(ir, /while_cond_/);
     assert.match(ir, /while_body_/);
 });
+
+test("regression: i32Symbols excludes params, handles int64 TernaryExpr, emits distinct TBAA tags and zeroext", () => {
+    const ir = compileToIR(`
+        function bitParam(x) {
+            x |= 1;
+            return x;
+        }
+        function absI64(n) {
+            return n > 0 ? n : -n;
+        }
+        var m = 1;
+        m |= 2;
+        var m = 5;
+        const arr = [1, 2, 3];
+        arr.push(absI64(-4));
+        console.log(bitParam(4), m, arr.length, true);
+    `);
+
+    assert.match(ir, /define internal double @js_fn_bitParam\(ptr %env, double %param_0\)/);
+    assert.match(ir, /define internal fastcc i64 @js_fn_absI64\(i64 %param_0\)/);
+    assert.match(ir, /ti64_then_/);
+    assert.match(ir, /js_array_len/);
+    assert.match(ir, /js_array_cap/);
+    assert.match(ir, /declare void @js_print_bool\(i1 zeroext\)/);
+    assert.match(ir, /@js_array_sort/);
+});
+
+test("regression: JSON.stringify on objects uses StringBuilder instead of concat chains", () => {
+    const ir = compileToIR(`
+        const o = { a: 1, b: 2, c: 3, d: 4 };
+        console.log(JSON.stringify(o));
+    `);
+
+    assert.match(ir, /@js_sb_new/);
+    assert.match(ir, /@js_sb_append_number/);
+    assert.match(ir, /@js_sb_finish/);
+    assert.doesNotMatch(ir, /call ptr @js_string_concat/);
+});

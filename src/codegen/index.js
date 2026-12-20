@@ -29,11 +29,35 @@ export function generateLLVM(analyzed) {
         return name;
     }
 
+    const sortTrampolines = new Map();
+    function ensureSortTrampoline(llvmType, align) {
+        const key = `${llvmType}_${align}`;
+        if (sortTrampolines.has(key)) return sortTrampolines.get(key);
+        const safeKey = key.replace(/[^a-zA-Z0-9_]/g, "_");
+        const fnName = `js_sort_tramp_${safeKey}`;
+        helperDefs.push([
+            `define internal double @${fnName}(ptr %senv, ptr %a, ptr %b) {`,
+            "entry:",
+            "    %fn_slot = getelementptr inbounds ptr, ptr %senv, i64 0",
+            "    %fn = load ptr, ptr %fn_slot, align 8",
+            "    %env_slot = getelementptr inbounds ptr, ptr %senv, i64 1",
+            "    %env = load ptr, ptr %env_slot, align 8",
+            `    %va = load ${llvmType}, ptr %a, align ${align}`,
+            `    %vb = load ${llvmType}, ptr %b, align ${align}`,
+            `    %res = call double %fn(ptr %env, ${llvmType} %va, ${llvmType} %vb)`,
+            "    ret double %res",
+            "}",
+        ].join("\n"));
+        const ref = `@${fnName}`;
+        sortTrampolines.set(key, ref);
+        return ref;
+    }
+
     const constInts = collectConstInts(ast);
     const i32Symbols = findInt32Symbols(ast);
     const int64Fns = findInt64Functions(ast, constInts);
     const promises = createPromiseHelperEmitter(helperDefs);
-    const modCtx = { internString, promises, constInts, i32Symbols, int64Fns };
+    const modCtx = { internString, promises, ensureSortTrampoline, constInts, i32Symbols, int64Fns };
 
     // Mark direct top-level VarDecls (and DestructureDecls) as LLVM globals
     const emittedGlobals = new Set();
@@ -346,6 +370,10 @@ export function generateLLVM(analyzed) {
         '!2 = !{!"js_array_data", !0, i64 0}',
         "!3 = !{!1, !1, i64 0}",
         "!4 = !{!2, !2, i64 0}",
+        '!5 = !{!"js_array_len", !0, i64 0}',
+        "!6 = !{!5, !5, i64 0}",
+        '!7 = !{!"js_array_cap", !0, i64 0}',
+        "!8 = !{!7, !7, i64 0}",
         ""
     );
 

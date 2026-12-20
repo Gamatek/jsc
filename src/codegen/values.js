@@ -176,6 +176,7 @@ export function createValueHelpers(fn) {
 
             emitLabel(nonEmptyLabel);
             emit(`call void @js_print_string(ptr ${internString("[ ")})`);
+            const dataPtr = emitLoadArrayData(val);
             const idxPtr = emitAlloca(freshName("pidx"), PrimitiveType.STRING);
             emit(`store i64 0, ptr ${idxPtr}, align 8`);
             emit(`br label %${loopCond}`);
@@ -197,7 +198,6 @@ export function createValueHelpers(fn) {
             emit(`br label %${itemLabel}`);
 
             emitLabel(itemLabel);
-            const dataPtr = emitLoadArrayData(val);
             const elemPtr = emitUncheckedElemPtr(dataPtr, curIdx, type.elem);
             const elemVal = freshTemp("peval");
             const elemLlvm = toLlvmType(type.elem);
@@ -205,7 +205,7 @@ export function createValueHelpers(fn) {
             emitPrintValue(elemVal, type.elem, true);
 
             const nextIdx = freshTemp("pnext");
-            emit(`${nextIdx} = add i64 ${curIdx}, 1`);
+            emit(`${nextIdx} = add nuw nsw i64 ${curIdx}, 1`);
             emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
             const atEnd = freshTemp("patend");
             emit(`${atEnd} = icmp eq i64 ${nextIdx}, ${len}`);
@@ -338,7 +338,7 @@ export function createValueHelpers(fn) {
             }
 
             const nextIdx = freshTemp("jnext");
-            emit(`${nextIdx} = add i64 ${curIdx}, 1`);
+            emit(`${nextIdx} = add nuw nsw i64 ${curIdx}, 1`);
             emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
             emit(`br label %${condLabel}`);
 
@@ -353,26 +353,30 @@ export function createValueHelpers(fn) {
             const keys = isClassType(type)
                 ? layout.insertionOrderKeys.filter((k) => !k.startsWith("#"))
                 : [...type.fields.keys()];
-            let acc = internString("{");
+            const sb = freshTemp("jsb");
+            emit(`${sb} = call ptr @js_sb_new(i64 64)`);
+            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("{")})`);
             let emitted = 0;
             for (const key of keys) {
                 const info = layout.fieldMap.get(key);
                 if (isFnType(info.type)) continue;
                 const prefix = emitted > 0 ? `,${JSON.stringify(key)}:` : `${JSON.stringify(key)}:`;
-                const acc1 = freshTemp("jo1");
-                emit(`${acc1} = call ptr @js_string_concat(ptr ${acc}, ptr ${internString(prefix)})`);
+                emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString(prefix)})`);
                 const fptr = freshTemp("jfptr");
                 const fval = freshTemp("jfval");
                 emit(`${fptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`);
                 emit(`${fval} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
-                const valJson = emitJsonStringify(fval, info.type);
-                const acc2 = freshTemp("jo2");
-                emit(`${acc2} = call ptr @js_string_concat(ptr ${acc1}, ptr ${valJson})`);
-                acc = acc2;
+                if (info.type === PrimitiveType.NUMBER) {
+                    emit(`call void @js_sb_append_number(ptr ${sb}, double ${fval}, i1 true)`);
+                } else {
+                    const valJson = emitJsonStringify(fval, info.type);
+                    emit(`call void @js_sb_append(ptr ${sb}, ptr ${valJson})`);
+                }
                 emitted++;
             }
+            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("}")})`);
             const out = freshTemp("jobj_out");
-            emit(`${out} = call ptr @js_string_concat(ptr ${acc}, ptr ${internString("}")})`);
+            emit(`${out} = call ptr @js_sb_finish(ptr ${sb})`);
             return out;
         }
         return internString("null");

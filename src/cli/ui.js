@@ -2,13 +2,16 @@ import path from "node:path";
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
+export function supportsColor(colorMode = "auto", stream = process.stdout) {
+    if (colorMode === "always") return true;
+    if (colorMode === "never") return false;
+    if (process.env.NO_COLOR) return false;
+    if (process.env.FORCE_COLOR && process.env.FORCE_COLOR !== "0") return true;
+    return Boolean(stream.isTTY);
+}
+
 export function makeStyler(colorMode = "auto", stream = process.stdout) {
-    let enabled;
-    if (colorMode === "always") enabled = true;
-    else if (colorMode === "never") enabled = false;
-    else if (process.env.NO_COLOR) enabled = false;
-    else if (process.env.FORCE_COLOR && process.env.FORCE_COLOR !== "0") enabled = true;
-    else enabled = Boolean(stream.isTTY);
+    const enabled = supportsColor(colorMode, stream);
 
     const wrap = (code) => (s) => (enabled ? `\x1b[${code}m${s}\x1b[0m` : s);
     return {

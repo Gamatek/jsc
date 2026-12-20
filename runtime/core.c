@@ -8,6 +8,8 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 void js_init_console(void) {
@@ -149,6 +151,19 @@ void js_print_newline(void) {
 
 // ==================== Type Conversions ====================
 
+int64_t js_to_clamped_index(double value, int64_t min_val, int64_t max_val) {
+    if (isnan(value) || value == 0.0) {
+        return 0 < min_val ? min_val : (0 > max_val ? max_val : 0);
+    }
+    if (isinf(value)) {
+        return value < 0.0 ? min_val : max_val;
+    }
+    double t = trunc(value);
+    if (t <= (double)min_val) return min_val;
+    if (t >= (double)max_val) return max_val;
+    return (int64_t)t;
+}
+
 int32_t js_to_int32(double value) {
     if (value >= -4611686018427387904.0 && value <= 4611686018427387904.0) {
         return (int32_t)(int64_t)value;
@@ -200,16 +215,37 @@ const char *js_bool_to_string(uint8_t value) {
 
 double js_string_to_number(const char *str) {
     if (str == NULL) return 0.0;
-    while (*str == ' ' || *str == '\t' || *str == '\n' || *str == '\r') {
+    while (*str == ' ' || *str == '\t' || *str == '\n' || *str == '\r' || *str == '\f' || *str == '\v') {
         str++;
     }
     if (*str == '\0') return 0.0;
     if (strcmp(str, "Infinity") == 0 || strcmp(str, "+Infinity") == 0) return INFINITY;
     if (strcmp(str, "-Infinity") == 0) return -INFINITY;
 
+    if (str[0] == '0' && (str[1] == 'x' || str[1] == 'X' || str[1] == 'b' || str[1] == 'B' || str[1] == 'o' || str[1] == 'O')) {
+        int base = (str[1] == 'x' || str[1] == 'X') ? 16 : ((str[1] == 'b' || str[1] == 'B') ? 2 : 8);
+        const char *p = str + 2;
+        if (*p == '\0') return NAN;
+        double acc = 0.0;
+        int digits = 0;
+        while (*p != '\0') {
+            unsigned char c = (unsigned char)*p;
+            int d = -1;
+            if (c >= '0' && c <= '9') d = c - '0';
+            else if (c >= 'a' && c <= 'f') d = c - 'a' + 10;
+            else if (c >= 'A' && c <= 'F') d = c - 'A' + 10;
+            if (d < 0 || d >= base) break;
+            acc = acc * (double)base + (double)d;
+            digits++;
+            p++;
+        }
+        while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r' || *p == '\f' || *p == '\v') p++;
+        return (digits > 0 && *p == '\0') ? acc : NAN;
+    }
+
     char *end = NULL;
     double val = strtod(str, &end);
-    while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') {
+    while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r' || *end == '\f' || *end == '\v') {
         end++;
     }
     if (*end != '\0') return NAN;
@@ -263,13 +299,55 @@ double js_math_max(double a, double b) {
     return a > b ? a : b;
 }
 
+static uint64_t js_rng_state = 0;
 static bool js_rng_seeded = false;
+
+static void js_rng_seed(void) {
+    uint64_t seed = 0x9e3779b97f4a7c15ULL;
+#ifdef _WIN32
+    LARGE_INTEGER pc;
+    QueryPerformanceCounter(&pc);
+    seed ^= (uint64_t)pc.QuadPart;
+    seed ^= ((uint64_t)GetTickCount64() << 17);
+    seed ^= ((uint64_t)GetCurrentProcessId() << 32);
+#else
+    FILE *ur = fopen("/dev/urandom", "rb");
+    if (ur != NULL) {
+        size_t got = fread(&seed, 1, sizeof(seed), ur);
+        fclose(ur);
+        if (got == sizeof(seed) && seed != 0) {
+            js_rng_state = seed;
+            js_rng_seeded = true;
+            return;
+        }
+    }
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    seed ^= (uint64_t)ts.tv_nsec ^ ((uint64_t)ts.tv_sec << 32);
+    seed ^= ((uint64_t)getpid() << 16);
+#endif
+    seed ^= (uintptr_t)&seed;
+    // splitmix64 finalizer to ensure well-distributed nonzero state
+    seed += 0x9e3779b97f4a7c15ULL;
+    seed = (seed ^ (seed >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    seed = (seed ^ (seed >> 27)) * 0x94d049bb133111ebULL;
+    seed = seed ^ (seed >> 31);
+    js_rng_state = seed != 0 ? seed : 0x2545f4914f6cdd1dULL;
+    js_rng_seeded = true;
+}
+
 double js_math_random(void) {
     if (!js_rng_seeded) {
-        srand((unsigned int)time(NULL));
-        js_rng_seeded = true;
+        js_rng_seed();
     }
-    return (double)rand() / ((double)RAND_MAX + 1.0);
+    // xorshift64* -> 53 bits of uniform precision in [0, 1)
+    uint64_t x = js_rng_state;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    js_rng_state = x;
+    uint64_t r = x * 0x2545f4914f6cdd1dULL;
+    return (double)(r >> 11) * (1.0 / 9007199254740992.0);
 }
 
 bool js_is_nan(double x) { return isnan(x) != 0; }

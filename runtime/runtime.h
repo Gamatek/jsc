@@ -30,6 +30,7 @@ typedef struct {
 
 typedef struct JSPromise JSPromise;
 typedef void (*JSTryBodyFn)(void *env);
+typedef double (*JSArrayCmpFn)(void *env, const void *a, const void *b);
 
 // core.c
 extern uint8_t *js_arena_cur;
@@ -47,6 +48,7 @@ void js_print_space(void);
 void js_print_newline(void);
 double js_pow(double base, double exp);
 int32_t js_to_int32(double value);
+int64_t js_to_clamped_index(double value, int64_t min_val, int64_t max_val);
 char *js_number_to_string(double value);
 const char *js_bool_to_string(uint8_t value);
 double js_string_to_number(const char *str);
@@ -78,6 +80,7 @@ void *js_array_shift_slot(JSArray *arr);
 void *js_array_unshift_slot(JSArray *arr);
 JSArray *js_array_reverse(JSArray *arr);
 JSArray *js_array_slice(JSArray *arr, double start_d, uint8_t has_end, double end_d);
+void js_array_sort(JSArray *arr, JSArrayCmpFn cmp, void *env);
 
 // collections.c
 JSMap *js_map_new(int64_t key_kind, int64_t val_size);

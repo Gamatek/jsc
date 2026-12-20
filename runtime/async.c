@@ -136,33 +136,52 @@ static size_t js_timer_count = 0;
 static size_t js_timer_cap = 0;
 static int64_t js_next_timer_id = 1;
 
+static void js_timers_trim(void) {
+    while (js_timer_count > 0 && !js_timers[js_timer_count - 1].active) {
+        js_timer_count--;
+    }
+}
+
 double js_set_timeout(JSTryBodyFn fn, void *env, double delay_d) {
-    uint64_t delay = (isfinite(delay_d) && delay_d > 0.0) ? (uint64_t)trunc(delay_d) : 0ULL;
-    if (js_timer_count >= js_timer_cap) {
-        size_t new_cap = js_timer_cap > 0 ? js_timer_cap * 2 : 16;
-        JSTimer *next = (JSTimer *)realloc(js_timers, new_cap * sizeof(JSTimer));
-        if (next == NULL) {
-            fputs("Fatal: out of memory in js_set_timeout\n", stderr);
-            exit(1);
+    uint64_t delay = 0ULL;
+    if (isfinite(delay_d) && delay_d > 0.0) {
+        delay = (uint64_t)js_to_clamped_index(delay_d, 0, 9007199254740991LL);
+    }
+    size_t slot = js_timer_count;
+    for (size_t i = 0; i < js_timer_count; i++) {
+        if (!js_timers[i].active) {
+            slot = i;
+            break;
         }
-        js_timers = next;
-        js_timer_cap = new_cap;
+    }
+    if (slot == js_timer_count) {
+        if (js_timer_count >= js_timer_cap) {
+            size_t new_cap = js_timer_cap > 0 ? js_timer_cap * 2 : 16;
+            JSTimer *next = (JSTimer *)realloc(js_timers, new_cap * sizeof(JSTimer));
+            if (next == NULL) {
+                fputs("Fatal: out of memory in js_set_timeout\n", stderr);
+                exit(1);
+            }
+            js_timers = next;
+            js_timer_cap = new_cap;
+        }
+        js_timer_count++;
     }
     int64_t id = js_next_timer_id++;
-    js_timers[js_timer_count].id = id;
-    js_timers[js_timer_count].due_ms = js_now_ms() + delay;
-    js_timers[js_timer_count].active = true;
-    js_timers[js_timer_count].fn = fn;
-    js_timers[js_timer_count].env = env;
-    js_timer_count++;
+    js_timers[slot].id = id;
+    js_timers[slot].due_ms = js_now_ms() + delay;
+    js_timers[slot].active = true;
+    js_timers[slot].fn = fn;
+    js_timers[slot].env = env;
     return (double)id;
 }
 
 void js_clear_timeout(double id_d) {
-    int64_t id = (int64_t)trunc(id_d);
+    int64_t id = js_to_clamped_index(id_d, -1, INT64_MAX - 1);
     for (size_t i = 0; i < js_timer_count; i++) {
         if (js_timers[i].active && js_timers[i].id == id) {
             js_timers[i].active = false;
+            js_timers_trim();
             return;
         }
     }
@@ -283,7 +302,10 @@ static bool js_event_loop_step(void) {
     }
 
     js_timers[best_idx].active = false;
-    js_timers[best_idx].fn(js_timers[best_idx].env);
+    JSTryBodyFn fn = js_timers[best_idx].fn;
+    void *env = js_timers[best_idx].env;
+    js_timers_trim();
+    fn(env);
     js_drain_microtasks();
     return true;
 }

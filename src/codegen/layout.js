@@ -108,7 +108,13 @@ export function zeroValueOf(type) {
     }
 }
 
+const classLayoutCache = new WeakMap();
+const objectLayoutCache = new WeakMap();
+
 export function getClassLayout(classInfo) {
+    const cached = classLayoutCache.get(classInfo);
+    if (cached) return cached;
+
     const chain = [];
     let cur = classInfo;
     while (cur !== null) {
@@ -141,14 +147,19 @@ export function getClassLayout(classInfo) {
         }
     }
 
-    return {
+    const layout = {
         fieldMap,
         insertionOrderKeys,
         totalSize: offset > 0 ? offset : 8,
     };
+    classLayoutCache.set(classInfo, layout);
+    return layout;
 }
 
 export function getObjectLayout(objType) {
+    const cached = objectLayoutCache.get(objType);
+    if (cached) return cached;
+
     const sortedKeys = [...objType.fields.keys()].sort();
     const fieldMap = new Map();
     let offset = 0;
@@ -167,10 +178,12 @@ export function getObjectLayout(objType) {
         offset += sz;
     }
 
-    return {
+    const layout = {
         fieldMap,
         totalSize: offset > 0 ? offset : 8,
     };
+    objectLayoutCache.set(objType, layout);
+    return layout;
 }
 
 export function getStructLayout(type) {

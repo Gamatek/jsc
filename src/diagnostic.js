@@ -1,4 +1,5 @@
 import path from "node:path";
+import { supportsColor } from "./cli/ui.js";
 
 const ERROR_CATEGORIES = Object.freeze({
     LexerError: "syntax",
@@ -8,14 +9,6 @@ const ERROR_CATEGORIES = Object.freeze({
     ProjectError: "project",
     CliArgError: "cli",
 });
-
-function supportsColor(colorMode = "auto") {
-    if (colorMode === "always") return true;
-    if (colorMode === "never") return false;
-    if (process.env.NO_COLOR) return false;
-    if (process.env.FORCE_COLOR && process.env.FORCE_COLOR !== "0") return true;
-    return Boolean(process.stderr.isTTY);
-}
 
 function getCategory(err) {
     return ERROR_CATEGORIES[err?.name] ?? "error";
@@ -74,7 +67,7 @@ export function getDiagnosticHint(cleanMsg, err = null) {
  * @returns {string}
  */
 export function formatDiagnostic(err, { colorMode = "auto", cwd = process.cwd() } = {}) {
-    const color = supportsColor(colorMode);
+    const color = supportsColor(colorMode, process.stderr);
     const redBold = (s) => (color ? `\x1b[1;31m${s}\x1b[0m` : s);
     const cyan = (s) => (color ? `\x1b[36m${s}\x1b[0m` : s);
     const yellow = (s) => (color ? `\x1b[33m${s}\x1b[0m` : s);
@@ -127,7 +120,7 @@ export function formatDiagnostic(err, { colorMode = "auto", cwd = process.cwd() 
 }
 
 export function formatBuildFailure(durationMs = null, { colorMode = "auto" } = {}) {
-    const color = supportsColor(colorMode);
+    const color = supportsColor(colorMode, process.stderr);
     const redBold = (s) => (color ? `\x1b[1;31m${s}\x1b[0m` : s);
     const dim = (s) => (color ? `\x1b[2m${s}\x1b[0m` : s);
     const timePart = typeof durationMs === "number"

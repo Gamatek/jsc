@@ -1,0 +1,675 @@
+import { PrimitiveType } from "../../analyzer.js";
+import {
+    alignOf,
+    formatDouble,
+    getClassLayout,
+    getObjectLayout,
+    getStructLayout,
+    isClassType,
+    isNullableType,
+    mapKeyKind,
+    sizeOf,
+    toLlvmType,
+    zeroValueOf,
+} from "../layout.js";
+
+const UNHANDLED = Symbol("unhandled");
+
+export function emitLiteralOrMemberExpr(ctx, expr) {
+    const {
+        emit,
+        emitLabel,
+        emitAlloca,
+        freshTemp,
+        freshName,
+        freshLabel,
+        internString,
+        promises,
+        emitSymPtr,
+        emitLoadArrayLen,
+        emitLoadArrayData,
+        emitUncheckedElemPtr,
+        emitInlineAlloc,
+        emitInlinePushSlot,
+        emitArrayElemPtrI64,
+        emitArrayElemPtr,
+        emitBuildClosureEnv,
+        tryEmitExprAsI64,
+        i32Symbols,
+        i64Symbols,
+        emitStatement,
+        emitExpression,
+        values,
+    } = ctx;
+    const { emitCoerceValue, emitToString, emitBitwiseBinary } = values;
+
+    switch (expr.type) {
+            case "NumberLiteral":
+                return formatDouble(expr.value);
+
+            case "BooleanLiteral":
+                return expr.value ? "true" : "false";
+
+            case "NullLiteral":
+                return "0";
+
+            case "SequenceExpr": {
+                let last = null;
+                for (const sub of expr.expressions) {
+                    last = emitExpression(sub);
+                }
+                return last;
+            }
+
+            case "StringLiteral":
+                return internString(expr.value);
+
+            case "ArrayLiteral": {
+                const elemType = expr.inferredType.elem;
+                const elemLlvm = toLlvmType(elemType);
+                const elemAlign = alignOf(elemType);
+                const initCap = Math.max(4, expr.elements.length);
+                const arrPtr = freshTemp("arr");
+                emit(`${arrPtr} = call ptr @js_array_new(i64 ${sizeOf(elemType)}, i64 ${initCap})`);
+
+                for (const elem of expr.elements) {
+                    if (elem.type === "SpreadElement") {
+                        const srcArr = emitExpression(elem.argument);
+                        const len = emitLoadArrayLen(srcArr);
+                        const srcData = emitLoadArrayData(srcArr);
+                        const idxPtr = emitAlloca(freshName("sidx"), PrimitiveType.STRING);
+                        emit(`store i64 0, ptr ${idxPtr}, align 8`);
+
+                        const condLabel = freshLabel("spread_cond");
+                        const bodyLabel = freshLabel("spread_body");
+                        const doneLabel = freshLabel("spread_done");
+
+                        emit(`br label %${condLabel}`);
+                        emitLabel(condLabel);
+                        const curIdx = freshTemp("si");
+                        const more = freshTemp("smore");
+                        emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+                        emit(`${more} = icmp slt i64 ${curIdx}, ${len}`);
+                        emit(`br i1 ${more}, label %${bodyLabel}, label %${doneLabel}`);
+
+                        emitLabel(bodyLabel);
+                        const srcSlot = emitUncheckedElemPtr(srcData, curIdx, elemType);
+                        const val = freshTemp("sval");
+                        emit(`${val} = load ${elemLlvm}, ptr ${srcSlot}, align ${elemAlign}, !tbaa !4`);
+                        const dstSlot = emitInlinePushSlot(arrPtr, elemType);
+                        emit(`store ${elemLlvm} ${val}, ptr ${dstSlot}, align ${elemAlign}, !tbaa !4`);
+
+                        const nextIdx = freshTemp("snext");
+                        emit(`${nextIdx} = add nuw nsw i64 ${curIdx}, 1`);
+                        emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+                        emit(`br label %${condLabel}`);
+
+                        emitLabel(doneLabel);
+                        continue;
+                    }
+
+                    const rawVal = emitExpression(elem);
+                    const val = emitCoerceValue(rawVal, elem.inferredType, elemType);
+                    const slot = emitInlinePushSlot(arrPtr, elemType);
+                    emit(`store ${elemLlvm} ${val}, ptr ${slot}, align ${elemAlign}, !tbaa !4`);
+                }
+                return arrPtr;
+            }
+
+            case "IndexExpr": {
+                if (expr.isStringIndex) {
+                    const strPtr = emitExpression(expr.object);
+                    const idxDouble = emitExpression(expr.index);
+                    const tmp = freshTemp("ch");
+                    emit(`${tmp} = call ptr @js_string_at(ptr ${strPtr}, double ${idxDouble})`);
+                    return tmp;
+                }
+                const arrPtr = emitExpression(expr.object);
+                const elemType = expr.inferredType;
+                const idxI64 = tryEmitExprAsI64(expr.index, true);
+                const elemPtr = idxI64 !== null
+                    ? emitArrayElemPtrI64(arrPtr, idxI64, elemType)
+                    : emitArrayElemPtr(arrPtr, emitExpression(expr.index), elemType);
+                const tmp = freshTemp();
+                emit(`${tmp} = load ${toLlvmType(elemType)}, ptr ${elemPtr}, align ${alignOf(elemType)}, !tbaa !4`);
+                return tmp;
+            }
+
+            case "IndexAssignExpr": {
+                const arrPtr = emitExpression(expr.object);
+                const elemType = expr.inferredType;
+                const idxI64 = tryEmitExprAsI64(expr.index, true);
+                const elemPtr = idxI64 !== null
+                    ? emitArrayElemPtrI64(arrPtr, idxI64, elemType)
+                    : emitArrayElemPtr(arrPtr, emitExpression(expr.index), elemType);
+                const llvmType = toLlvmType(elemType);
+                const align = alignOf(elemType);
+                const op = expr.operator ?? "=";
+
+                if (op === "=") {
+                    const rawVal = emitExpression(expr.value);
+                    const val = emitCoerceValue(rawVal, expr.value.inferredType, elemType);
+                    emit(`store ${llvmType} ${val}, ptr ${elemPtr}, align ${align}, !tbaa !4`);
+                    return val;
+                }
+
+                const cur = freshTemp();
+                emit(`${cur} = load ${llvmType}, ptr ${elemPtr}, align ${align}, !tbaa !4`);
+
+                if (op === "&&=" || op === "||=") {
+                    const rhsLabel = freshLabel("la_rhs");
+                    const doneLabel = freshLabel("la_done");
+                    const resPtr = emitAlloca(freshName("la_res"), PrimitiveType.BOOLEAN);
+                    emit(`store i1 ${cur}, ptr ${resPtr}, align 1`);
+                    if (op === "&&=") emit(`br i1 ${cur}, label %${rhsLabel}, label %${doneLabel}`);
+                    else emit(`br i1 ${cur}, label %${doneLabel}, label %${rhsLabel}`);
+
+                    emitLabel(rhsLabel);
+                    const rhsVal = emitExpression(expr.value);
+                    emit(`store i1 ${rhsVal}, ptr ${elemPtr}, align 1, !tbaa !4`);
+                    emit(`store i1 ${rhsVal}, ptr ${resPtr}, align 1`);
+                    emit(`br label %${doneLabel}`);
+
+                    emitLabel(doneLabel);
+                    const out = freshTemp("la_out");
+                    emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+                    return out;
+                }
+
+                const rhs = emitExpression(expr.value);
+
+                if (op === "&=" || op === "|=" || op === "^=" || op === "<<=" || op === ">>=" || op === ">>>=") {
+                    const bitVal = emitBitwiseBinary(op.slice(0, -1), cur, rhs);
+                    emit(`store double ${bitVal}, ptr ${elemPtr}, align 8, !tbaa !4`);
+                    return bitVal;
+                }
+
+                const next = freshTemp();
+                if (op === "+=" && elemType === PrimitiveType.STRING) emit(`${next} = call ptr @js_string_concat(ptr ${cur}, ptr ${rhs})`);
+                else if (op === "+=") emit(`${next} = fadd double ${cur}, ${rhs}`);
+                else if (op === "-=") emit(`${next} = fsub double ${cur}, ${rhs}`);
+                else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
+                else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
+                else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
+                else if (op === "**=") emit(`${next} = call double @js_pow(double ${cur}, double ${rhs})`);
+                emit(`store ${llvmType} ${next}, ptr ${elemPtr}, align ${align}, !tbaa !4`);
+                return next;
+            }
+
+            case "IndexUpdateExpr": {
+                const arrPtr = emitExpression(expr.object);
+                const idxI64 = tryEmitExprAsI64(expr.index, true);
+                const elemPtr = idxI64 !== null
+                    ? emitArrayElemPtrI64(arrPtr, idxI64, PrimitiveType.NUMBER)
+                    : emitArrayElemPtr(arrPtr, emitExpression(expr.index), PrimitiveType.NUMBER);
+
+                const oldVal = freshTemp();
+                const newVal = freshTemp();
+                emit(`${oldVal} = load double, ptr ${elemPtr}, align 8, !tbaa !4`);
+                if (expr.operator === "++") emit(`${newVal} = fadd double ${oldVal}, 1.0`);
+                else emit(`${newVal} = fsub double ${oldVal}, 1.0`);
+                emit(`store double ${newVal}, ptr ${elemPtr}, align 8, !tbaa !4`);
+                return expr.prefix ? newVal : oldVal;
+            }
+
+            case "ObjectLiteral": {
+                const layout = getObjectLayout(expr.inferredType);
+                const objPtr = emitInlineAlloc(layout.totalSize);
+
+                for (const prop of expr.properties) {
+                    if (prop.kind === "set") continue;
+                    if (prop.spread) {
+                        const srcPtr = emitExpression(prop.argument);
+                        const srcLayout = getObjectLayout(prop.argument.inferredType);
+                        for (const [key, srcInfo] of srcLayout.fieldMap.entries()) {
+                            const dstInfo = layout.fieldMap.get(key);
+                            const sptr = freshTemp("sfptr");
+                            const sval = freshTemp("sfval");
+                            const dptr = freshTemp("dfptr");
+                            emit(`${sptr} = getelementptr inbounds i8, ptr ${srcPtr}, i64 ${srcInfo.offset}`);
+                            emit(`${sval} = load ${srcInfo.llvmType}, ptr ${sptr}, align ${srcInfo.align}`);
+                            emit(`${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${dstInfo.offset}`);
+                            emit(`store ${dstInfo.llvmType} ${sval}, ptr ${dptr}, align ${dstInfo.align}`);
+                        }
+                        continue;
+                    }
+                    const val = emitExpression(prop.value);
+                    const info = layout.fieldMap.get(prop.key);
+                    const fptr = freshTemp("fptr");
+                    emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+                    emit(`store ${info.llvmType} ${val}, ptr ${fptr}, align ${info.align}`);
+                }
+                return objPtr;
+            }
+
+            case "MemberExpr": {
+                if (expr.staticGetterInfo) {
+                    const gInfo = expr.staticGetterInfo;
+                    const tmp = freshTemp("sget");
+                    emit(`${tmp} = call ${toLlvmType(gInfo.returnType)} @${gInfo.llvmName}(ptr null)`);
+                    return tmp;
+                }
+                if (expr.isStaticField) {
+                    const sf = expr.staticFieldInfo;
+                    const tmp = freshTemp("sfval");
+                    emit(`${tmp} = load ${toLlvmType(sf.type)}, ptr @${sf.uniqueName}, align ${alignOf(sf.type)}`);
+                    return tmp;
+                }
+                if (expr.getterMethodInfo) {
+                    const gInfo = expr.getterMethodInfo;
+                    const recvVal = emitExpression(expr.object);
+                    const tmp = freshTemp("get");
+                    emit(`${tmp} = call ${toLlvmType(gInfo.returnType)} @${gInfo.llvmName}(ptr null, ptr ${recvVal})`);
+                    return tmp;
+                }
+                if (expr.mathConstantValue !== undefined) {
+                    return formatDouble(expr.mathConstantValue);
+                }
+                if (expr.isCollectionSize) {
+                    const colPtr = emitExpression(expr.object);
+                    const tmp = freshTemp("size");
+                    emit(`${tmp} = call double @js_map_size(ptr ${colPtr})`);
+                    return tmp;
+                }
+                if (expr.isStringLength) {
+                    const strPtr = emitExpression(expr.object);
+                    const tmp = freshTemp("slen");
+                    emit(`${tmp} = call double @js_string_length(ptr ${strPtr})`);
+                    return tmp;
+                }
+                if (expr.isArrayLength) {
+                    const arrPtr = emitExpression(expr.object);
+                    const lenI64 = emitLoadArrayLen(arrPtr);
+                    const tmp = freshTemp("len");
+                    emit(`${tmp} = sitofp i64 ${lenI64} to double`);
+                    return tmp;
+                }
+                if (expr.isObjectGetter) {
+                    const objPtr = emitExpression(expr.object);
+                    const layout = getObjectLayout(expr.object.inferredType);
+                    const info = layout.fieldMap.get(expr.property);
+                    const fptr = freshTemp("fptr");
+                    const clsVal = freshTemp("gcls");
+                    const fnPtr = freshTemp("gfn");
+                    const envPtr = freshTemp("genv");
+                    emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+                    emit(`${clsVal} = load { ptr, ptr }, ptr ${fptr}, align 8`);
+                    emit(`${fnPtr} = extractvalue { ptr, ptr } ${clsVal}, 0`);
+                    emit(`${envPtr} = extractvalue { ptr, ptr } ${clsVal}, 1`);
+                    const retLlvm = toLlvmType(info.type.ret);
+                    if (info.type.ret === PrimitiveType.VOID) {
+                        emit(`call void ${fnPtr}(ptr ${envPtr})`);
+                        return null;
+                    }
+                    const tmp = freshTemp("gval");
+                    emit(`${tmp} = call ${retLlvm} ${fnPtr}(ptr ${envPtr})`);
+                    return tmp;
+                }
+                if (expr.isObjectField) {
+                    const objPtr = emitExpression(expr.object);
+                    const layout = getStructLayout(expr.object.inferredType);
+                    const info = layout.fieldMap.get(expr.property);
+                    const fptr = freshTemp("fptr");
+                    const tmp = freshTemp("fval");
+                    emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+                    emit(`${tmp} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
+                    return tmp;
+                }
+                throw new Error(`Unsupported MemberExpr in codegen: .${expr.property}`);
+            }
+
+            case "MemberAssignExpr": {
+                if (expr.staticSetterInfo) {
+                    const sInfo = expr.staticSetterInfo;
+                    const rawVal = emitExpression(expr.value);
+                    const targetType = sInfo.paramTypes[0];
+                    const val = emitCoerceValue(rawVal, expr.value.inferredType, targetType);
+                    emit(`call void @${sInfo.llvmName}(ptr null, ${toLlvmType(targetType)} ${val})`);
+                    return rawVal;
+                }
+                if (expr.isStaticField) {
+                    const sf = expr.staticFieldInfo;
+                    const llvmType = toLlvmType(sf.type);
+                    const align = alignOf(sf.type);
+                    const op = expr.operator ?? "=";
+                    if (op === "=") {
+                        const rawVal = emitExpression(expr.value);
+                        const val = emitCoerceValue(rawVal, expr.value.inferredType, sf.type);
+                        emit(`store ${llvmType} ${val}, ptr @${sf.uniqueName}, align ${align}`);
+                        return val;
+                    }
+                    const cur = freshTemp();
+                    emit(`${cur} = load ${llvmType}, ptr @${sf.uniqueName}, align ${align}`);
+                    const rhs = emitExpression(expr.value);
+                    const next = freshTemp();
+                    if (op === "+=" && sf.type === PrimitiveType.STRING) emit(`${next} = call ptr @js_string_concat(ptr ${cur}, ptr ${rhs})`);
+                    else if (op === "+=") emit(`${next} = fadd double ${cur}, ${rhs}`);
+                    else if (op === "-=") emit(`${next} = fsub double ${cur}, ${rhs}`);
+                    else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
+                    else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
+                    else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
+                    emit(`store ${llvmType} ${next}, ptr @${sf.uniqueName}, align ${align}`);
+                    return next;
+                }
+                if (expr.setterMethodInfo) {
+                    const sInfo = expr.setterMethodInfo;
+                    const recvVal = emitExpression(expr.object);
+                    const rawVal = emitExpression(expr.value);
+                    const targetType = sInfo.paramTypes[1];
+                    const val = emitCoerceValue(rawVal, expr.value.inferredType, targetType);
+                    emit(`call void @${sInfo.llvmName}(ptr null, ptr ${recvVal}, ${toLlvmType(targetType)} ${val})`);
+                    return rawVal;
+                }
+                const objPtr = emitExpression(expr.object);
+                const layout = getStructLayout(expr.object.inferredType);
+                const info = layout.fieldMap.get(expr.property);
+                const fptr = freshTemp("fptr");
+                emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+
+                const op = expr.operator ?? "=";
+                if (op === "=") {
+                    const rawVal = emitExpression(expr.value);
+                    const val = emitCoerceValue(rawVal, expr.value.inferredType, info.type);
+                    emit(`store ${info.llvmType} ${val}, ptr ${fptr}, align ${info.align}`);
+                    return val;
+                }
+
+                const cur = freshTemp();
+                emit(`${cur} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
+
+                if (op === "&&=" || op === "||=") {
+                    const rhsLabel = freshLabel("la_rhs");
+                    const doneLabel = freshLabel("la_done");
+                    const resPtr = emitAlloca(freshName("la_res"), PrimitiveType.BOOLEAN);
+                    emit(`store i1 ${cur}, ptr ${resPtr}, align 1`);
+                    if (op === "&&=") emit(`br i1 ${cur}, label %${rhsLabel}, label %${doneLabel}`);
+                    else emit(`br i1 ${cur}, label %${doneLabel}, label %${rhsLabel}`);
+
+                    emitLabel(rhsLabel);
+                    const rhsVal = emitExpression(expr.value);
+                    emit(`store i1 ${rhsVal}, ptr ${fptr}, align 1`);
+                    emit(`store i1 ${rhsVal}, ptr ${resPtr}, align 1`);
+                    emit(`br label %${doneLabel}`);
+
+                    emitLabel(doneLabel);
+                    const out = freshTemp("la_out");
+                    emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+                    return out;
+                }
+
+                const rhs = emitExpression(expr.value);
+
+                if (op === "&=" || op === "|=" || op === "^=" || op === "<<=" || op === ">>=" || op === ">>>=") {
+                    const bitVal = emitBitwiseBinary(op.slice(0, -1), cur, rhs);
+                    emit(`store double ${bitVal}, ptr ${fptr}, align 8`);
+                    return bitVal;
+                }
+
+                const next = freshTemp();
+                if (op === "+=" && info.type === PrimitiveType.STRING) emit(`${next} = call ptr @js_string_concat(ptr ${cur}, ptr ${rhs})`);
+                else if (op === "+=") emit(`${next} = fadd double ${cur}, ${rhs}`);
+                else if (op === "-=") emit(`${next} = fsub double ${cur}, ${rhs}`);
+                else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
+                else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
+                else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
+                else if (op === "**=") emit(`${next} = call double @js_pow(double ${cur}, double ${rhs})`);
+                emit(`store ${info.llvmType} ${next}, ptr ${fptr}, align ${info.align}`);
+                return next;
+            }
+
+            case "MemberUpdateExpr": {
+                const objPtr = emitExpression(expr.object);
+                const layout = getStructLayout(expr.object.inferredType);
+                const info = layout.fieldMap.get(expr.property);
+                const fptr = freshTemp("fptr");
+                emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+
+                const oldVal = freshTemp();
+                const newVal = freshTemp();
+                emit(`${oldVal} = load double, ptr ${fptr}, align 8`);
+                if (expr.operator === "++") emit(`${newVal} = fadd double ${oldVal}, 1.0`);
+                else emit(`${newVal} = fsub double ${oldVal}, 1.0`);
+                emit(`store double ${newVal}, ptr ${fptr}, align 8`);
+                return expr.prefix ? newVal : oldVal;
+            }
+
+            case "TemplateLiteral": {
+                if (expr.expressions.length >= 2) {
+                    const sb = freshTemp("tsb");
+                    emit(`${sb} = call ptr @js_sb_new(i64 64)`);
+                    if (expr.quasis[0] !== "") {
+                        emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString(expr.quasis[0])})`);
+                    }
+                    for (let i = 0; i < expr.expressions.length; i++) {
+                        const subExpr = expr.expressions[i];
+                        const val = emitExpression(subExpr);
+                        if (subExpr.inferredType === PrimitiveType.NUMBER) {
+                            emit(`call void @js_sb_append_number(ptr ${sb}, double ${val}, i1 false)`);
+                        } else {
+                            const strVal = emitToString(val, subExpr.inferredType);
+                            emit(`call void @js_sb_append(ptr ${sb}, ptr ${strVal})`);
+                        }
+                        const tail = expr.quasis[i + 1];
+                        if (tail !== "") {
+                            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString(tail)})`);
+                        }
+                    }
+                    const res = freshTemp("tpl_out");
+                    emit(`${res} = call ptr @js_sb_finish(ptr ${sb})`);
+                    return res;
+                }
+
+                let acc = internString(expr.quasis[0]);
+                for (let i = 0; i < expr.expressions.length; i++) {
+                    const subExpr = expr.expressions[i];
+                    const val = emitExpression(subExpr);
+                    const strVal = emitToString(val, subExpr.inferredType);
+
+                    if (i === 0 && expr.quasis[0] === "") {
+                        acc = strVal;
+                    } else {
+                        const nextAcc = freshTemp();
+                        emit(`${nextAcc} = call ptr @js_string_concat(ptr ${acc}, ptr ${strVal})`);
+                        acc = nextAcc;
+                    }
+
+                    const tail = expr.quasis[i + 1];
+                    if (tail !== "") {
+                        const tailPtr = internString(tail);
+                        const nextAcc = freshTemp();
+                        emit(`${nextAcc} = call ptr @js_string_concat(ptr ${acc}, ptr ${tailPtr})`);
+                        acc = nextAcc;
+                    }
+                }
+                return acc;
+            }
+
+            case "ImportMetaExpr": {
+                const layout = getObjectLayout(expr.inferredType);
+                const objPtr = emitInlineAlloc(layout.totalSize);
+                for (const key of ["dirname", "filename", "url"]) {
+                    const info = layout.fieldMap.get(key);
+                    const fptr = freshTemp("mfptr");
+                    emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+                    emit(`store ptr ${internString("")}, ptr ${fptr}, align 8`);
+                }
+                return objPtr;
+            }
+
+            case "ThisExpr": {
+                if (expr.isStaticThis) return "null";
+                const ptr = emitSymPtr(expr.symbol);
+                const tmp = freshTemp("this");
+                emit(`${tmp} = load ptr, ptr ${ptr}, align 8`);
+                return tmp;
+            }
+
+            case "SuperExpr": {
+                const ptr = emitSymPtr(expr.thisSymbol);
+                const tmp = freshTemp("super_this");
+                emit(`${tmp} = load ptr, ptr ${ptr}, align 8`);
+                return tmp;
+            }
+
+            case "NewExpr": {
+                if (expr.isBuiltinArray) {
+                    const elemType = expr.inferredType.elem;
+                    const elemLlvm = toLlvmType(elemType);
+                    const elemAlign = alignOf(elemType);
+                    if (expr.arrayCtorMode === "sized") {
+                        const lenD = emitExpression(expr.args[0]);
+                        const lenI64 = freshTemp("alen");
+                        const arrPtr = freshTemp("arr");
+                        emit(`${lenI64} = call i64 @js_to_index(double ${lenD})`);
+                        emit(`${arrPtr} = call ptr @js_array_new_sized(i64 ${sizeOf(elemType)}, i64 ${lenI64})`);
+                        return arrPtr;
+                    }
+                    const arrPtr = freshTemp("arr");
+                    emit(`${arrPtr} = call ptr @js_array_new(i64 ${sizeOf(elemType)}, i64 ${Math.max(4, expr.args.length)})`);
+                    for (const arg of expr.args) {
+                        const rawVal = emitExpression(arg);
+                        const val = emitCoerceValue(rawVal, arg.inferredType, elemType);
+                        const slot = freshTemp("slot");
+                        emit(`${slot} = call ptr @js_array_push_slot(ptr ${arrPtr})`);
+                        emit(`store ${elemLlvm} ${val}, ptr ${slot}, align ${elemAlign}`);
+                    }
+                    return arrPtr;
+                }
+                if (expr.isBuiltinPromise) {
+                    const valType = expr.inferredType.value;
+                    const valBytes = valType === PrimitiveType.VOID ? 0 : sizeOf(valType);
+                    const pPtr = freshTemp("prom");
+                    emit(`${pPtr} = call ptr @js_promise_new(i64 ${valBytes})`);
+
+                    const resFn = promises.emitResolveHelper(valType);
+                    const resCls1 = freshTemp("rcls");
+                    const resCls = freshTemp("rcls");
+                    emit(`${resCls1} = insertvalue { ptr, ptr } poison, ptr ${resFn}, 0`);
+                    emit(`${resCls} = insertvalue { ptr, ptr } ${resCls1}, ptr ${pPtr}, 1`);
+
+                    const execVal = emitExpression(expr.args[0]);
+                    const execFn = freshTemp("efn");
+                    const execEnv = freshTemp("eenv");
+                    emit(`${execFn} = extractvalue { ptr, ptr } ${execVal}, 0`);
+                    emit(`${execEnv} = extractvalue { ptr, ptr } ${execVal}, 1`);
+
+                    const execType = expr.args[0].inferredType;
+                    const execArgs = [`ptr ${execEnv}`, `{ ptr, ptr } ${resCls}`];
+                    if (expr.executorArity === 2) {
+                        const rejFn = promises.ensureRejectTrampoline();
+                        const rejCls1 = freshTemp("jcls");
+                        const rejCls = freshTemp("jcls");
+                        emit(`${rejCls1} = insertvalue { ptr, ptr } poison, ptr ${rejFn}, 0`);
+                        emit(`${rejCls} = insertvalue { ptr, ptr } ${rejCls1}, ptr ${pPtr}, 1`);
+                        execArgs.push(`{ ptr, ptr } ${rejCls}`);
+                    }
+
+                    if (execType.ret === PrimitiveType.VOID) {
+                        emit(`call void ${execFn}(${execArgs.join(", ")})`);
+                    } else {
+                        const ign = freshTemp("eign");
+                        emit(`${ign} = call ${toLlvmType(execType.ret)} ${execFn}(${execArgs.join(", ")})`);
+                    }
+                    return pPtr;
+                }
+                if (expr.isBuiltinError) {
+                    const msgVal = expr.args.length === 1 ? emitExpression(expr.args[0]) : internString("");
+                    const tmp = freshTemp("err");
+                    if (expr.builtinErrorName && expr.builtinErrorName !== "Error") {
+                        const nameVal = internString(expr.builtinErrorName);
+                        emit(`${tmp} = call ptr @js_error_new_named(ptr ${nameVal}, ptr ${msgVal})`);
+                    } else {
+                        emit(`${tmp} = call ptr @js_error_new(ptr ${msgVal})`);
+                    }
+                    return tmp;
+                }
+                if (expr.isBuiltinMap) {
+                    const mapType = expr.inferredType;
+                    const tmp = freshTemp("map");
+                    emit(`${tmp} = call ptr @js_map_new(i64 ${mapKeyKind(mapType.key)}, i64 ${sizeOf(mapType.val)})`);
+                    return tmp;
+                }
+                if (expr.isBuiltinSet) {
+                    const setType = expr.inferredType;
+                    const tmp = freshTemp("set");
+                    emit(`${tmp} = call ptr @js_map_new(i64 ${mapKeyKind(setType.elem)}, i64 0)`);
+                    return tmp;
+                }
+
+                const classInfo = expr.classInfo;
+                const layout = getClassLayout(classInfo);
+                const instPtr = emitInlineAlloc(layout.totalSize);
+                emit(`store i64 ${classInfo.classId}, ptr ${instPtr}, align 8`);
+
+                const ctor = classInfo.constructorInfo;
+                const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
+                const argParts = ["ptr null", `ptr ${instPtr}`];
+                for (let i = 0; i < allArgs.length; i++) {
+                    const rawVal = emitExpression(allArgs[i]);
+                    const targetType = ctor.paramTypes[i + 1];
+                    const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+                    argParts.push(`${toLlvmType(targetType)} ${val}`);
+                }
+                emit(`call void @${ctor.llvmName}(${argParts.join(", ")})`);
+                return instPtr;
+            }
+
+            case "Identifier": {
+                if (expr.isUndefinedLiteral) return "2";
+                if (expr.builtinNumberConst !== undefined) return formatDouble(expr.builtinNumberConst);
+                if (expr.fnRef) return `{ ptr @${expr.fnRef.llvmName}, ptr null }`;
+                const sym = expr.symbol;
+                const ptr = emitSymPtr(sym);
+                if (i64Symbols.has(sym)) {
+                    const v64 = freshTemp("v64");
+                    const tmp = freshTemp();
+                    emit(`${v64} = load i64, ptr ${ptr}, align 8`);
+                    emit(`${tmp} = sitofp i64 ${v64} to double`);
+                    return tmp;
+                }
+                if (i32Symbols.has(sym)) {
+                    const v32 = freshTemp("v32");
+                    const tmp = freshTemp();
+                    emit(`${v32} = load i32, ptr ${ptr}, align 4`);
+                    emit(`${tmp} = sitofp i32 ${v32} to double`);
+                    return tmp;
+                }
+                const tmp = freshTemp();
+                emit(`${tmp} = load ${toLlvmType(sym.type)}, ptr ${ptr}, align ${alignOf(sym.type)}`);
+                return tmp;
+            }
+
+            case "ClassExpr": {
+                const classInfo = expr.classInfo;
+                for (const sf of classInfo.staticFields.values()) {
+                    if (sf.initExpr) {
+                        const rawVal = emitExpression(sf.initExpr);
+                        const val = emitCoerceValue(rawVal, sf.initExpr.inferredType, sf.type);
+                        emit(`store ${toLlvmType(sf.type)} ${val}, ptr @${sf.uniqueName}, align ${alignOf(sf.type)}`);
+                    }
+                }
+                for (const sb of classInfo.staticBlocks ?? []) {
+                    emitStatement(sb);
+                }
+                return "null";
+            }
+
+            case "FunctionExpr": {
+                const fnInfo = expr.fnInfo;
+                if (fnInfo.captures.length === 0) {
+                    return `{ ptr @${fnInfo.llvmName}, ptr null }`;
+                }
+                const envPtr = emitBuildClosureEnv(fnInfo);
+                const cls1 = freshTemp("cls");
+                const cls2 = freshTemp("cls");
+                emit(`${cls1} = insertvalue { ptr, ptr } poison, ptr @${fnInfo.llvmName}, 0`);
+                emit(`${cls2} = insertvalue { ptr, ptr } ${cls1}, ptr ${envPtr}, 1`);
+                return cls2;
+            }
+
+        default:
+            return UNHANDLED;
+    }
+}
+
+export { UNHANDLED as LITERAL_EXPR_UNHANDLED };

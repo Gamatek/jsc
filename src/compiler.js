@@ -60,9 +60,18 @@ function computeRuntimeCacheKey(toolchain, runtimeSources, compileFlags) {
     return hash.digest("hex").slice(0, 16);
 }
 
-function ensureRuntimeObjectsSync(toolchain, runtimeSources, compileFlags, runtimeCacheDir) {
-    const key = computeRuntimeCacheKey(toolchain, runtimeSources, compileFlags);
-    const dir = path.join(runtimeCacheDir, key);
+function countLines(text) {
+    let count = 1;
+    let idx = text.indexOf("\n");
+    while (idx !== -1) {
+        count++;
+        idx = text.indexOf("\n", idx + 1);
+    }
+    return count;
+}
+
+function ensureRuntimeObjectsSync(toolchain, runtimeSources, compileFlags, runtimeCacheDir, runtimeKey) {
+    const dir = path.join(runtimeCacheDir, runtimeKey);
     fs.mkdirSync(dir, { recursive: true });
 
     const objPaths = [];
@@ -89,9 +98,8 @@ function ensureRuntimeObjectsSync(toolchain, runtimeSources, compileFlags, runti
     return objPaths;
 }
 
-async function ensureRuntimeObjectsAsync(toolchain, runtimeSources, compileFlags, runtimeCacheDir) {
-    const key = computeRuntimeCacheKey(toolchain, runtimeSources, compileFlags);
-    const dir = path.join(runtimeCacheDir, key);
+async function ensureRuntimeObjectsAsync(toolchain, runtimeSources, compileFlags, runtimeCacheDir, runtimeKey) {
+    const dir = path.join(runtimeCacheDir, runtimeKey);
     fs.mkdirSync(dir, { recursive: true });
 
     const objPaths = runtimeSources.map((src) => path.join(dir, `${path.parse(src).name}.o`));
@@ -156,11 +164,9 @@ export function detectToolchain(preferred = null) {
 export function getToolchainInfo(preferred = null) {
     const toolchain = detectToolchain(preferred);
     if (!toolchain) return null;
-    const probe = spawnSync(toolchain.command, toolchain.probeArgs, { encoding: "utf8" });
-    const rawVersion = (probe.stdout || probe.stderr || "").trim().split("\n")[0] || "";
     return {
         ...toolchain,
-        version: rawVersion,
+        version: getCachedToolchainVersion(toolchain),
         label: toolchain.kind === "zig" ? "zig cc" : toolchain.command,
     };
 }
@@ -219,7 +225,6 @@ export function queryAvailableTargets() {
  * @param {string} [options.optLevel]
  */
 function compileFrontend(inputPath, onStage = null) {
-    const rawSource = fs.existsSync(inputPath) ? fs.readFileSync(inputPath, "utf8") : null;
     try {
         onStage?.("bundle");
         const t0 = performance.now();
@@ -237,7 +242,7 @@ function compileFrontend(inputPath, onStage = null) {
         const codegenMs = performance.now() - t2;
 
         const irBytes = Buffer.byteLength(ir, "utf8");
-        const irLines = ir.split("\n").length;
+        const irLines = countLines(ir);
         const moduleCount = ast.moduleCount ?? 1;
         const moduleFiles = ast.moduleFiles ?? [path.resolve(inputPath)];
 
@@ -254,8 +259,10 @@ function compileFrontend(inputPath, onStage = null) {
             codegenMs,
         };
     } catch (err) {
-        if (err && typeof err === "object" && rawSource && !err.source) {
-            err.source = rawSource;
+        if (err && typeof err === "object" && !err.source) {
+            try {
+                if (fs.existsSync(inputPath)) err.source = fs.readFileSync(inputPath, "utf8");
+            } catch { /* ignore */ }
             if (!err.filePath) err.filePath = inputPath;
         }
         throw err;
@@ -441,7 +448,7 @@ export function compileFile({
         onStage?.("link", { linkLabel: be.linkLabel, toolchain: be.toolchain.kind });
 
         const tLink = performance.now();
-        const runtimeObjs = ensureRuntimeObjectsSync(be.toolchain, be.runtimeSources, be.compileFlags, be.runtimeCacheDir);
+        const runtimeObjs = ensureRuntimeObjectsSync(be.toolchain, be.runtimeSources, be.compileFlags, be.runtimeCacheDir, be.runtimeKey);
         const args = [...be.baseArgs, irFilePath, ...runtimeObjs, ...be.extraLibs, "-o", be.finalOutput];
         const result = spawnSync(be.toolchain.command, args, { encoding: "utf8" });
         const linkMs = performance.now() - tLink;
@@ -574,7 +581,7 @@ export async function compileFileAsync({
         onStage?.("link", { linkLabel: be.linkLabel, toolchain: be.toolchain.kind });
 
         const tLink = performance.now();
-        const runtimeObjs = await ensureRuntimeObjectsAsync(be.toolchain, be.runtimeSources, be.compileFlags, be.runtimeCacheDir);
+        const runtimeObjs = await ensureRuntimeObjectsAsync(be.toolchain, be.runtimeSources, be.compileFlags, be.runtimeCacheDir, be.runtimeKey);
         const args = [...be.baseArgs, irFilePath, ...runtimeObjs, ...be.extraLibs, "-o", be.finalOutput];
         const result = await runCommandAsync(be.toolchain.command, args);
         const linkMs = performance.now() - tLink;

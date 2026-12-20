@@ -80,7 +80,7 @@ export function findInt32Symbols(ast) {
     const getInfo = (sym) => {
         let entry = info.get(sym);
         if (!entry) {
-            entry = { eligible: true, hasBitwise: false };
+            entry = { declaredInVarDecl: false, eligible: true, hasBitwise: false };
             info.set(sym, entry);
         }
         return entry;
@@ -90,6 +90,7 @@ export function findInt32Symbols(ast) {
         if (node.type === "VarDecl" && node.symbol) {
             const sym = node.symbol;
             const entry = getInfo(sym);
+            entry.declaredInVarDecl = true;
             if (sym.type !== PrimitiveType.NUMBER || sym.isCaptured) {
                 entry.eligible = false;
                 return;
@@ -126,7 +127,7 @@ export function findInt32Symbols(ast) {
 
     const result = new Set();
     for (const [sym, entry] of info.entries()) {
-        if (entry.eligible && entry.hasBitwise) {
+        if (entry.declaredInVarDecl && entry.eligible && entry.hasBitwise) {
             result.add(sym);
         }
     }
@@ -195,7 +196,8 @@ export function analyzeI64ForLoop(stmt, i64Symbols, constInts) {
     ) {
         return null;
     }
-    if (test.right.type === "NumberLiteral" && (!Number.isInteger(test.right.value) || Math.abs(test.right.value) > MAX_SAFE_I64_LITERAL)) {
+    // Bound must be provably safe integer to prevent i64 wraparound infinite loops
+    if (!isI64Atom(test.right)) {
         return null;
     }
     if (isSymbolMutatedIn(stmt.body, sym)) return null;
@@ -213,7 +215,8 @@ export function findInt64Functions(ast, constInts) {
 
     const candidates = new Set();
     const fnDecls = new Map();
-    for (const stmt of ast.body) {
+    for (const rawStmt of ast.body) {
+        const stmt = rawStmt.type === "ExportDecl" && rawStmt.declaration ? rawStmt.declaration : rawStmt;
         if (stmt.type !== "FunctionDecl") continue;
         const fnInfo = stmt.fnInfo;
         if (
@@ -383,7 +386,8 @@ export function findInt64Functions(ast, constInts) {
                 }
             });
         };
-        for (const stmt of ast.body) {
+        for (const rawStmt of ast.body) {
+            const stmt = rawStmt.type === "ExportDecl" && rawStmt.declaration ? rawStmt.declaration : rawStmt;
             if (stmt.type === "FunctionDecl" && candidates.has(stmt.fnInfo)) continue;
             checkCallsInNode(stmt, emptyLocal);
         }

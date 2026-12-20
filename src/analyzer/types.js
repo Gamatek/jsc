@@ -122,22 +122,24 @@ export function resolve(type) {
     return type;
 }
 
-export function occursIn(typeVar, type) {
+export function occursIn(typeVar, type, visited = new Set()) {
     const t = resolve(type);
     if (t === typeVar) return true;
-    if (t.kind === "Array") return occursIn(typeVar, t.elem);
-    if (t.kind === "Map") return occursIn(typeVar, t.key) || occursIn(typeVar, t.val);
-    if (t.kind === "Set") return occursIn(typeVar, t.elem);
-    if (t.kind === "Promise") return occursIn(typeVar, t.value);
-    if (t.kind === "Nullable") return occursIn(typeVar, t.inner);
+    if (visited.has(t)) return false;
+    visited.add(t);
+    if (t.kind === "Array") return occursIn(typeVar, t.elem, visited);
+    if (t.kind === "Map") return occursIn(typeVar, t.key, visited) || occursIn(typeVar, t.val, visited);
+    if (t.kind === "Set") return occursIn(typeVar, t.elem, visited);
+    if (t.kind === "Promise") return occursIn(typeVar, t.value, visited);
+    if (t.kind === "Nullable") return occursIn(typeVar, t.inner, visited);
     if (t.kind === "Object") {
         for (const v of t.fields.values()) {
-            if (occursIn(typeVar, v)) return true;
+            if (occursIn(typeVar, v, visited)) return true;
         }
         return false;
     }
     if (t.kind === "Fn") {
-        return t.params.some((p) => occursIn(typeVar, p)) || occursIn(typeVar, t.ret);
+        return t.params.some((p) => occursIn(typeVar, p, visited)) || occursIn(typeVar, t.ret, visited);
     }
     return false;
 }
@@ -187,27 +189,32 @@ export function isSubclassOf(child, ancestor) {
     return false;
 }
 
-export function formatType(type) {
+export function formatType(type, visited = new Set()) {
     const t = resolve(type);
+    if (visited.has(t)) return "<recursive>";
     if (t.kind === "Concrete") return t.name;
     if (t.kind === "Class") return t.classInfo.name;
     if (t.kind === "ClassCtor") return `class ${t.classInfo.displayName ?? t.classInfo.name}`;
-    if (t.kind === "Array") return `Array<${formatType(t.elem)}>`;
-    if (t.kind === "Map") return `Map<${formatType(t.key)}, ${formatType(t.val)}>`;
-    if (t.kind === "Set") return `Set<${formatType(t.elem)}>`;
-    if (t.kind === "Promise") return `Promise<${formatType(t.value)}>`;
-    if (t.kind === "Nullable") return `Nullable<${formatType(t.inner)}>`;
-    if (t.kind === "Object") {
+    visited.add(t);
+    let out;
+    if (t.kind === "Array") out = `Array<${formatType(t.elem, visited)}>`;
+    else if (t.kind === "Map") out = `Map<${formatType(t.key, visited)}, ${formatType(t.val, visited)}>`;
+    else if (t.kind === "Set") out = `Set<${formatType(t.elem, visited)}>`;
+    else if (t.kind === "Promise") out = `Promise<${formatType(t.value, visited)}>`;
+    else if (t.kind === "Nullable") out = `Nullable<${formatType(t.inner, visited)}>`;
+    else if (t.kind === "Object") {
         const parts = [];
         for (const [k, v] of t.fields.entries()) {
-            parts.push(`${k}: ${formatType(v)}`);
+            parts.push(`${k}: ${formatType(v, visited)}`);
         }
-        return `{ ${parts.join(", ")} }`;
+        out = `{ ${parts.join(", ")} }`;
+    } else if (t.kind === "Fn") {
+        out = `(${t.params.map((p) => formatType(p, visited)).join(", ")}) => ${formatType(t.ret, visited)}`;
+    } else {
+        out = `<unknown #${t.id}>`;
     }
-    if (t.kind === "Fn") {
-        return `(${t.params.map(formatType).join(", ")}) => ${formatType(t.ret)}`;
-    }
-    return `<unknown #${t.id}>`;
+    visited.delete(t);
+    return out;
 }
 
 export function unify(a, b, node) {
@@ -342,14 +349,19 @@ export function unify(a, b, node) {
 
     if (t1.kind === "Object" && t2.kind === "Object") {
         if (t1.open && t2.open) {
-            for (const [k, v2] of t2.fields.entries()) {
-                if (t1.fields.has(k)) {
-                    unify(t1.fields.get(k), v2, node);
-                } else {
-                    t1.fields.set(k, v2);
-                }
-            }
             t2.redirect = t1;
+            try {
+                for (const [k, v2] of t2.fields.entries()) {
+                    if (t1.fields.has(k)) {
+                        unify(t1.fields.get(k), v2, node);
+                    } else {
+                        t1.fields.set(k, v2);
+                    }
+                }
+            } catch (err) {
+                t2.redirect = null;
+                throw err;
+            }
             return;
         }
 

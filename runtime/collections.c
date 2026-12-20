@@ -51,13 +51,18 @@ static void js_map_alloc_table(JSMap *m, int64_t cap) {
     m->capacity = cap;
     m->size = 0;
     m->used = 0;
-    m->states = (uint8_t *)calloc(1, (size_t)cap);
-    m->keys = (uint64_t *)calloc(1, (size_t)(cap * 8));
-    m->values = m->val_size > 0 ? (uint8_t *)calloc(1, (size_t)(cap * m->val_size)) : NULL;
-    if (m->states == NULL || m->keys == NULL || (m->val_size > 0 && m->values == NULL)) {
+    size_t keys_bytes = (size_t)cap * 8u;
+    size_t vals_bytes = m->val_size > 0 ? (size_t)cap * (size_t)m->val_size : 0u;
+    size_t states_bytes = (size_t)cap;
+    uint8_t *raw = (uint8_t *)calloc(1, keys_bytes + vals_bytes + states_bytes);
+    if (raw == NULL) {
         fputs("Fatal: out of memory in js_map_alloc_table\n", stderr);
         exit(1);
     }
+    // Single contiguous allocation: keys (8-aligned), values (8-aligned), states (1-aligned)
+    m->keys = (uint64_t *)raw;
+    m->values = vals_bytes > 0 ? raw + keys_bytes : NULL;
+    m->states = raw + keys_bytes + vals_bytes;
 }
 
 JSMap *js_map_new(int64_t key_kind, int64_t val_size) {
@@ -95,14 +100,14 @@ static void js_map_rehash(JSMap *m, int64_t new_cap) {
         m->used++;
     }
 
-    free(old_states);
     free(old_keys);
-    if (old_values != NULL) free(old_values);
 }
 
 void *js_map_set_slot(JSMap *m, uint64_t raw_key) {
     if ((m->used + 1) * 10 >= m->capacity * 7) {
-        js_map_rehash(m, m->capacity * 2);
+        // Purge tombstones in place when live occupancy is low
+        int64_t new_cap = (m->size * 10 < m->capacity * 4) ? m->capacity : m->capacity * 2;
+        js_map_rehash(m, new_cap);
     }
     uint64_t key = js_map_norm_key(m->key_kind, raw_key);
     uint64_t mask = (uint64_t)(m->capacity - 1);
@@ -136,8 +141,7 @@ void *js_map_get_slot(JSMap *m, uint64_t raw_key) {
     while (true) {
         uint8_t st = m->states[idx];
         if (st == 0) {
-            fputs("Error: Map.get() called for missing key\n", stderr);
-            exit(1);
+            js_throw(js_error_new("Map.get() called for missing key"));
         }
         if (st == 1 && js_map_key_eq(m->key_kind, m->keys[idx], key)) {
             return (void *)(m->values + (idx * (uint64_t)m->val_size));

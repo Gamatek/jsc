@@ -198,6 +198,64 @@ function isIdentPart(ch) {
     return ch.codePointAt(0) >= 0x80 && RE_ID_CONTINUE.test(ch);
 }
 
+const RE_ZS = /\p{Zs}/u;
+
+const TWO_CHAR_TOKENS = Object.freeze({
+    "++": TokenType.PLUS_PLUS,
+    "--": TokenType.MINUS_MINUS,
+    "**": TokenType.STAR_STAR,
+    "+=": TokenType.PLUS_ASSIGN,
+    "-=": TokenType.MINUS_ASSIGN,
+    "*=": TokenType.STAR_ASSIGN,
+    "/=": TokenType.SLASH_ASSIGN,
+    "%=": TokenType.PERCENT_ASSIGN,
+    "<<": TokenType.LSHIFT,
+    ">>": TokenType.RSHIFT,
+    "&=": TokenType.BIT_AND_ASSIGN,
+    "|=": TokenType.BIT_OR_ASSIGN,
+    "^=": TokenType.BIT_XOR_ASSIGN,
+    "=>": TokenType.ARROW,
+    "??": TokenType.QUESTION_QUESTION,
+});
+
+const SINGLE_CHAR_TOKENS = Object.freeze({
+    "+": TokenType.PLUS,
+    "-": TokenType.MINUS,
+    "*": TokenType.STAR,
+    "/": TokenType.SLASH,
+    "%": TokenType.PERCENT,
+    "=": TokenType.ASSIGN,
+    "<": TokenType.LT,
+    ">": TokenType.GT,
+    "!": TokenType.BANG,
+    "(": TokenType.LPAREN,
+    ")": TokenType.RPAREN,
+    "{": TokenType.LBRACE,
+    "}": TokenType.RBRACE,
+    "[": TokenType.LBRACKET,
+    "]": TokenType.RBRACKET,
+    ",": TokenType.COMMA,
+    ".": TokenType.DOT,
+    ";": TokenType.SEMICOLON,
+    "&": TokenType.BIT_AND,
+    "|": TokenType.BIT_OR,
+    "^": TokenType.BIT_XOR,
+    "~": TokenType.BIT_NOT,
+    "?": TokenType.QUESTION,
+    ":": TokenType.COLON,
+});
+
+function isLineTerminator(ch) {
+    return ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029";
+}
+
+function isWhitespace(ch) {
+    if (ch === " " || ch === "\t" || ch === "\v" || ch === "\f") return true;
+    const code = ch.charCodeAt(0);
+    if (code < 0x80) return false;
+    return code === 0x00a0 || code === 0xfeff || RE_ZS.test(ch);
+}
+
 /**
  * Converts JavaScript source code into a list of tokens.
  * @param {string} source
@@ -230,22 +288,6 @@ export function tokenize(source) {
             return pair;
         }
         return advance();
-    }
-
-    function isLineTerminator(ch) {
-        return ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029";
-    }
-
-    function isWhitespace(ch) {
-        return (
-            ch === " " ||
-            ch === "\t" ||
-            ch === "\v" ||
-            ch === "\f" ||
-            ch === "\u00a0" ||
-            ch === "\ufeff" ||
-            /\p{Zs}/u.test(ch)
-        );
     }
 
     function advance() {
@@ -761,60 +803,18 @@ export function tokenize(source) {
             continue;
         }
         const twoChar = ch + peek(1);
-        const twoCharTokens = {
-            "++": TokenType.PLUS_PLUS,
-            "--": TokenType.MINUS_MINUS,
-            "**": TokenType.STAR_STAR,
-            "+=": TokenType.PLUS_ASSIGN,
-            "-=": TokenType.MINUS_ASSIGN,
-            "*=": TokenType.STAR_ASSIGN,
-            "/=": TokenType.SLASH_ASSIGN,
-            "%=": TokenType.PERCENT_ASSIGN,
-            "<<": TokenType.LSHIFT,
-            ">>": TokenType.RSHIFT,
-            "&=": TokenType.BIT_AND_ASSIGN,
-            "|=": TokenType.BIT_OR_ASSIGN,
-            "^=": TokenType.BIT_XOR_ASSIGN,
-            "=>": TokenType.ARROW,
-            "??": TokenType.QUESTION_QUESTION,
-        };
-        if (twoCharTokens[twoChar]) {
+        const twoType = TWO_CHAR_TOKENS[twoChar];
+        if (twoType) {
             advance(); advance();
-            tokens.push({ type: twoCharTokens[twoChar], value: twoChar, line: startLine, col: startCol });
+            tokens.push({ type: twoType, value: twoChar, line: startLine, col: startCol });
             continue;
         }
 
         // Single-character operators and punctuation
-        const singleCharTokens = {
-            "+": TokenType.PLUS,
-            "-": TokenType.MINUS,
-            "*": TokenType.STAR,
-            "/": TokenType.SLASH,
-            "%": TokenType.PERCENT,
-            "=": TokenType.ASSIGN,
-            "<": TokenType.LT,
-            ">": TokenType.GT,
-            "!": TokenType.BANG,
-            "(": TokenType.LPAREN,
-            ")": TokenType.RPAREN,
-            "{": TokenType.LBRACE,
-            "}": TokenType.RBRACE,
-            "[": TokenType.LBRACKET,
-            "]": TokenType.RBRACKET,
-            ",": TokenType.COMMA,
-            ".": TokenType.DOT,
-            ";": TokenType.SEMICOLON,
-            "&": TokenType.BIT_AND,
-            "|": TokenType.BIT_OR,
-            "^": TokenType.BIT_XOR,
-            "~": TokenType.BIT_NOT,
-            "?": TokenType.QUESTION,
-            ":": TokenType.COLON,
-        };
-
-        if (singleCharTokens[ch]) {
+        const singleType = SINGLE_CHAR_TOKENS[ch];
+        if (singleType) {
             advance();
-            tokens.push({ type: singleCharTokens[ch], value: ch, line: startLine, col: startCol });
+            tokens.push({ type: singleType, value: ch, line: startLine, col: startCol });
             continue;
         }
 
