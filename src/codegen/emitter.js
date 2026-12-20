@@ -1620,6 +1620,18 @@ export function createFunctionEmitter(
                 return tmp;
             }
 
+            case "ClassExpr": {
+                const classInfo = expr.classInfo;
+                for (const sf of classInfo.staticFields.values()) {
+                    if (sf.initExpr) {
+                        const rawVal = emitExpression(sf.initExpr);
+                        const val = emitCoerceValue(rawVal, sf.initExpr.inferredType, sf.type);
+                        emit(`store ${toLlvmType(sf.type)} ${val}, ptr @${sf.uniqueName}, align ${alignOf(sf.type)}`);
+                    }
+                }
+                return "null";
+            }
+
             case "FunctionExpr": {
                 const fnInfo = expr.fnInfo;
                 if (fnInfo.captures.length === 0) {

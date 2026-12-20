@@ -473,12 +473,13 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     }
 
     // Static class method calls: ClassName.method(...)
-    if (
-        expr.callee.object.type === "Identifier" &&
-        !scope.lookup(expr.callee.object.name) &&
-        classes.has(expr.callee.object.name)
-    ) {
-        const clsInfo = classes.get(expr.callee.object.name);
+    const staticCallCls =
+        expr.callee.object.type === "Identifier"
+            ? (scope.lookup(expr.callee.object.name)?.directClassInfo ??
+                (!scope.lookup(expr.callee.object.name) ? classes.get(expr.callee.object.name) : null))
+            : null;
+    if (staticCallCls) {
+        const clsInfo = staticCallCls;
         const prop = expr.callee.property;
         ctx.assertPrivateAccess(clsInfo, prop, expr);
         const mInfo = clsInfo.staticMethods.get(prop);
@@ -926,7 +927,27 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
 export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
     const { classes } = ctx;
-    if (expr.object.type !== "Identifier" || scope.lookup(expr.object.name)) {
+    if (expr.object.type !== "Identifier") {
+        return null;
+    }
+
+    const boundCls = scope.lookup(expr.object.name)?.directClassInfo ?? null;
+    if (boundCls) {
+        ctx.assertPrivateAccess(boundCls, expr.property, expr);
+        const sf = boundCls.staticFields.get(expr.property);
+        if (!sf) {
+            throw new SemanticError(
+                `Static field '${expr.property}' does not exist on class '${boundCls.displayName ?? boundCls.name}'`,
+                expr.line,
+                expr.col
+            );
+        }
+        expr.isStaticField = true;
+        expr.staticFieldInfo = sf;
+        return ctx.setNodeType(expr, sf.rawType);
+    }
+
+    if (scope.lookup(expr.object.name)) {
         return null;
     }
 

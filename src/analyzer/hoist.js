@@ -1,218 +1,226 @@
 import { SemanticError, T_VOID, safeLlvmIdent, safeLlvmMember } from "./types.js";
 
+export function registerClass(ctx, stmt, internalName = stmt.name, isExpression = false) {
+    const { classes, classMethods, trackedPromises } = ctx;
+    const safeCls = safeLlvmIdent(internalName);
+    const displayName = stmt.displayName ?? stmt.name ?? "<anonymous>";
+
+    const classInfo = {
+        classId: classes.size + 1,
+        name: internalName,
+        displayName,
+        isExpression,
+        superName: stmt.superClass,
+        superClass: null,
+        ownFields: new Map(),
+        resolvedOwnFields: null,
+        staticFields: new Map(),
+        resolvedStaticFields: null,
+        staticFieldInits: stmt.staticFields ?? [],
+        instanceFieldInits: stmt.instanceFields ?? [],
+        methods: new Map(),
+        staticMethods: new Map(),
+        getters: new Map(),
+        setters: new Map(),
+        constructorInfo: null,
+        instanceType: null,
+        analyzed: false,
+        node: stmt,
+    };
+
+    for (const fNode of classInfo.instanceFieldInits) {
+        classInfo.ownFields.set(fNode.name, ctx.freshTypeVar());
+    }
+
+    for (const fNode of classInfo.staticFieldInits) {
+        classInfo.staticFields.set(fNode.name, {
+            name: fNode.name,
+            uniqueName: `js_cls_${safeCls}_static_${safeLlvmMember(fNode.name)}`,
+            rawType: ctx.freshTypeVar(),
+            type: null,
+            init: fNode.init,
+            line: fNode.line,
+            col: fNode.col,
+        });
+    }
+    classInfo.instanceType = { kind: "Class", classInfo };
+
+    const ctorNode = stmt.constructorMethod ?? {
+        name: "constructor",
+        params: [],
+        paramDefaults: [],
+        body: { type: "BlockStmt", body: [], line: stmt.line, col: stmt.col },
+        isImplicit: true,
+        line: stmt.line,
+        col: stmt.col,
+    };
+
+    const ctorParamTypes = [classInfo.instanceType];
+    for (let i = 0; i < ctorNode.params.length; i++) {
+        ctorParamTypes.push(ctx.freshTypeVar());
+    }
+
+    classInfo.constructorInfo = {
+        name: `${displayName}.constructor`,
+        llvmName: `js_cls_${safeCls}_ctor`,
+        params: ["this", ...ctorNode.params],
+        paramDefaults: [null, ...ctorNode.paramDefaults],
+        rawParamTypes: ctorParamTypes,
+        rawReturnType: T_VOID,
+        hasValueReturn: false,
+        paramSymbols: [],
+        captures: [],
+        captureSet: new Set(),
+        paramTypes: null,
+        returnType: null,
+        isMethod: true,
+        isConstructor: true,
+        classInfo,
+        node: ctorNode,
+    };
+    classMethods.push(classInfo.constructorInfo);
+
+    for (const mNode of stmt.methods) {
+        if (classInfo.methods.has(mNode.name)) {
+            throw new SemanticError(
+                `Duplicate method '${mNode.name}' in class '${displayName}'`,
+                mNode.line,
+                mNode.col
+            );
+        }
+        const mParamTypes = [classInfo.instanceType];
+        for (let i = 0; i < mNode.params.length; i++) {
+            mParamTypes.push(ctx.freshTypeVar());
+        }
+        const mInnerRet = ctx.freshTypeVar();
+        const mIsAsync = Boolean(mNode.isAsync);
+        const mRawRet = mIsAsync ? { kind: "Promise", value: mInnerRet } : mInnerRet;
+        if (mIsAsync) trackedPromises.push(mRawRet);
+        const mInfo = {
+            name: `${displayName}.${mNode.name}`,
+            methodName: mNode.name,
+            llvmName: `js_cls_${safeCls}_${safeLlvmMember(mNode.name)}`,
+            params: ["this", ...mNode.params],
+            paramDefaults: [null, ...mNode.paramDefaults],
+            rawParamTypes: mParamTypes,
+            rawInnerReturnType: mInnerRet,
+            rawReturnType: mRawRet,
+            isAsync: mIsAsync,
+            hasValueReturn: false,
+            paramSymbols: [],
+            captures: [],
+            captureSet: new Set(),
+            paramTypes: null,
+            returnType: null,
+            innerReturnType: null,
+            isMethod: true,
+            isConstructor: false,
+            classInfo,
+            node: mNode,
+        };
+        classInfo.methods.set(mNode.name, mInfo);
+        classMethods.push(mInfo);
+    }
+
+    for (const mNode of stmt.staticMethods ?? []) {
+        const mParamTypes = mNode.params.map(() => ctx.freshTypeVar());
+        const mInnerRet = ctx.freshTypeVar();
+        const mIsAsync = Boolean(mNode.isAsync);
+        const mRawRet = mIsAsync ? { kind: "Promise", value: mInnerRet } : mInnerRet;
+        if (mIsAsync) trackedPromises.push(mRawRet);
+        const mInfo = {
+            name: `${displayName}.${mNode.name}`,
+            methodName: mNode.name,
+            llvmName: `js_cls_${safeCls}_s_${safeLlvmMember(mNode.name)}`,
+            params: [...mNode.params],
+            paramDefaults: [...mNode.paramDefaults],
+            rawParamTypes: mParamTypes,
+            rawInnerReturnType: mInnerRet,
+            rawReturnType: mRawRet,
+            isAsync: mIsAsync,
+            isStatic: true,
+            hasValueReturn: false,
+            paramSymbols: [],
+            captures: [],
+            captureSet: new Set(),
+            paramTypes: null,
+            returnType: null,
+            innerReturnType: null,
+            isMethod: true,
+            isConstructor: false,
+            classInfo,
+            node: mNode,
+        };
+        classInfo.staticMethods.set(mNode.name, mInfo);
+        classMethods.push(mInfo);
+    }
+
+    for (const gNode of stmt.getters ?? []) {
+        const gInfo = {
+            name: `${displayName}.get ${gNode.name}`,
+            llvmName: `js_cls_${safeCls}_get_${safeLlvmMember(gNode.name)}`,
+            params: ["this"],
+            paramDefaults: [null],
+            rawParamTypes: [classInfo.instanceType],
+            rawInnerReturnType: ctx.freshTypeVar(),
+            rawReturnType: ctx.freshTypeVar(),
+            isAsync: false,
+            hasValueReturn: false,
+            paramSymbols: [],
+            captures: [],
+            captureSet: new Set(),
+            paramTypes: null,
+            returnType: null,
+            innerReturnType: null,
+            isMethod: true,
+            isConstructor: false,
+            classInfo,
+            node: gNode,
+        };
+        classInfo.getters.set(gNode.name, gInfo);
+        classMethods.push(gInfo);
+    }
+
+    for (const sNode of stmt.setters ?? []) {
+        const sInfo = {
+            name: `${displayName}.set ${sNode.name}`,
+            llvmName: `js_cls_${safeCls}_set_${safeLlvmMember(sNode.name)}`,
+            params: ["this", ...sNode.params],
+            paramDefaults: [null, ...sNode.paramDefaults],
+            rawParamTypes: [classInfo.instanceType, ctx.freshTypeVar()],
+            rawInnerReturnType: T_VOID,
+            rawReturnType: T_VOID,
+            isAsync: false,
+            hasValueReturn: false,
+            paramSymbols: [],
+            captures: [],
+            captureSet: new Set(),
+            paramTypes: null,
+            returnType: null,
+            innerReturnType: null,
+            isMethod: true,
+            isConstructor: false,
+            classInfo,
+            node: sNode,
+        };
+        classInfo.setters.set(sNode.name, sInfo);
+        classMethods.push(sInfo);
+    }
+
+    classes.set(internalName, classInfo);
+    stmt.classInfo = classInfo;
+    return classInfo;
+}
+
 export function hoistTopLevel(ctx, ast) {
-    const { classes, functions, classMethods, trackedPromises } = ctx;
+    const { classes, functions, trackedPromises } = ctx;
 
     for (const stmt of ast.body) {
         if (stmt.type === "ClassDecl") {
             if (classes.has(stmt.name) || functions.has(stmt.name)) {
                 throw new SemanticError(`Class '${stmt.name}' is already declared`, stmt.line, stmt.col);
             }
-
-            const safeCls = safeLlvmIdent(stmt.name);
-            const classInfo = {
-                classId: classes.size + 1,
-                name: stmt.name,
-                displayName: stmt.displayName ?? stmt.name,
-                superName: stmt.superClass,
-                superClass: null,
-                ownFields: new Map(),
-                resolvedOwnFields: null,
-                staticFields: new Map(),
-                resolvedStaticFields: null,
-                staticFieldInits: stmt.staticFields ?? [],
-                instanceFieldInits: stmt.instanceFields ?? [],
-                methods: new Map(),
-                staticMethods: new Map(),
-                getters: new Map(),
-                setters: new Map(),
-                constructorInfo: null,
-                instanceType: null,
-                analyzed: false,
-                node: stmt,
-            };
-
-            for (const fNode of classInfo.instanceFieldInits) {
-                classInfo.ownFields.set(fNode.name, ctx.freshTypeVar());
-            }
-
-            for (const fNode of classInfo.staticFieldInits) {
-                classInfo.staticFields.set(fNode.name, {
-                    name: fNode.name,
-                    uniqueName: `js_cls_${safeCls}_static_${safeLlvmMember(fNode.name)}`,
-                    rawType: ctx.freshTypeVar(),
-                    type: null,
-                    init: fNode.init,
-                    line: fNode.line,
-                    col: fNode.col,
-                });
-            }
-            classInfo.instanceType = { kind: "Class", classInfo };
-
-            const ctorNode = stmt.constructorMethod ?? {
-                name: "constructor",
-                params: [],
-                paramDefaults: [],
-                body: { type: "BlockStmt", body: [], line: stmt.line, col: stmt.col },
-                isImplicit: true,
-                line: stmt.line,
-                col: stmt.col,
-            };
-
-            const ctorParamTypes = [classInfo.instanceType];
-            for (let i = 0; i < ctorNode.params.length; i++) {
-                ctorParamTypes.push(ctx.freshTypeVar());
-            }
-
-            classInfo.constructorInfo = {
-                name: `${stmt.name}.constructor`,
-                llvmName: `js_cls_${safeCls}_ctor`,
-                params: ["this", ...ctorNode.params],
-                paramDefaults: [null, ...ctorNode.paramDefaults],
-                rawParamTypes: ctorParamTypes,
-                rawReturnType: T_VOID,
-                hasValueReturn: false,
-                paramSymbols: [],
-                captures: [],
-                captureSet: new Set(),
-                paramTypes: null,
-                returnType: null,
-                isMethod: true,
-                isConstructor: true,
-                classInfo,
-                node: ctorNode,
-            };
-            classMethods.push(classInfo.constructorInfo);
-
-            for (const mNode of stmt.methods) {
-                if (classInfo.methods.has(mNode.name)) {
-                    throw new SemanticError(
-                        `Duplicate method '${mNode.name}' in class '${stmt.name}'`,
-                        mNode.line,
-                        mNode.col
-                    );
-                }
-                const mParamTypes = [classInfo.instanceType];
-                for (let i = 0; i < mNode.params.length; i++) {
-                    mParamTypes.push(ctx.freshTypeVar());
-                }
-                const mInnerRet = ctx.freshTypeVar();
-                const mIsAsync = Boolean(mNode.isAsync);
-                const mRawRet = mIsAsync ? { kind: "Promise", value: mInnerRet } : mInnerRet;
-                if (mIsAsync) trackedPromises.push(mRawRet);
-                const mInfo = {
-                    name: `${stmt.name}.${mNode.name}`,
-                    methodName: mNode.name,
-                    llvmName: `js_cls_${safeCls}_${safeLlvmMember(mNode.name)}`,
-                    params: ["this", ...mNode.params],
-                    paramDefaults: [null, ...mNode.paramDefaults],
-                    rawParamTypes: mParamTypes,
-                    rawInnerReturnType: mInnerRet,
-                    rawReturnType: mRawRet,
-                    isAsync: mIsAsync,
-                    hasValueReturn: false,
-                    paramSymbols: [],
-                    captures: [],
-                    captureSet: new Set(),
-                    paramTypes: null,
-                    returnType: null,
-                    innerReturnType: null,
-                    isMethod: true,
-                    isConstructor: false,
-                    classInfo,
-                    node: mNode,
-                };
-                classInfo.methods.set(mNode.name, mInfo);
-                classMethods.push(mInfo);
-            }
-
-            for (const mNode of stmt.staticMethods ?? []) {
-                const mParamTypes = mNode.params.map(() => ctx.freshTypeVar());
-                const mInnerRet = ctx.freshTypeVar();
-                const mIsAsync = Boolean(mNode.isAsync);
-                const mRawRet = mIsAsync ? { kind: "Promise", value: mInnerRet } : mInnerRet;
-                if (mIsAsync) trackedPromises.push(mRawRet);
-                const mInfo = {
-                    name: `${stmt.name}.${mNode.name}`,
-                    methodName: mNode.name,
-                    llvmName: `js_cls_${safeCls}_s_${safeLlvmMember(mNode.name)}`,
-                    params: [...mNode.params],
-                    paramDefaults: [...mNode.paramDefaults],
-                    rawParamTypes: mParamTypes,
-                    rawInnerReturnType: mInnerRet,
-                    rawReturnType: mRawRet,
-                    isAsync: mIsAsync,
-                    isStatic: true,
-                    hasValueReturn: false,
-                    paramSymbols: [],
-                    captures: [],
-                    captureSet: new Set(),
-                    paramTypes: null,
-                    returnType: null,
-                    innerReturnType: null,
-                    isMethod: true,
-                    isConstructor: false,
-                    classInfo,
-                    node: mNode,
-                };
-                classInfo.staticMethods.set(mNode.name, mInfo);
-                classMethods.push(mInfo);
-            }
-
-            for (const gNode of stmt.getters ?? []) {
-                const gInfo = {
-                    name: `${stmt.name}.get ${gNode.name}`,
-                    llvmName: `js_cls_${safeCls}_get_${safeLlvmMember(gNode.name)}`,
-                    params: ["this"],
-                    paramDefaults: [null],
-                    rawParamTypes: [classInfo.instanceType],
-                    rawInnerReturnType: ctx.freshTypeVar(),
-                    rawReturnType: ctx.freshTypeVar(),
-                    isAsync: false,
-                    hasValueReturn: false,
-                    paramSymbols: [],
-                    captures: [],
-                    captureSet: new Set(),
-                    paramTypes: null,
-                    returnType: null,
-                    innerReturnType: null,
-                    isMethod: true,
-                    isConstructor: false,
-                    classInfo,
-                    node: gNode,
-                };
-                classInfo.getters.set(gNode.name, gInfo);
-                classMethods.push(gInfo);
-            }
-
-            for (const sNode of stmt.setters ?? []) {
-                const sInfo = {
-                    name: `${stmt.name}.set ${sNode.name}`,
-                    llvmName: `js_cls_${safeCls}_set_${safeLlvmMember(sNode.name)}`,
-                    params: ["this", ...sNode.params],
-                    paramDefaults: [null, ...sNode.paramDefaults],
-                    rawParamTypes: [classInfo.instanceType, ctx.freshTypeVar()],
-                    rawInnerReturnType: T_VOID,
-                    rawReturnType: T_VOID,
-                    isAsync: false,
-                    hasValueReturn: false,
-                    paramSymbols: [],
-                    captures: [],
-                    captureSet: new Set(),
-                    paramTypes: null,
-                    returnType: null,
-                    innerReturnType: null,
-                    isMethod: true,
-                    isConstructor: false,
-                    classInfo,
-                    node: sNode,
-                };
-                classInfo.setters.set(sNode.name, sInfo);
-                classMethods.push(sInfo);
-            }
-
-            classes.set(stmt.name, classInfo);
-            stmt.classInfo = classInfo;
+            registerClass(ctx, stmt, stmt.name, false);
         }
     }
 

@@ -198,6 +198,17 @@ export function createStatementAnalyzer(ctx) {
                     return;
                 }
 
+                if (stmt.kind === "const" && stmt.init !== null && stmt.init.type === "ClassExpr") {
+                    const sym = ctx.createSymbol(stmt.name, stmt.kind, ctx.freshTypeVar(), scope);
+                    scope.define(stmt.name, sym, stmt.line, stmt.col);
+                    stmt.init.bindingSym = sym;
+                    const initType = ctx.analyzeExpression(stmt.init, scope);
+                    sym.rawType = initType;
+                    stmt.symbol = sym;
+                    ctx.setNodeType(stmt, initType);
+                    return;
+                }
+
                 let varType;
                 if (stmt.init !== null) {
                     const initType = ctx.analyzeExpression(stmt.init, scope);
@@ -223,6 +234,9 @@ export function createStatementAnalyzer(ctx) {
                 }
                 if (stmt.kind === "const" && stmt.init !== null && stmt.init.type === "FunctionExpr") {
                     sym.directFnInfo = stmt.init.fnInfo;
+                }
+                if (stmt.kind === "const" && stmt.init !== null && stmt.init.type === "ClassExpr") {
+                    sym.directClassInfo = stmt.init.classInfo;
                 }
                 scope.define(stmt.name, sym, stmt.line, stmt.col);
                 stmt.symbol = sym;

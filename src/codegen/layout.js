@@ -16,6 +16,10 @@ export function isClassType(type) {
     return typeof type === "object" && type !== null && type.kind === "Class";
 }
 
+export function isClassCtorType(type) {
+    return typeof type === "object" && type !== null && type.kind === "ClassCtor";
+}
+
 export function isMapType(type) {
     return typeof type === "object" && type !== null && type.kind === "Map";
 }
@@ -37,7 +41,7 @@ export function isNullishType(type) {
 }
 
 export function typeofName(type) {
-    if (isFnType(type)) return "function";
+    if (isFnType(type) || isClassCtorType(type)) return "function";
     if (type === PrimitiveType.NUMBER) return "number";
     if (type === PrimitiveType.STRING) return "string";
     if (type === PrimitiveType.BOOLEAN) return "boolean";
@@ -58,7 +62,7 @@ export function toLlvmType(type) {
         if (type.inner === PrimitiveType.VOID) return "i8";
         return `{ i8, ${toLlvmType(type.inner)} }`;
     }
-    if (isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "ptr";
+    if (isArrayType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "ptr";
     switch (type) {
         case PrimitiveType.NUMBER: return "double";
         case PrimitiveType.BOOLEAN: return "i1";
@@ -73,7 +77,7 @@ export function toLlvmType(type) {
 
 export function alignOf(type) {
     if (isNullableType(type)) return type.inner === PrimitiveType.VOID ? 1 : 8;
-    if (isFnType(type) || isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return 8;
+    if (isFnType(type) || isArrayType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return 8;
     switch (type) {
         case PrimitiveType.NUMBER: return 8;
         case PrimitiveType.STRING: return 8;
@@ -92,7 +96,7 @@ export function sizeOf(type) {
 
 export function zeroValueOf(type) {
     if (isFnType(type) || isNullableType(type)) return "zeroinitializer";
-    if (isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "null";
+    if (isArrayType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "null";
     switch (type) {
         case PrimitiveType.NUMBER: return "0.0";
         case PrimitiveType.BOOLEAN: return "false";

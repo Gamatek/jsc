@@ -18,6 +18,7 @@ export function analyze(ast) {
         nextTypeVarId: 0,
         nextSymbolId: 0,
         nextLambdaId: 0,
+        nextClassExprId: 0,
 
         globalScope,
         functions: new Map(),

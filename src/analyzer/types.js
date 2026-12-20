@@ -191,6 +191,7 @@ export function formatType(type) {
     const t = resolve(type);
     if (t.kind === "Concrete") return t.name;
     if (t.kind === "Class") return t.classInfo.name;
+    if (t.kind === "ClassCtor") return `class ${t.classInfo.displayName ?? t.classInfo.name}`;
     if (t.kind === "Array") return `Array<${formatType(t.elem)}>`;
     if (t.kind === "Map") return `Map<${formatType(t.key)}, ${formatType(t.val)}>`;
     if (t.kind === "Set") return `Set<${formatType(t.elem)}>`;
@@ -233,6 +234,15 @@ export function unify(a, b, node) {
 
     if (t1.kind === "Concrete" && t2.kind === "Concrete" && t1.name === t2.name) {
         return;
+    }
+
+    if (t1.kind === "ClassCtor" && t2.kind === "ClassCtor") {
+        if (t1.classInfo === t2.classInfo) return;
+        throw new SemanticError(
+            `Type mismatch: expected '${formatType(t1)}', got '${formatType(t2)}'`,
+            node.line,
+            node.col
+        );
     }
 
     if (t1.kind === "Class" && t2.kind === "Class") {
@@ -419,6 +429,7 @@ export function finalizeType(raw, node, errMsg) {
     const t = resolve(raw);
     if (t.kind === "Concrete") return t.name;
     if (t.kind === "Class") return { kind: "Class", classInfo: t.classInfo };
+    if (t.kind === "ClassCtor") return { kind: "ClassCtor", classInfo: t.classInfo };
     if (t.kind === "Array") {
         return { kind: "Array", elem: finalizeType(t.elem, node, errMsg) };
     }

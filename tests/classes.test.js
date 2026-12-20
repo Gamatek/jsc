@@ -176,4 +176,49 @@ describe("classes", () => {
             }
         `);
     });
+
+    test("class expressions (anonymous, named, extends, static, inline new)", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const Point = class {
+                constructor(x, y) {
+                    this.x = x;
+                    this.y = y;
+                }
+                sum() {
+                    return this.x + this.y;
+                }
+            };
+
+            const Animal = class NamedAnimal {
+                static count = 0;
+                constructor(name) {
+                    this.name = name;
+                    Animal.count += 1;
+                }
+                speak() {
+                    return this.name;
+                }
+            };
+
+            const Dog = class extends Animal {
+                constructor(name, breed) {
+                    super(name);
+                    this.breed = breed;
+                }
+                speak() {
+                    return \`\${super.speak()}(\${this.breed})\`;
+                }
+            };
+
+            const p = new Point(10, 32);
+            const d = new Dog("Rex", "Husky");
+            const inlineVal = new (class {
+                constructor(v) { this.v = v; }
+                dbl() { return this.v * 2; }
+            })(21).dbl();
+
+            console.log(typeof Point, p.sum(), d.speak(), Animal.count, inlineVal);
+            console.log(d instanceof Dog, d instanceof Animal, p instanceof Point);
+        `);
+    });
 });

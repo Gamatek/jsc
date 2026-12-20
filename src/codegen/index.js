@@ -69,7 +69,7 @@ export function generateLLVM(analyzed) {
             const zero = zeroValueOf(sf.type);
             const align = alignOf(sf.type);
             globalDecls.push(`@${sf.uniqueName} = internal global ${llvmType} ${zero}, align ${align}`);
-            if (sf.initExpr) staticFieldInitsToEmit.push(sf);
+            if (sf.initExpr && !classInfo.isExpression) staticFieldInitsToEmit.push(sf);
         }
     }
 

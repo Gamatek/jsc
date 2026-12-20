@@ -506,7 +506,7 @@ export function parse(tokens) {
                 };
             }
             if (check(TokenType.CLASS)) {
-                const clsNode = parseClassDecl();
+                const clsNode = parseClassDecl(false, true);
                 return {
                     type: "ExportDecl",
                     isDefault: true,
@@ -602,9 +602,16 @@ export function parse(tokens) {
         return tok.type === TokenType.IDENT || tok.type === TokenType.HASH_IDENT;
     }
 
-    function parseClassDecl() {
+    function parseClassDecl(isExpression = false, allowAnonymous = false) {
         const clsTok = expect(TokenType.CLASS, "Expected 'class'");
-        const nameTok = expect(TokenType.IDENT, "Expected class name");
+        let className = null;
+        if (isExpression || allowAnonymous) {
+            if (check(TokenType.IDENT)) {
+                className = advance().value;
+            }
+        } else {
+            className = expect(TokenType.IDENT, "Expected class name").value;
+        }
 
         let superClass = null;
         if (match(TokenType.EXTENDS)) {
@@ -707,8 +714,8 @@ export function parse(tokens) {
         expect(TokenType.RBRACE, "Expected '}' after class body");
 
         return {
-            type: "ClassDecl",
-            name: nameTok.value,
+            type: isExpression ? "ClassExpr" : "ClassDecl",
+            name: className,
             superClass,
             constructorMethod,
             methods,
@@ -1836,7 +1843,18 @@ export function parse(tokens) {
         }
 
         if (match(TokenType.NEW)) {
-            const classTok = expect(TokenType.IDENT, "Expected class name after 'new'");
+            let className = null;
+            let classExpr = null;
+            if (check(TokenType.CLASS)) {
+                classExpr = parseClassDecl(true);
+            } else if (check(TokenType.LPAREN) && peek(1).type === TokenType.CLASS) {
+                advance(); // "("
+                classExpr = parseClassDecl(true);
+                expect(TokenType.RPAREN, "Expected ')' after class expression");
+            } else {
+                const classTok = expect(TokenType.IDENT, "Expected class name after 'new'");
+                className = classTok.value;
+            }
             const args = [];
             if (match(TokenType.LPAREN)) {
                 if (!check(TokenType.RPAREN)) {
@@ -1849,7 +1867,8 @@ export function parse(tokens) {
             }
             return {
                 type: "NewExpr",
-                className: classTok.value,
+                className,
+                classExpr,
                 args,
                 line: tok.line,
                 col: tok.col,
@@ -2012,6 +2031,10 @@ export function parse(tokens) {
                 line: asyncTok.line,
                 col: asyncTok.col,
             };
+        }
+
+        if (check(TokenType.CLASS)) {
+            return parseClassDecl(true);
         }
 
         if (match(TokenType.FUNCTION)) {

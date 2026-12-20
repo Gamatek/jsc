@@ -71,12 +71,13 @@ function renameNode(node, renameMap, shadowed) {
         }
 
         case "NewExpr": {
-            const className = !shadowed.has(node.className) && renameMap.has(node.className)
+            const className = node.className && !shadowed.has(node.className) && renameMap.has(node.className)
                 ? renameMap.get(node.className)
                 : node.className;
             return {
                 ...node,
                 className,
+                classExpr: node.classExpr ? renameNode(node.classExpr, renameMap, shadowed) : null,
                 args: node.args.map((a) => renameNode(a, renameMap, shadowed)),
             };
         }
@@ -114,7 +115,8 @@ function renameNode(node, renameMap, shadowed) {
             };
         }
 
-        case "ClassDecl": {
+        case "ClassDecl":
+        case "ClassExpr": {
             const superClass = node.superClass && !shadowed.has(node.superClass) && renameMap.has(node.superClass)
                 ? renameMap.get(node.superClass)
                 : node.superClass;
@@ -133,11 +135,18 @@ function renameNode(node, renameMap, shadowed) {
                 };
             };
 
+            const renameField = (f) => ({ ...f, init: renameNode(f.init, renameMap, shadowed) });
+
             return {
                 ...node,
                 superClass,
                 constructorMethod: renameMethod(node.constructorMethod),
                 methods: node.methods.map(renameMethod),
+                staticMethods: (node.staticMethods ?? []).map(renameMethod),
+                instanceFields: (node.instanceFields ?? []).map(renameField),
+                staticFields: (node.staticFields ?? []).map(renameField),
+                getters: (node.getters ?? []).map(renameMethod),
+                setters: (node.setters ?? []).map(renameMethod),
             };
         }
 

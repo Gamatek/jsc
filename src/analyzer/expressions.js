@@ -23,6 +23,7 @@ import {
     tryAnalyzeMemberMethodCall,
     tryAnalyzeStaticBuiltinCall,
 } from "./builtins.js";
+import { registerClass } from "./hoist.js";
 
 export function createExpressionAnalyzer(ctx) {
     const { functions, classes, lambdas, trackedPromises, constraints } = ctx;
@@ -130,12 +131,13 @@ export function createExpressionAnalyzer(ctx) {
             }
 
             case "MemberAssignExpr": {
-                if (
-                    expr.object.type === "Identifier" &&
-                    !scope.lookup(expr.object.name) &&
-                    classes.has(expr.object.name)
-                ) {
-                    const clsInfo = classes.get(expr.object.name);
+                const staticAssignCls =
+                    expr.object.type === "Identifier"
+                        ? (scope.lookup(expr.object.name)?.directClassInfo ??
+                            (!scope.lookup(expr.object.name) ? classes.get(expr.object.name) : null))
+                        : null;
+                if (staticAssignCls) {
+                    const clsInfo = staticAssignCls;
                     ctx.assertPrivateAccess(clsInfo, expr.property, expr);
                     const sf = clsInfo.staticFields.get(expr.property);
                     if (!sf) {
@@ -358,10 +360,19 @@ export function createExpressionAnalyzer(ctx) {
             }
 
             case "NewExpr": {
-                const builtinRes = tryAnalyzeBuiltinNew(ctx, expr, scope);
-                if (builtinRes !== null) return builtinRes;
+                if (!expr.classExpr) {
+                    const builtinRes = tryAnalyzeBuiltinNew(ctx, expr, scope);
+                    if (builtinRes !== null) return builtinRes;
+                }
 
-                const classInfo = classes.get(expr.className);
+                let classInfo;
+                if (expr.classExpr) {
+                    analyzeExpression(expr.classExpr, scope);
+                    classInfo = expr.classExpr.classInfo;
+                } else {
+                    classInfo = scope.lookup(expr.className)?.directClassInfo ??
+                        (!scope.lookup(expr.className) ? classes.get(expr.className) : null);
+                }
                 if (!classInfo) {
                     throw new SemanticError(`Class '${expr.className}' is not declared`, expr.line, expr.col);
                 }
@@ -446,6 +457,28 @@ export function createExpressionAnalyzer(ctx) {
                     expr.line,
                     expr.col
                 );
+            }
+
+            case "ClassExpr": {
+                const internalName = `__cls_${ctx.nextClassExprId++}`;
+                const classInfo = registerClass(ctx, expr, internalName, true);
+                if (classInfo.superName !== null) {
+                    const sup = scope.lookup(classInfo.superName)?.directClassInfo ??
+                        (!scope.lookup(classInfo.superName) ? classes.get(classInfo.superName) : null);
+                    if (!sup) {
+                        throw new SemanticError(
+                            `Superclass '${classInfo.superName}' is not declared`,
+                            expr.line,
+                            expr.col
+                        );
+                    }
+                    classInfo.superClass = sup;
+                }
+                if (expr.bindingSym) {
+                    expr.bindingSym.directClassInfo = classInfo;
+                }
+                ctx.analyzeClass(classInfo);
+                return ctx.setNodeType(expr, { kind: "ClassCtor", classInfo });
             }
 
             case "FunctionExpr": {
@@ -641,7 +674,8 @@ export function createExpressionAnalyzer(ctx) {
                 const op = expr.operator;
                 const leftType = analyzeExpression(expr.left, scope);
                 if (op === "instanceof") {
-                    if (expr.right.type !== "Identifier" || scope.lookup(expr.right.name)) {
+                    const rhsSymCls = expr.right.type === "Identifier" ? scope.lookup(expr.right.name)?.directClassInfo ?? null : null;
+                    if (expr.right.type !== "Identifier" || (!rhsSymCls && scope.lookup(expr.right.name))) {
                         throw new SemanticError(
                             "Right-hand side of 'instanceof' must be a class or built-in constructor",
                             expr.right.line,
@@ -659,11 +693,12 @@ export function createExpressionAnalyzer(ctx) {
                         rhsName === "Set" ||
                         rhsName === "Promise" ||
                         ERROR_NAMES.has(rhsName);
-                    if (!classes.has(rhsName) && !isBuiltinCtor) {
+                    const targetCls = rhsSymCls ?? classes.get(rhsName) ?? null;
+                    if (!targetCls && !isBuiltinCtor) {
                         throw new SemanticError(`Class '${rhsName}' is not declared`, expr.right.line, expr.right.col);
                     }
                     expr.instanceofTarget = rhsName;
-                    expr.instanceofTargetClass = classes.get(rhsName) ?? null;
+                    expr.instanceofTargetClass = targetCls;
                     constraints.push({
                         kind: "InstanceOf",
                         type: leftType,
