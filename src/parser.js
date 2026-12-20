@@ -381,6 +381,34 @@ export function parse(tokens) {
         return false;
     }
 
+    function expectExportName(message) {
+        const tok = peek();
+        if (
+            tok.type === TokenType.IDENT ||
+            tok.type === TokenType.STRING ||
+            (tok.type !== TokenType.EOF &&
+                tok.type !== TokenType.NUMBER &&
+                /^[a-zA-Z_$]/.test(String(tok.value)))
+        ) {
+            return { ...advance(), value: String(tok.value) };
+        }
+        throw new ParseError(message, tok.line, tok.col);
+    }
+
+    function parseNamedImportList(namedImports) {
+        expect(TokenType.LBRACE, "Expected '{' in import statement");
+        while (!check(TokenType.RBRACE) && !isAtEnd()) {
+            const importedTok = expectExportName("Expected imported identifier");
+            let local = importedTok.value;
+            if (matchContextual("as")) {
+                local = expect(TokenType.IDENT, "Expected local alias after 'as'").value;
+            }
+            namedImports.push({ imported: importedTok.value, local, line: importedTok.line, col: importedTok.col });
+            if (!match(TokenType.COMMA)) break;
+        }
+        expect(TokenType.RBRACE, "Expected '}' after named imports");
+    }
+
     function parseImportDecl() {
         const impTok = expect(TokenType.IMPORT, "Expected 'import'");
 
@@ -391,6 +419,7 @@ export function parse(tokens) {
             return {
                 type: "ImportDecl",
                 defaultImport: null,
+                namespaceImport: null,
                 namedImports: [],
                 source: srcTok.value,
                 line: impTok.line,
@@ -399,34 +428,24 @@ export function parse(tokens) {
         }
 
         let defaultImport = null;
+        let namespaceImport = null;
         const namedImports = [];
 
-        if (check(TokenType.IDENT)) {
+        if (match(TokenType.STAR)) {
+            expectContextual("as", "Expected 'as' after '*' in import statement");
+            namespaceImport = expect(TokenType.IDENT, "Expected namespace identifier after 'as'").value;
+        } else if (check(TokenType.IDENT)) {
             defaultImport = advance().value;
             if (match(TokenType.COMMA)) {
-                expect(TokenType.LBRACE, "Expected '{' after ',' in import statement");
-                while (!check(TokenType.RBRACE) && !isAtEnd()) {
-                    const importedTok = expect(TokenType.IDENT, "Expected imported identifier");
-                    let local = importedTok.value;
-                    if (matchContextual("as")) {
-                        local = expect(TokenType.IDENT, "Expected local alias after 'as'").value;
-                    }
-                    namedImports.push({ imported: importedTok.value, local, line: importedTok.line, col: importedTok.col });
-                    if (!match(TokenType.COMMA)) break;
+                if (match(TokenType.STAR)) {
+                    expectContextual("as", "Expected 'as' after '*' in import statement");
+                    namespaceImport = expect(TokenType.IDENT, "Expected namespace identifier after 'as'").value;
+                } else {
+                    parseNamedImportList(namedImports);
                 }
-                expect(TokenType.RBRACE, "Expected '}' after named imports");
             }
-        } else if (match(TokenType.LBRACE)) {
-            while (!check(TokenType.RBRACE) && !isAtEnd()) {
-                const importedTok = expect(TokenType.IDENT, "Expected imported identifier");
-                let local = importedTok.value;
-                if (matchContextual("as")) {
-                    local = expect(TokenType.IDENT, "Expected local alias after 'as'").value;
-                }
-                namedImports.push({ imported: importedTok.value, local, line: importedTok.line, col: importedTok.col });
-                if (!match(TokenType.COMMA)) break;
-            }
-            expect(TokenType.RBRACE, "Expected '}' after named imports");
+        } else if (check(TokenType.LBRACE)) {
+            parseNamedImportList(namedImports);
         } else {
             const bad = peek();
             throw new ParseError("Expected import specifier", bad.line, bad.col);
@@ -439,6 +458,7 @@ export function parse(tokens) {
         return {
             type: "ImportDecl",
             defaultImport,
+            namespaceImport,
             namedImports,
             source: srcTok.value,
             line: impTok.line,
@@ -528,25 +548,52 @@ export function parse(tokens) {
             };
         }
 
-        // export { a, b as c };
+        // export * from "./mod.js";  /  export * as ns from "./mod.js";
+        if (match(TokenType.STAR)) {
+            let exportAllAs = null;
+            if (matchContextual("as")) {
+                exportAllAs = expectExportName("Expected namespace name after 'as'").value;
+            }
+            expectContextual("from", "Expected 'from' in export statement");
+            const srcTok = expect(TokenType.STRING, "Expected module path string after 'from'");
+            consumeOptionalSemicolon();
+            return {
+                type: "ExportDecl",
+                isDefault: false,
+                declaration: null,
+                specifiers: null,
+                exportAll: true,
+                exportAllAs,
+                source: srcTok.value,
+                line: expTok.line,
+                col: expTok.col,
+            };
+        }
+
+        // export { a, b as c } [from "./mod.js"];
         if (match(TokenType.LBRACE)) {
             const specifiers = [];
             while (!check(TokenType.RBRACE) && !isAtEnd()) {
-                const localTok = expect(TokenType.IDENT, "Expected exported identifier");
+                const localTok = expectExportName("Expected exported identifier");
                 let exported = localTok.value;
                 if (matchContextual("as")) {
-                    exported = expect(TokenType.IDENT, "Expected export alias after 'as'").value;
+                    exported = expectExportName("Expected export alias after 'as'").value;
                 }
                 specifiers.push({ local: localTok.value, exported, line: localTok.line, col: localTok.col });
                 if (!match(TokenType.COMMA)) break;
             }
             expect(TokenType.RBRACE, "Expected '}' after export list");
+            let source = null;
+            if (matchContextual("from")) {
+                source = expect(TokenType.STRING, "Expected module path string after 'from'").value;
+            }
             consumeOptionalSemicolon();
             return {
                 type: "ExportDecl",
                 isDefault: false,
                 declaration: null,
                 specifiers,
+                source,
                 line: expTok.line,
                 col: expTok.col,
             };
@@ -1834,6 +1881,12 @@ export function parse(tokens) {
             return { type: "NullLiteral", line: tok.line, col: tok.col };
         }
 
+        if (match(TokenType.IMPORT)) {
+            expect(TokenType.DOT, "Expected '.' after 'import' in expression");
+            expectContextual("meta", "Expected 'meta' after 'import.'");
+            return { type: "ImportMetaExpr", line: tok.line, col: tok.col };
+        }
+
         if (match(TokenType.THIS)) {
             return { type: "ThisExpr", line: tok.line, col: tok.col };
         }
@@ -1854,6 +1907,10 @@ export function parse(tokens) {
             } else {
                 const classTok = expect(TokenType.IDENT, "Expected class name after 'new'");
                 className = classTok.value;
+                if (match(TokenType.DOT)) {
+                    const propTok = readMemberPropertyName(".");
+                    className = `${className}.${propTok.value}`;
+                }
             }
             const args = [];
             if (match(TokenType.LPAREN)) {

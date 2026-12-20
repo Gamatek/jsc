@@ -154,6 +154,25 @@ export function createStatementAnalyzer(ctx) {
             case "EmptyStmt":
                 return;
 
+            case "ExportDecl": {
+                if (!stmt.declaration) return;
+                const d = stmt.declaration;
+                if (
+                    d.type === "VarDecl" ||
+                    d.type === "DestructureDecl" ||
+                    d.type === "FunctionDecl" ||
+                    d.type === "ClassDecl"
+                ) {
+                    if ((d.type === "FunctionDecl" || d.type === "ClassDecl") && !d.name) {
+                        return;
+                    }
+                    analyzeStatement(d, scope);
+                } else {
+                    ctx.analyzeExpression(d, scope);
+                }
+                return;
+            }
+
             case "ClassDecl": {
                 if (ctx.currentFunction !== null || scope !== globalScope) {
                     throw new SemanticError(

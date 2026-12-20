@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { tokenize } from "./lexer.js";
 import { parse } from "./parser.js";
 
@@ -34,21 +35,122 @@ function collectDeclaredNames(stmt, targetSet) {
     }
 }
 
-function renameStatementList(stmts, renameMap, shadowed) {
-    // Collect block-level declarations that shadow outer module bindings
+
+
+function isStaticRequireCall(node) {
+    return (
+        node &&
+        node.type === "CallExpr" &&
+        node.callee &&
+        node.callee.type === "Identifier" &&
+        node.callee.name === "require" &&
+        node.args.length === 1 &&
+        node.args[0].type === "StringLiteral" &&
+        (node.args[0].value.startsWith("./") || node.args[0].value.startsWith("../"))
+    );
+}
+
+function collectStaticRequires(node, outSet) {
+    if (!node || typeof node !== "object") return;
+    if (isStaticRequireCall(node)) {
+        outSet.add(node.args[0].value);
+        return;
+    }
+    for (const val of Object.values(node)) {
+        if (Array.isArray(val)) {
+            for (const item of val) collectStaticRequires(item, outSet);
+        } else if (val && typeof val === "object" && val.type) {
+            collectStaticRequires(val, outSet);
+        }
+    }
+}
+
+function isCjsExportsMember(expr) {
+    if (!expr || expr.type !== "MemberAssignExpr") return null;
+    if (expr.operator !== "=") return null;
+    if (expr.object.type === "Identifier" && expr.object.name === "exports") {
+        return expr.property;
+    }
+    if (
+        expr.object.type === "MemberExpr" &&
+        expr.object.object.type === "Identifier" &&
+        expr.object.object.name === "module" &&
+        expr.object.property === "exports"
+    ) {
+        return expr.property;
+    }
+    return null;
+}
+
+function isModuleExportsAssign(expr) {
+    return (
+        expr &&
+        expr.type === "MemberAssignExpr" &&
+        expr.operator === "=" &&
+        expr.object.type === "Identifier" &&
+        expr.object.name === "module" &&
+        expr.property === "exports"
+    );
+}
+
+function buildImportMetaLiteral(absPath, line, col) {
+    const dir = path.dirname(absPath);
+    const url = pathToFileURL(absPath).href;
+    return {
+        type: "ObjectLiteral",
+        properties: [
+            { spread: false, kind: "init", key: "dirname", computedKey: null, value: { type: "StringLiteral", value: dir, line, col }, line, col },
+            { spread: false, kind: "init", key: "filename", computedKey: null, value: { type: "StringLiteral", value: absPath, line, col }, line, col },
+            { spread: false, kind: "init", key: "url", computedKey: null, value: { type: "StringLiteral", value: url, line, col }, line, col },
+        ],
+        line,
+        col,
+    };
+}
+
+function getImportMetaValue(absPath, prop) {
+    if (prop === "dirname") return path.dirname(absPath);
+    if (prop === "filename") return absPath;
+    if (prop === "url") return pathToFileURL(absPath).href;
+    return null;
+}
+
+function hasImportMeta(node) {
+    if (!node || typeof node !== "object") return false;
+    if (node.type === "ImportMetaExpr") return true;
+    for (const val of Object.values(node)) {
+        if (Array.isArray(val)) {
+            for (const item of val) {
+                if (hasImportMeta(item)) return true;
+            }
+        } else if (val && typeof val === "object" && val.type) {
+            if (hasImportMeta(val)) return true;
+        }
+    }
+    return false;
+}
+
+function renameStatementList(stmts, renameMap, shadowed, nsMap, modulePath) {
     const localShadowed = new Set(shadowed);
     for (const s of stmts) {
         collectDeclaredNames(s, localShadowed);
     }
-    return stmts.map((s) => renameNode(s, renameMap, localShadowed));
+    return stmts.map((s) => renameNode(s, renameMap, localShadowed, nsMap, modulePath));
 }
 
-function renameNode(node, renameMap, shadowed) {
+function renameNode(node, renameMap, shadowed, nsMap = null, modulePath = null) {
     if (node === null || node === undefined || typeof node !== "object") {
         return node;
     }
 
+    const r = (child, s = shadowed) => renameNode(child, renameMap, s, nsMap, modulePath);
+    const rList = (list, s = shadowed) => renameStatementList(list, renameMap, s, nsMap, modulePath);
+
     switch (node.type) {
+        case "ImportMetaExpr": {
+            if (!modulePath) return node;
+            return buildImportMetaLiteral(modulePath, node.line, node.col);
+        }
         case "Identifier": {
             if (!shadowed.has(node.name) && renameMap.has(node.name)) {
                 return { ...node, name: renameMap.get(node.name) };
@@ -60,7 +162,7 @@ function renameNode(node, renameMap, shadowed) {
             const name = !shadowed.has(node.name) && renameMap.has(node.name)
                 ? renameMap.get(node.name)
                 : node.name;
-            return { ...node, name, value: renameNode(node.value, renameMap, shadowed) };
+            return { ...node, name, value: r(node.value) };
         }
 
         case "UpdateExpr": {
@@ -71,46 +173,58 @@ function renameNode(node, renameMap, shadowed) {
         }
 
         case "NewExpr": {
-            const className = node.className && !shadowed.has(node.className) && renameMap.has(node.className)
-                ? renameMap.get(node.className)
-                : node.className;
+            let className = node.className;
+            if (className && className.includes(".") && nsMap) {
+                const dotIdx = className.indexOf(".");
+                const nsName = className.slice(0, dotIdx);
+                const prop = className.slice(dotIdx + 1);
+                if (!shadowed.has(nsName) && nsMap.has(nsName)) {
+                    const nsExports = nsMap.get(nsName);
+                    if (!nsExports.has(prop)) {
+                        throw new ModuleError(`Namespace '${nsName}' does not export '${prop}'`);
+                    }
+                    className = nsExports.get(prop);
+                }
+            } else if (className && !shadowed.has(className) && renameMap.has(className)) {
+                className = renameMap.get(className);
+            }
             return {
                 ...node,
                 className,
-                classExpr: node.classExpr ? renameNode(node.classExpr, renameMap, shadowed) : null,
-                args: node.args.map((a) => renameNode(a, renameMap, shadowed)),
+                classExpr: node.classExpr ? r(node.classExpr) : null,
+                args: node.args.map((a) => r(a)),
             };
         }
 
         case "VarDecl":
             return {
                 ...node,
-                init: renameNode(node.init, renameMap, shadowed),
+                init: r(node.init),
             };
 
         case "DestructureDecl":
             return {
                 ...node,
-                statements: node.statements.map((s) => renameNode(s, renameMap, shadowed)),
+                statements: node.statements.map((s) => r(s)),
             };
 
         case "BlockStmt":
             return {
                 ...node,
-                body: renameStatementList(node.body, renameMap, shadowed),
+                body: rList(node.body),
             };
 
         case "FunctionDecl":
         case "FunctionExpr": {
             const fnShadowed = new Set(shadowed);
             for (const p of node.params) fnShadowed.add(p);
-            const paramDefaults = (node.paramDefaults ?? []).map((d) => renameNode(d, renameMap, shadowed));
+            const paramDefaults = (node.paramDefaults ?? []).map((d) => r(d));
             return {
                 ...node,
                 paramDefaults,
                 body: {
                     ...node.body,
-                    body: renameStatementList(node.body.body, renameMap, fnShadowed),
+                    body: rList(node.body.body, fnShadowed),
                 },
             };
         }
@@ -127,15 +241,15 @@ function renameNode(node, renameMap, shadowed) {
                 for (const p of m.params) mShadowed.add(p);
                 return {
                     ...m,
-                    paramDefaults: (m.paramDefaults ?? []).map((d) => renameNode(d, renameMap, shadowed)),
+                    paramDefaults: (m.paramDefaults ?? []).map((d) => r(d)),
                     body: {
                         ...m.body,
-                        body: renameStatementList(m.body.body, renameMap, mShadowed),
+                        body: rList(m.body.body, mShadowed),
                     },
                 };
             };
 
-            const renameField = (f) => ({ ...f, init: renameNode(f.init, renameMap, shadowed) });
+            const renameField = (f) => ({ ...f, init: r(f.init) });
 
             return {
                 ...node,
@@ -153,23 +267,23 @@ function renameNode(node, renameMap, shadowed) {
         case "IfStmt":
             return {
                 ...node,
-                test: renameNode(node.test, renameMap, shadowed),
-                consequent: renameNode(node.consequent, renameMap, shadowed),
-                alternate: renameNode(node.alternate, renameMap, shadowed),
+                test: r(node.test),
+                consequent: r(node.consequent),
+                alternate: r(node.alternate),
             };
 
         case "WhileStmt":
             return {
                 ...node,
-                test: renameNode(node.test, renameMap, shadowed),
-                body: renameNode(node.body, renameMap, shadowed),
+                test: r(node.test),
+                body: r(node.body),
             };
 
         case "DoWhileStmt":
             return {
                 ...node,
-                body: renameNode(node.body, renameMap, shadowed),
-                test: renameNode(node.test, renameMap, shadowed),
+                body: r(node.body),
+                test: r(node.test),
             };
 
         case "ForStmt": {
@@ -179,10 +293,10 @@ function renameNode(node, renameMap, shadowed) {
             }
             return {
                 ...node,
-                init: renameNode(node.init, renameMap, forShadowed),
-                test: renameNode(node.test, renameMap, forShadowed),
-                update: renameNode(node.update, renameMap, forShadowed),
-                body: renameNode(node.body, renameMap, forShadowed),
+                init: r(node.init, forShadowed),
+                test: r(node.test, forShadowed),
+                update: r(node.update, forShadowed),
+                body: r(node.body, forShadowed),
             };
         }
 
@@ -191,19 +305,19 @@ function renameNode(node, renameMap, shadowed) {
             forShadowed.add(node.name);
             return {
                 ...node,
-                iterable: renameNode(node.iterable, renameMap, shadowed),
-                body: renameNode(node.body, renameMap, forShadowed),
+                iterable: r(node.iterable),
+                body: r(node.body, forShadowed),
             };
         }
 
         case "SwitchStmt":
             return {
                 ...node,
-                discriminant: renameNode(node.discriminant, renameMap, shadowed),
+                discriminant: r(node.discriminant),
                 cases: node.cases.map((c) => ({
                     ...c,
-                    test: renameNode(c.test, renameMap, shadowed),
-                    consequent: renameStatementList(c.consequent, renameMap, shadowed),
+                    test: r(c.test),
+                    consequent: rList(c.consequent),
                 })),
             };
 
@@ -212,96 +326,121 @@ function renameNode(node, renameMap, shadowed) {
             if (node.catchParam) catchShadowed.add(node.catchParam);
             return {
                 ...node,
-                block: renameNode(node.block, renameMap, shadowed),
+                block: r(node.block),
                 handler: node.handler ? {
                     ...node.handler,
-                    body: renameStatementList(node.handler.body, renameMap, catchShadowed),
+                    body: rList(node.handler.body, catchShadowed),
                 } : null,
-                finalizer: renameNode(node.finalizer, renameMap, shadowed),
+                finalizer: r(node.finalizer),
             };
         }
 
         case "LabeledStmt":
-            return { ...node, body: renameNode(node.body, renameMap, shadowed) };
+            return { ...node, body: r(node.body) };
 
         case "ThrowStmt":
         case "ReturnStmt":
-            return { ...node, argument: renameNode(node.argument, renameMap, shadowed) };
+            return { ...node, argument: r(node.argument) };
 
         case "ExprStmt":
-            return { ...node, expression: renameNode(node.expression, renameMap, shadowed) };
+            return { ...node, expression: r(node.expression) };
 
         case "BinaryExpr":
             return {
                 ...node,
-                left: renameNode(node.left, renameMap, shadowed),
-                right: renameNode(node.right, renameMap, shadowed),
+                left: r(node.left),
+                right: r(node.right),
             };
 
         case "AwaitExpr":
         case "UnaryExpr":
-            return { ...node, argument: renameNode(node.argument, renameMap, shadowed) };
+            return { ...node, argument: r(node.argument) };
 
         case "TernaryExpr":
             return {
                 ...node,
-                test: renameNode(node.test, renameMap, shadowed),
-                consequent: renameNode(node.consequent, renameMap, shadowed),
-                alternate: renameNode(node.alternate, renameMap, shadowed),
+                test: r(node.test),
+                consequent: r(node.consequent),
+                alternate: r(node.alternate),
             };
 
         case "CallExpr":
+            if (isStaticRequireCall(node) && nsMap && nsMap.has(`__req:${node.args[0].value}`)) {
+                const target = nsMap.get(`__req:${node.args[0].value}`);
+                if (typeof target === "string") {
+                    return { type: "Identifier", name: target, line: node.line, col: node.col };
+                }
+            }
             return {
                 ...node,
-                callee: renameNode(node.callee, renameMap, shadowed),
-                args: node.args.map((a) => renameNode(a, renameMap, shadowed)),
+                callee: r(node.callee),
+                args: node.args.map((a) => r(a)),
             };
 
-        case "MemberExpr":
-            return { ...node, object: renameNode(node.object, renameMap, shadowed) };
+        case "MemberExpr": {
+            if (modulePath && node.object.type === "ImportMetaExpr") {
+                const metaVal = getImportMetaValue(modulePath, node.property);
+                if (metaVal !== null) {
+                    return { type: "StringLiteral", value: metaVal, line: node.line, col: node.col };
+                }
+            }
+            if (
+                nsMap &&
+                node.object.type === "Identifier" &&
+                !shadowed.has(node.object.name) &&
+                nsMap.has(node.object.name)
+            ) {
+                const nsExports = nsMap.get(node.object.name);
+                if (!nsExports.has(node.property)) {
+                    throw new ModuleError(`Namespace '${node.object.name}' does not export '${node.property}'`);
+                }
+                return { type: "Identifier", name: nsExports.get(node.property), line: node.line, col: node.col };
+            }
+            return { ...node, object: r(node.object) };
+        }
 
         case "MemberAssignExpr":
             return {
                 ...node,
-                object: renameNode(node.object, renameMap, shadowed),
-                value: renameNode(node.value, renameMap, shadowed),
+                object: r(node.object),
+                value: r(node.value),
             };
 
         case "MemberUpdateExpr":
-            return { ...node, object: renameNode(node.object, renameMap, shadowed) };
+            return { ...node, object: r(node.object) };
 
         case "IndexExpr":
             return {
                 ...node,
-                object: renameNode(node.object, renameMap, shadowed),
-                index: renameNode(node.index, renameMap, shadowed),
+                object: r(node.object),
+                index: r(node.index),
             };
 
         case "IndexAssignExpr":
             return {
                 ...node,
-                object: renameNode(node.object, renameMap, shadowed),
-                index: renameNode(node.index, renameMap, shadowed),
-                value: renameNode(node.value, renameMap, shadowed),
+                object: r(node.object),
+                index: r(node.index),
+                value: r(node.value),
             };
 
         case "IndexUpdateExpr":
             return {
                 ...node,
-                object: renameNode(node.object, renameMap, shadowed),
-                index: renameNode(node.index, renameMap, shadowed),
+                object: r(node.object),
+                index: r(node.index),
             };
 
         case "OptionalChainExpr":
             return {
                 ...node,
-                base: renameNode(node.base, renameMap, shadowed),
+                base: r(node.base),
                 steps: node.steps.map((st) => {
                     if (st.kind === "call") {
-                        return { ...st, args: st.args.map((a) => renameNode(a, renameMap, shadowed)) };
+                        return { ...st, args: st.args.map((a) => r(a)) };
                     }
                     if (st.kind === "index") {
-                        return { ...st, index: renameNode(st.index, renameMap, shadowed) };
+                        return { ...st, index: r(st.index) };
                     }
                     return st;
                 }),
@@ -310,19 +449,19 @@ function renameNode(node, renameMap, shadowed) {
         case "ArrayLiteral":
             return {
                 ...node,
-                elements: node.elements.map((e) => renameNode(e, renameMap, shadowed)),
+                elements: node.elements.map((e) => r(e)),
             };
 
         case "SpreadElement":
-            return { ...node, argument: renameNode(node.argument, renameMap, shadowed) };
+            return { ...node, argument: r(node.argument) };
 
         case "ObjectLiteral":
             return {
                 ...node,
                 properties: node.properties.map((p) =>
                     p.spread
-                        ? { ...p, argument: renameNode(p.argument, renameMap, shadowed) }
-                        : { ...p, value: renameNode(p.value, renameMap, shadowed) }
+                        ? { ...p, argument: r(p.argument) }
+                        : { ...p, value: r(p.value) }
                 ),
             };
 
@@ -330,7 +469,7 @@ function renameNode(node, renameMap, shadowed) {
         case "TemplateLiteral":
             return {
                 ...node,
-                expressions: node.expressions.map((e) => renameNode(e, renameMap, shadowed)),
+                expressions: node.expressions.map((e) => r(e)),
             };
 
         default:
@@ -377,7 +516,11 @@ export function bundleEntryFile(entryPath) {
             absPath,
             ast,
             imports: [],
+            reExports: [],
+            cjsDeps: new Map(), // specifier -> depMod
+            cjsHasModuleExports: false,
             exports: new Map(), // exportedName -> mangledGlobalName
+            namespaces: new Map(), // exportedNsName -> Map<name, mangled>
         };
 
         // Resolve dependencies first (DFS post-order)
@@ -386,7 +529,19 @@ export function bundleEntryFile(entryPath) {
                 const depPath = resolveImportPath(absPath, stmt.source);
                 const depMod = loadModule(depPath);
                 mod.imports.push({ stmt, depMod });
+            } else if (stmt.type === "ExportDecl" && stmt.source) {
+                const depPath = resolveImportPath(absPath, stmt.source);
+                const depMod = loadModule(depPath);
+                mod.reExports.push({ stmt, depMod });
             }
+        }
+
+        const reqSpecs = new Set();
+        collectStaticRequires(ast, reqSpecs);
+        for (const spec of reqSpecs) {
+            const depPath = resolveImportPath(absPath, spec);
+            const depMod = loadModule(depPath);
+            mod.cjsDeps.set(spec, depMod);
         }
 
         visiting.delete(absPath);
@@ -397,12 +552,18 @@ export function bundleEntryFile(entryPath) {
 
     loadModule(absEntry);
 
-    // Fast path: single file with no imports or exports
+    // Fast path: single file with no imports, exports, CJS, or import.meta
     if (ordered.length === 1) {
         const only = ordered[0];
-        const hasModSyntax = only.ast.body.some(
-            (s) => s.type === "ImportDecl" || s.type === "ExportDecl"
-        );
+        const hasModSyntax =
+            only.cjsDeps.size > 0 ||
+            only.ast.body.some(
+                (s) =>
+                    s.type === "ImportDecl" ||
+                    s.type === "ExportDecl" ||
+                    (s.type === "ExprStmt" && (isModuleExportsAssign(s.expression) || isCjsExportsMember(s.expression) !== null))
+            ) ||
+            hasImportMeta(only.ast);
         if (!hasModSyntax) {
             only.ast.moduleCount = 1;
             only.ast.moduleFiles = [only.absPath];
@@ -415,8 +576,9 @@ export function bundleEntryFile(entryPath) {
     for (const mod of ordered) {
         const prefix = `__m${mod.id}_`;
         const renameMap = new Map();
+        const nsMap = new Map();
 
-        // 1. Bind imported symbols from dependencies
+        // 1. Bind imported symbols from dependencies (ESM)
         for (const { stmt, depMod } of mod.imports) {
             if (stmt.defaultImport !== null) {
                 if (!depMod.exports.has("default")) {
@@ -425,6 +587,9 @@ export function bundleEntryFile(entryPath) {
                     );
                 }
                 renameMap.set(stmt.defaultImport, depMod.exports.get("default"));
+            }
+            if (stmt.namespaceImport !== null) {
+                nsMap.set(stmt.namespaceImport, depMod.exports);
             }
             for (const spec of stmt.namedImports) {
                 if (!depMod.exports.has(spec.imported)) {
@@ -436,12 +601,132 @@ export function bundleEntryFile(entryPath) {
             }
         }
 
-        // 2. Collect all top-level declarations in this module & assign mangled names
+        // Bind static require() targets in nsMap for inline call replacement
+        for (const [spec, depMod] of mod.cjsDeps.entries()) {
+            if (depMod.cjsHasModuleExports && depMod.exports.has("default")) {
+                nsMap.set(`__req:${spec}`, depMod.exports.get("default"));
+            } else {
+                nsMap.set(`__req:${spec}`, depMod.exports);
+            }
+        }
+
+        // 2. Process re-exports: `export * [as ns] from` and `export { ... } from`
+        for (const { stmt, depMod } of mod.reExports) {
+            if (stmt.exportAll) {
+                if (stmt.exportAllAs) {
+                    mod.namespaces.set(stmt.exportAllAs, depMod.exports);
+                } else {
+                    for (const [k, v] of depMod.exports.entries()) {
+                        if (k !== "default") mod.exports.set(k, v);
+                    }
+                }
+                continue;
+            }
+            for (const spec of stmt.specifiers) {
+                if (!depMod.exports.has(spec.local)) {
+                    throw new ModuleError(
+                        `Module '${stmt.source}' does not export '${spec.local}' (re-exported by '${mod.absPath}')`
+                    );
+                }
+                mod.exports.set(spec.exported, depMod.exports.get(spec.local));
+            }
+        }
+
+        // 3. Collect all top-level declarations in this module & assign mangled names
         const rawStmts = [];
+        const processVarDeclForRequire = (vDecl) => {
+            if (vDecl.init && isStaticRequireCall(vDecl.init)) {
+                const spec = vDecl.init.args[0].value;
+                const depMod = mod.cjsDeps.get(spec);
+                if (depMod.cjsHasModuleExports && depMod.exports.has("default")) {
+                    renameMap.set(vDecl.name, depMod.exports.get("default"));
+                    return true;
+                }
+                nsMap.set(vDecl.name, depMod.exports);
+                return true;
+            }
+            return false;
+        };
+
         for (const stmt of mod.ast.body) {
             if (stmt.type === "ImportDecl") continue;
 
+            if (stmt.type === "ExprStmt") {
+                const expr = stmt.expression;
+                if (isModuleExportsAssign(expr)) {
+                    mod.cjsHasModuleExports = true;
+                    const val = expr.value;
+                    if (val.type === "ObjectLiteral") {
+                        const cjsObjMangled = `${prefix}cjs_exports`;
+                        mod.exports.set("default", cjsObjMangled);
+                        const rebuiltProps = [];
+                        for (const prop of val.properties) {
+                            if (prop.spread) {
+                                rebuiltProps.push(prop);
+                                continue;
+                            }
+                            if (prop.value.type === "Identifier" && renameMap.has(prop.value.name)) {
+                                mod.exports.set(prop.key, renameMap.get(prop.value.name));
+                                rebuiltProps.push(prop);
+                            } else {
+                                const pm = `${prefix}cjs_${prop.key}`;
+                                mod.exports.set(prop.key, pm);
+                                rawStmts.push({
+                                    type: "VarDecl",
+                                    kind: "const",
+                                    name: pm,
+                                    init: prop.value,
+                                    line: prop.line,
+                                    col: prop.col,
+                                });
+                                rebuiltProps.push({
+                                    ...prop,
+                                    value: { type: "Identifier", name: pm, line: prop.line, col: prop.col },
+                                });
+                            }
+                        }
+                        rawStmts.push({
+                            type: "VarDecl",
+                            kind: "const",
+                            name: cjsObjMangled,
+                            init: { ...val, properties: rebuiltProps },
+                            line: stmt.line,
+                            col: stmt.col,
+                        });
+                    } else {
+                        const cjsMangled = `${prefix}cjs_exports`;
+                        mod.exports.set("default", cjsMangled);
+                        rawStmts.push({
+                            type: "VarDecl",
+                            kind: "const",
+                            name: cjsMangled,
+                            init: val,
+                            line: stmt.line,
+                            col: stmt.col,
+                        });
+                    }
+                    continue;
+                }
+
+                const cjsKey = isCjsExportsMember(expr);
+                if (cjsKey !== null) {
+                    const mangled = `${prefix}exp_${cjsKey}`;
+                    mod.exports.set(cjsKey, mangled);
+                    rawStmts.push({
+                        type: "VarDecl",
+                        kind: "const",
+                        name: mangled,
+                        init: expr.value,
+                        line: stmt.line,
+                        col: stmt.col,
+                    });
+                    continue;
+                }
+            }
+
             if (stmt.type === "ExportDecl") {
+                if (stmt.source) continue; // handled in reExports
+
                 if (stmt.isDefault) {
                     const decl = stmt.declaration;
                     if (decl.type === "FunctionDecl") {
@@ -450,10 +735,10 @@ export function bundleEntryFile(entryPath) {
                         mod.exports.set("default", mangled);
                         rawStmts.push({ ...decl, name: mangled });
                     } else if (decl.type === "ClassDecl") {
-                        const mangled = `${prefix}${decl.name}`;
-                        renameMap.set(decl.name, mangled);
+                        const mangled = decl.name ? `${prefix}${decl.name}` : `${prefix}default`;
+                        if (decl.name) renameMap.set(decl.name, mangled);
                         mod.exports.set("default", mangled);
-                        rawStmts.push({ ...decl, name: mangled, displayName: decl.name });
+                        rawStmts.push({ ...decl, name: mangled, displayName: decl.name ?? "default" });
                     } else {
                         const mangled = `${prefix}default`;
                         mod.exports.set("default", mangled);
@@ -506,16 +791,19 @@ export function bundleEntryFile(entryPath) {
 
             // Non-exported top-level declaration
             if (stmt.type === "VarDecl") {
+                if (processVarDeclForRequire(stmt)) continue;
                 const mangled = `${prefix}${stmt.name}`;
                 renameMap.set(stmt.name, mangled);
                 rawStmts.push({ ...stmt, name: mangled });
             } else if (stmt.type === "DestructureDecl") {
-                const renamedInner = stmt.statements.map((inner) => {
+                const kept = [];
+                for (const inner of stmt.statements) {
+                    if (inner.type === "VarDecl" && processVarDeclForRequire(inner)) continue;
                     const mangled = `${prefix}${inner.name}`;
                     renameMap.set(inner.name, mangled);
-                    return { ...inner, name: mangled };
-                });
-                rawStmts.push({ ...stmt, statements: renamedInner });
+                    kept.push({ ...inner, name: mangled });
+                }
+                if (kept.length > 0) rawStmts.push({ ...stmt, statements: kept });
             } else if (stmt.type === "FunctionDecl") {
                 const mangled = `${prefix}${stmt.name}`;
                 renameMap.set(stmt.name, mangled);
@@ -529,9 +817,9 @@ export function bundleEntryFile(entryPath) {
             }
         }
 
-        // 3. Process `export { a, b as c };` lists now that all local names are in renameMap
+        // 4. Process `export { a, b as c };` lists now that all local names are in renameMap
         for (const stmt of mod.ast.body) {
-            if (stmt.type === "ExportDecl" && stmt.specifiers !== null) {
+            if (stmt.type === "ExportDecl" && stmt.specifiers !== null && !stmt.source) {
                 for (const spec of stmt.specifiers) {
                     if (!renameMap.has(spec.local)) {
                         throw new ModuleError(
@@ -543,10 +831,10 @@ export function bundleEntryFile(entryPath) {
             }
         }
 
-        // 4. Alpha-rename all references inside the module's statements
+        // 5. Alpha-rename all references inside the module's statements
         const emptyShadowed = new Set();
         for (const stmt of rawStmts) {
-            mergedBody.push(renameNode(stmt, renameMap, emptyShadowed));
+            mergedBody.push(renameNode(stmt, renameMap, emptyShadowed, nsMap, mod.absPath));
         }
     }
 

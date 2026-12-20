@@ -51,7 +51,8 @@ export function generateLLVM(analyzed) {
             globalDecls.push(`@${sym.uniqueName} = internal global ${llvmType} ${zero}, align ${align}`);
         }
     }
-    for (const stmt of ast.body) {
+    for (const rawStmt of ast.body) {
+        const stmt = rawStmt.type === "ExportDecl" && rawStmt.declaration ? rawStmt.declaration : rawStmt;
         if (stmt.type === "VarDecl") {
             registerTopLevelVar(stmt);
         } else if (stmt.type === "DestructureDecl") {
@@ -220,8 +221,9 @@ export function generateLLVM(analyzed) {
         functionDefs.push(emitter.finish());
     }
 
-    for (const stmt of ast.body) {
-        if (stmt.type !== "FunctionDecl") continue;
+    for (const rawStmt of ast.body) {
+        const stmt = rawStmt.type === "ExportDecl" && rawStmt.declaration ? rawStmt.declaration : rawStmt;
+        if (stmt.type !== "FunctionDecl" || !stmt.name) continue;
         emitCompiledFunction(stmt.fnInfo, stmt.body.body);
     }
 

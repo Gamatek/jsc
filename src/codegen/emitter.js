@@ -375,6 +375,22 @@ export function createFunctionEmitter(
             case "FunctionDecl":
                 return;
 
+            case "ExportDecl": {
+                if (!stmt.declaration) return;
+                const d = stmt.declaration;
+                if (
+                    d.type === "VarDecl" ||
+                    d.type === "DestructureDecl" ||
+                    d.type === "FunctionDecl" ||
+                    d.type === "ClassDecl"
+                ) {
+                    emitStatement(d);
+                } else {
+                    emitExpression(d);
+                }
+                return;
+            }
+
             case "LabeledStmt": {
                 const bodyType = stmt.body.type;
                 const isTargetable =
@@ -1476,6 +1492,18 @@ export function createFunctionEmitter(
                     }
                 }
                 return acc;
+            }
+
+            case "ImportMetaExpr": {
+                const layout = getObjectLayout(expr.inferredType);
+                const objPtr = emitInlineAlloc(layout.totalSize);
+                for (const key of ["dirname", "filename", "url"]) {
+                    const info = layout.fieldMap.get(key);
+                    const fptr = freshTemp("mfptr");
+                    emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+                    emit(`store ptr ${internString("")}, ptr ${fptr}, align 8`);
+                }
+                return objPtr;
             }
 
             case "ThisExpr": {

@@ -215,8 +215,12 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
 export function hoistTopLevel(ctx, ast) {
     const { classes, functions, trackedPromises } = ctx;
 
-    for (const stmt of ast.body) {
-        if (stmt.type === "ClassDecl") {
+    const topLevelStmts = ast.body.map((s) =>
+        s.type === "ExportDecl" && s.declaration ? s.declaration : s
+    );
+
+    for (const stmt of topLevelStmts) {
+        if (stmt.type === "ClassDecl" && stmt.name) {
             if (classes.has(stmt.name) || functions.has(stmt.name)) {
                 throw new SemanticError(`Class '${stmt.name}' is already declared`, stmt.line, stmt.col);
             }
@@ -253,8 +257,8 @@ export function hoistTopLevel(ctx, ast) {
         }
     }
 
-    for (const stmt of ast.body) {
-        if (stmt.type === "FunctionDecl") {
+    for (const stmt of topLevelStmts) {
+        if (stmt.type === "FunctionDecl" && stmt.name) {
             if (functions.has(stmt.name)) {
                 throw new SemanticError(
                     `Function '${stmt.name}' is already declared`,

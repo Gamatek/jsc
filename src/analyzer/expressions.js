@@ -333,6 +333,15 @@ export function createExpressionAnalyzer(ctx) {
                 return ctx.setNodeType(expr, T_NUMBER);
             }
 
+            case "ImportMetaExpr": {
+                const fields = new Map([
+                    ["dirname", T_STRING],
+                    ["filename", T_STRING],
+                    ["url", T_STRING],
+                ]);
+                return ctx.setNodeType(expr, { kind: "Object", fields, open: false, redirect: null });
+            }
+
             case "ThisExpr": {
                 if (ctx.currentClass === null) {
                     throw new SemanticError("'this' is only allowed inside a class", expr.line, expr.col);
