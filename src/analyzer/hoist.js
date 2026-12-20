@@ -11,6 +11,7 @@ export function hoistTopLevel(ctx, ast) {
 
             const safeCls = safeLlvmIdent(stmt.name);
             const classInfo = {
+                classId: classes.size + 1,
                 name: stmt.name,
                 displayName: stmt.displayName ?? stmt.name,
                 superName: stmt.superClass,

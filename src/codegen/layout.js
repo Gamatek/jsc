@@ -114,7 +114,7 @@ export function getClassLayout(classInfo) {
 
     const fieldMap = new Map();
     const insertionOrderKeys = [];
-    let offset = 0;
+    let offset = 8; // bytes [0..7] store runtime classId for instanceof
 
     for (const cls of chain) {
         const ownKeys = [...cls.resolvedOwnFields.keys()];

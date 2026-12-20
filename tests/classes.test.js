@@ -127,4 +127,53 @@ describe("classes", () => {
             console.log(c1.value);
         `);
     });
+
+    test("instanceof on classes, inheritance, polymorphism, nullables, and built-ins", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            class Animal {
+                constructor(name) { this.name = name; }
+            }
+            class Dog extends Animal {
+                constructor(name) { super(name); }
+            }
+            class Puppy extends Dog {
+                constructor(name) { super(name); }
+            }
+            class Cat extends Animal {
+                constructor(name) { super(name); }
+            }
+
+            function describe(a) {
+                return [
+                    a instanceof Animal,
+                    a instanceof Dog,
+                    a instanceof Puppy,
+                    a instanceof Cat,
+                ];
+            }
+
+            console.log("animal:", describe(new Animal("A")));
+            console.log("dog:", describe(new Dog("D")));
+            console.log("puppy:", describe(new Puppy("P")));
+            console.log("cat:", describe(new Cat("C")));
+
+            let maybeDog = null;
+            console.log("null:", maybeDog instanceof Dog, null instanceof Dog, undefined instanceof Animal);
+            maybeDog = new Dog("Rex");
+            console.log("set:", maybeDog instanceof Dog, maybeDog instanceof Animal, maybeDog instanceof Cat);
+
+            const m = new Map();
+            m.set("k", 1);
+            const s = new Set();
+            s.add(1);
+            console.log("builtins:", [1, 2] instanceof Array, m instanceof Map, s instanceof Set, Promise.resolve(1) instanceof Promise);
+            console.log("prims:", 42 instanceof Array, "hi" instanceof Dog);
+
+            try {
+                throw new RangeError("bad index");
+            } catch (e) {
+                console.log("err:", e instanceof Error, e instanceof RangeError, e instanceof TypeError);
+            }
+        `);
+    });
 });

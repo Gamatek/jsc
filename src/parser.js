@@ -1438,7 +1438,7 @@ export function parse(tokens) {
 
     function parseComparison() {
         let left = parseShift();
-        while (match(TokenType.LT, TokenType.LTE, TokenType.GT, TokenType.GTE)) {
+        while (match(TokenType.LT, TokenType.LTE, TokenType.GT, TokenType.GTE, TokenType.INSTANCEOF)) {
             const op = previous();
             const right = parseShift();
             left = {

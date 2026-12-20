@@ -638,9 +638,41 @@ export function createExpressionAnalyzer(ctx) {
             }
 
             case "BinaryExpr": {
-                const leftType = analyzeExpression(expr.left, scope);
-                const rightType = analyzeExpression(expr.right, scope);
                 const op = expr.operator;
+                const leftType = analyzeExpression(expr.left, scope);
+                if (op === "instanceof") {
+                    if (expr.right.type !== "Identifier" || scope.lookup(expr.right.name)) {
+                        throw new SemanticError(
+                            "Right-hand side of 'instanceof' must be a class or built-in constructor",
+                            expr.right.line,
+                            expr.right.col
+                        );
+                    }
+                    const rhsName = expr.right.name;
+                    const ERROR_NAMES = new Set([
+                        "Error", "TypeError", "ReferenceError", "SyntaxError",
+                        "RangeError", "EvalError", "URIError",
+                    ]);
+                    const isBuiltinCtor =
+                        rhsName === "Array" ||
+                        rhsName === "Map" ||
+                        rhsName === "Set" ||
+                        rhsName === "Promise" ||
+                        ERROR_NAMES.has(rhsName);
+                    if (!classes.has(rhsName) && !isBuiltinCtor) {
+                        throw new SemanticError(`Class '${rhsName}' is not declared`, expr.right.line, expr.right.col);
+                    }
+                    expr.instanceofTarget = rhsName;
+                    expr.instanceofTargetClass = classes.get(rhsName) ?? null;
+                    constraints.push({
+                        kind: "InstanceOf",
+                        type: leftType,
+                        expr,
+                        node: expr,
+                    });
+                    return ctx.setNodeType(expr, T_BOOLEAN);
+                }
+                const rightType = analyzeExpression(expr.right, scope);
 
                 if (op === "+") {
                     unify(leftType, rightType, expr);

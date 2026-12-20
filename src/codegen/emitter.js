@@ -1580,6 +1580,7 @@ export function createFunctionEmitter(
                 const classInfo = expr.classInfo;
                 const layout = getClassLayout(classInfo);
                 const instPtr = emitInlineAlloc(layout.totalSize);
+                emit(`store i64 ${classInfo.classId}, ptr ${instPtr}, align 8`);
 
                 const ctor = classInfo.constructorInfo;
                 const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
@@ -1899,6 +1900,76 @@ export function createFunctionEmitter(
                     const out = freshTemp("nc_out");
                     emit(`${out} = load ${llvmRes}, ptr ${resPtr}, align ${alignRes}`);
                     return out;
+                }
+
+                if (op === "instanceof") {
+                    const lhsVal = emitExpression(expr.left);
+                    const lhsType = expr.left.inferredType;
+
+                    const emitInnerCheck = (val, innerType) => {
+                        if (expr.instanceofConst !== undefined) {
+                            return expr.instanceofConst ? "true" : "false";
+                        }
+                        if (expr.instanceofClassIds) {
+                            const cid = freshTemp("cid");
+                            emit(`${cid} = load i64, ptr ${val}, align 8`);
+                            const ids = expr.instanceofClassIds;
+                            let acc = freshTemp("iof");
+                            emit(`${acc} = icmp eq i64 ${cid}, ${ids[0]}`);
+                            for (let i = 1; i < ids.length; i++) {
+                                const eq = freshTemp("iof");
+                                const next = freshTemp("iof");
+                                emit(`${eq} = icmp eq i64 ${cid}, ${ids[i]}`);
+                                emit(`${next} = or i1 ${acc}, ${eq}`);
+                                acc = next;
+                            }
+                            return acc;
+                        }
+                        if (expr.instanceofErrorKind) {
+                            const layout = getStructLayout(innerType);
+                            const nameInfo = layout.fieldMap.get("name");
+                            const namePtr = freshTemp("enp");
+                            const nameStr = freshTemp("ens");
+                            const res = freshTemp("eiof");
+                            emit(`${namePtr} = getelementptr inbounds i8, ptr ${val}, i64 ${nameInfo.offset}`);
+                            emit(`${nameStr} = load ptr, ptr ${namePtr}, align 8`);
+                            if (expr.instanceofErrorKind === "any") {
+                                emit(`${res} = call i1 @js_string_ends_with(ptr ${nameStr}, ptr ${internString("Error")})`);
+                            } else {
+                                emit(`${res} = call i1 @js_string_eq(ptr ${nameStr}, ptr ${internString(expr.instanceofErrorKind)})`);
+                            }
+                            return res;
+                        }
+                        return "false";
+                    };
+
+                    if (expr.instanceofNullable && isNullableType(lhsType)) {
+                        if (expr.instanceofConst === false) {
+                            return "false";
+                        }
+                        const tag = emitExtractTag(lhsVal, lhsType);
+                        const isPresent = freshTemp("iof_p");
+                        const resPtr = emitAlloca(freshName("iof_res"), PrimitiveType.BOOLEAN);
+                        const someLabel = freshLabel("iof_some");
+                        const doneLabel = freshLabel("iof_done");
+                        emit(`store i1 false, ptr ${resPtr}, align 1`);
+                        emit(`${isPresent} = icmp eq i8 ${tag}, 1`);
+                        emit(`br i1 ${isPresent}, label %${someLabel}, label %${doneLabel}`);
+
+                        emitLabel(someLabel);
+                        const iv = freshTemp("iof_iv");
+                        emit(`${iv} = extractvalue ${toLlvmType(lhsType)} ${lhsVal}, 1`);
+                        const innerRes = emitInnerCheck(iv, lhsType.inner);
+                        emit(`store i1 ${innerRes}, ptr ${resPtr}, align 1`);
+                        emit(`br label %${doneLabel}`);
+
+                        emitLabel(doneLabel);
+                        const out = freshTemp("iof_out");
+                        emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+                        return out;
+                    }
+
+                    return emitInnerCheck(lhsVal, lhsType);
                 }
 
                 if (op === "&" || op === "|" || op === "^" || op === "<<" || op === ">>" || op === ">>>") {

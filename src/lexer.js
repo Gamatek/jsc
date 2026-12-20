@@ -43,6 +43,7 @@ export const TokenType = Object.freeze({
     NULL: "NULL",
     TYPEOF: "TYPEOF",
     VOID: "VOID",
+    INSTANCEOF: "INSTANCEOF",
     DEBUGGER: "DEBUGGER",
 
     // Arithmetic operators
@@ -150,6 +151,7 @@ const KEYWORDS = new Map([
     ["null", TokenType.NULL],
     ["typeof", TokenType.TYPEOF],
     ["void", TokenType.VOID],
+    ["instanceof", TokenType.INSTANCEOF],
     ["debugger", TokenType.DEBUGGER],
 ]);
 

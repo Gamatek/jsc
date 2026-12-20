@@ -5,6 +5,7 @@ import {
     T_VOID,
     finalizeType,
     formatType,
+    isSubclassOf,
     lookupClassGetter,
     lookupClassMethod,
     resolve,
@@ -190,6 +191,68 @@ export function finalizeAnalysis(ctx) {
                 c.node.line,
                 c.node.col
             );
+        }
+
+        if (c.kind === "InstanceOf") {
+            const { expr } = c;
+            const targetName = expr.instanceofTarget;
+            const targetCls = expr.instanceofTargetClass;
+            const ERROR_NAMES = new Set([
+                "Error", "TypeError", "ReferenceError", "SyntaxError",
+                "RangeError", "EvalError", "URIError",
+            ]);
+
+            const isNullable = resolved.kind === "Nullable";
+            const inner = isNullable ? resolve(resolved.inner) : resolved;
+            expr.instanceofNullable = isNullable;
+
+            if (resolved.kind === "Concrete" && (resolved.name === PrimitiveType.NULL || resolved.name === PrimitiveType.UNDEFINED)) {
+                expr.instanceofConst = false;
+                continue;
+            }
+            if (isNullable && inner.kind === "Concrete" && inner.name === PrimitiveType.VOID) {
+                expr.instanceofConst = false;
+                continue;
+            }
+
+            if (targetCls !== null) {
+                if (inner.kind === "Class") {
+                    if (isSubclassOf(inner.classInfo, targetCls)) {
+                        expr.instanceofConst = true;
+                    } else if (isSubclassOf(targetCls, inner.classInfo)) {
+                        const validIds = [];
+                        for (const cls of classes.values()) {
+                            if (isSubclassOf(cls, targetCls)) validIds.push(cls.classId);
+                        }
+                        expr.instanceofClassIds = validIds;
+                    } else {
+                        expr.instanceofConst = false;
+                    }
+                } else {
+                    expr.instanceofConst = false;
+                }
+                continue;
+            }
+
+            if (targetName === "Array" || targetName === "Map" || targetName === "Set" || targetName === "Promise") {
+                expr.instanceofConst = inner.kind === targetName;
+                continue;
+            }
+
+            if (ERROR_NAMES.has(targetName)) {
+                if (inner.kind === "Object" && inner.fields.has("name")) {
+                    const nameType = resolve(inner.fields.get("name"));
+                    if (nameType.kind === "Concrete" && nameType.name === PrimitiveType.STRING) {
+                        expr.instanceofErrorKind = targetName === "Error" ? "any" : targetName;
+                        continue;
+                    }
+                }
+                expr.instanceofConst = false;
+                continue;
+            }
+
+            expr.instanceofConst = false;
+            continue;
         }
 
         if (c.kind === "HasLength") {
