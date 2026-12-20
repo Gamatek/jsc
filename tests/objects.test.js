@@ -87,6 +87,26 @@ describe("objects", () => {
             const updated = { ...base, y: 20, ...extra };
             console.log(updated);
             console.log("original unchanged:", base);
+
+            // Nested destructuring, trailing commas, string/number keys, defaults, for...of, catch
+            const nested = { a: { b: [10, 20, 30] }, "meta-tag": "ok", };
+            const { a: { b: [first, , third] }, "meta-tag": tag, } = nested;
+            console.log("nested:", first, third, tag);
+
+            const [keepNull = 99] = [null];
+            const [useDef = 99] = [undefined];
+            console.log("default:", keepNull, useDef);
+
+            const people = [{ name: "Ada", age: 36 }, { name: "Grace", age: 85 }];
+            for (const { name: n, age: a } of people) {
+                console.log("for-of:", n, a);
+            }
+
+            try {
+                throw new TypeError("oops");
+            } catch ({ name: errName, message: errMsg }) {
+                console.log("catch:", errName, errMsg);
+            }
         `);
     });
 

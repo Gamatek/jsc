@@ -1082,6 +1082,21 @@ export function createExpressionAnalyzer(ctx) {
                 unify(T_BOOLEAN, testType, expr.test);
                 const consType = analyzeExpression(expr.consequent, scope);
                 const altType = analyzeExpression(expr.alternate, scope);
+                if (expr.isDestrDefault) {
+                    const rAlt = resolve(altType);
+                    if (rAlt.kind === "Concrete" && rAlt.name === PrimitiveType.UNDEFINED) {
+                        expr.alwaysConsequent = true;
+                        return ctx.setNodeType(expr, consType);
+                    }
+                    if (rAlt.kind === "Concrete" && rAlt.name === PrimitiveType.NULL) {
+                        expr.alwaysAlternate = true;
+                        return ctx.setNodeType(expr, altType);
+                    }
+                    if (rAlt.kind === "Nullable") {
+                        unify(rAlt.inner, consType, expr);
+                        return ctx.setNodeType(expr, altType);
+                    }
+                }
                 unify(consType, altType, expr);
                 return ctx.setNodeType(expr, consType);
             }

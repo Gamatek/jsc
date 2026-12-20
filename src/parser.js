@@ -141,7 +141,7 @@ export function parse(tokens) {
             const properties = [];
             while (!check(TokenType.RBRACE) && !isAtEnd()) {
                 const keyTok = peek();
-                if (!check(TokenType.IDENT) && !check(TokenType.STRING)) {
+                if (!check(TokenType.IDENT) && !check(TokenType.STRING) && !check(TokenType.NUMBER)) {
                     throw new ParseError("Expected property name in object destructuring", keyTok.line, keyTok.col);
                 }
                 advance();
@@ -216,7 +216,36 @@ export function parse(tokens) {
                         line: elem.line,
                         col: elem.col,
                     };
-                    desugarBinding(elem.pattern, idxExpr, kind, outStmts);
+                    let rhsExpr = idxExpr;
+                    if (elem.defaultValue !== null) {
+                        const defTmp = `__def_${nextDestrId++}`;
+                        outStmts.push({
+                            type: "VarDecl",
+                            kind: "const",
+                            name: defTmp,
+                            init: idxExpr,
+                            line: elem.line,
+                            col: elem.col,
+                        });
+                        const defIdent = { type: "Identifier", name: defTmp, line: elem.line, col: elem.col };
+                        rhsExpr = {
+                            type: "TernaryExpr",
+                            test: {
+                                type: "BinaryExpr",
+                                operator: "===",
+                                left: defIdent,
+                                right: { type: "Identifier", name: "undefined", line: elem.line, col: elem.col },
+                                line: elem.line,
+                                col: elem.col,
+                            },
+                            consequent: elem.defaultValue,
+                            alternate: defIdent,
+                            isDestrDefault: true,
+                            line: elem.line,
+                            col: elem.col,
+                        };
+                    }
+                    desugarBinding(elem.pattern, rhsExpr, kind, outStmts);
                 }
             }
             return;
@@ -244,7 +273,36 @@ export function parse(tokens) {
                     line: prop.line,
                     col: prop.col,
                 };
-                desugarBinding(prop.value, memberExpr, kind, outStmts);
+                let rhsExpr = memberExpr;
+                if (prop.defaultValue !== null) {
+                    const defTmp = `__def_${nextDestrId++}`;
+                    outStmts.push({
+                        type: "VarDecl",
+                        kind: "const",
+                        name: defTmp,
+                        init: memberExpr,
+                        line: prop.line,
+                        col: prop.col,
+                    });
+                    const defIdent = { type: "Identifier", name: defTmp, line: prop.line, col: prop.col };
+                    rhsExpr = {
+                        type: "TernaryExpr",
+                        test: {
+                            type: "BinaryExpr",
+                            operator: "===",
+                            left: defIdent,
+                            right: { type: "Identifier", name: "undefined", line: prop.line, col: prop.col },
+                            line: prop.line,
+                            col: prop.col,
+                        },
+                        consequent: prop.defaultValue,
+                        alternate: defIdent,
+                        isDestrDefault: true,
+                        line: prop.line,
+                        col: prop.col,
+                    };
+                }
+                desugarBinding(prop.value, rhsExpr, kind, outStmts);
             }
         }
     }
@@ -685,113 +743,32 @@ export function parse(tokens) {
     }
 
     function parseVarDecl(consumeSemi = true) {
-        const kindTok = advance(); // LET or CONST
+        const kindTok = advance(); // VAR, LET, or CONST
         const kind = kindTok.value;
-
-        // Array destructuring: let/const [a, , b, ...rest] = expr
-        if (match(TokenType.LBRACKET)) {
-            const bindings = [];
-            let index = 0;
-            while (!check(TokenType.RBRACKET) && !isAtEnd()) {
-                if (match(TokenType.COMMA)) {
-                    index++;
-                    continue;
-                }
-                if (match(TokenType.DOT_DOT_DOT)) {
-                    const restTok = expect(TokenType.IDENT, "Expected identifier after '...' in array destructuring");
-                    bindings.push({ rest: true, name: restTok.value, index, line: restTok.line, col: restTok.col });
-                    match(TokenType.COMMA);
-                    break;
-                }
-                const bindTok = expect(TokenType.IDENT, "Expected identifier in array destructuring");
-                bindings.push({ rest: false, name: bindTok.value, index, line: bindTok.line, col: bindTok.col });
-                index++;
-                if (!match(TokenType.COMMA)) break;
-            }
-            expect(TokenType.RBRACKET, "Expected ']' after array destructuring pattern");
-            expect(TokenType.ASSIGN, "Expected '=' in destructuring declaration");
-            const init = parseAssignment();
-            if (consumeSemi) consumeOptionalSemicolon();
-
-            const tmpName = `__destr_${nextDestrId++}`;
-            const statements = [
-                { type: "VarDecl", kind: "const", name: tmpName, init, line: kindTok.line, col: kindTok.col },
-            ];
-            for (const b of bindings) {
-                const tmpIdent = { type: "Identifier", name: tmpName, line: b.line, col: b.col };
-                const rhs = b.rest
-                    ? {
-                        type: "CallExpr",
-                        callee: { type: "MemberExpr", object: tmpIdent, property: "slice", line: b.line, col: b.col },
-                        args: [{ type: "NumberLiteral", value: b.index, line: b.line, col: b.col }],
-                        line: b.line,
-                        col: b.col,
-                    }
-                    : {
-                        type: "IndexExpr",
-                        object: tmpIdent,
-                        index: { type: "NumberLiteral", value: b.index, line: b.line, col: b.col },
-                        line: b.line,
-                        col: b.col,
-                    };
-                statements.push({ type: "VarDecl", kind, name: b.name, init: rhs, line: b.line, col: b.col });
-            }
-            return { type: "DestructureDecl", statements, line: kindTok.line, col: kindTok.col };
-        }
-
-        // Object destructuring: let/const { x, y: py } = expr
-        if (match(TokenType.LBRACE)) {
-            const bindings = [];
-            while (!check(TokenType.RBRACE) && !isAtEnd()) {
-                const keyTok = expect(TokenType.IDENT, "Expected property name in object destructuring");
-                let localName = keyTok.value;
-                let localTok = keyTok;
-                if (match(TokenType.COLON)) {
-                    localTok = expect(TokenType.IDENT, "Expected variable name after ':' in object destructuring");
-                    localName = localTok.value;
-                }
-                bindings.push({ key: keyTok.value, name: localName, line: localTok.line, col: localTok.col });
-                if (!match(TokenType.COMMA)) break;
-            }
-            expect(TokenType.RBRACE, "Expected '}' after object destructuring pattern");
-            expect(TokenType.ASSIGN, "Expected '=' in destructuring declaration");
-            const init = parseAssignment();
-            if (consumeSemi) consumeOptionalSemicolon();
-
-            const tmpName = `__destr_${nextDestrId++}`;
-            const statements = [
-                { type: "VarDecl", kind: "const", name: tmpName, init, line: kindTok.line, col: kindTok.col },
-            ];
-            for (const b of bindings) {
-                const rhs = {
-                    type: "MemberExpr",
-                    object: { type: "Identifier", name: tmpName, line: b.line, col: b.col },
-                    property: b.key,
-                    line: b.line,
-                    col: b.col,
-                };
-                statements.push({ type: "VarDecl", kind, name: b.name, init: rhs, line: b.line, col: b.col });
-            }
-            return { type: "DestructureDecl", statements, line: kindTok.line, col: kindTok.col };
-        }
 
         const decls = [];
         do {
-            const nameTok = expect(TokenType.IDENT, `Expected variable name after '${kind}'`);
+            const pat = parseBindingPattern();
             let init = null;
             if (match(TokenType.ASSIGN)) {
                 init = parseAssignment();
             } else if (kind === "const") {
-                throw new ParseError("Missing initializer in 'const' declaration", nameTok.line, nameTok.col);
+                throw new ParseError("Missing initializer in 'const' declaration", pat.line, pat.col);
+            } else if (pat.type !== "IdentPattern") {
+                throw new ParseError("Missing initializer in destructuring declaration", pat.line, pat.col);
             }
-            decls.push({
-                type: "VarDecl",
-                kind,
-                name: nameTok.value,
-                init,
-                line: nameTok.line,
-                col: nameTok.col,
-            });
+            if (pat.type === "IdentPattern") {
+                decls.push({
+                    type: "VarDecl",
+                    kind,
+                    name: pat.name,
+                    init,
+                    line: pat.line,
+                    col: pat.col,
+                });
+            } else {
+                desugarBinding(pat, init, kind, decls);
+            }
         } while (match(TokenType.COMMA));
 
         if (consumeSemi) {
@@ -869,28 +846,61 @@ export function parse(tokens) {
         const forTok = expect(TokenType.FOR, "Expected 'for'");
         expect(TokenType.LPAREN, "Expected '(' after 'for'");
 
-        // Check for: for (var/let/const x of iterable)
+        // Check for: for (var/let/const <pattern> of iterable)
         if (
             (check(TokenType.VAR) || check(TokenType.LET) || check(TokenType.CONST)) &&
-            peek(1).type === TokenType.IDENT &&
-            peek(2).type === TokenType.IDENT &&
-            peek(2).value === "of"
+            (peek(1).type === TokenType.IDENT || peek(1).type === TokenType.LBRACKET || peek(1).type === TokenType.LBRACE)
         ) {
+            const savedPos = pos;
+            const savedDestrId = nextDestrId;
             const kindTok = advance();
-            const nameTok = advance();
-            advance(); // "of"
-            const iterable = parseExpression();
-            expect(TokenType.RPAREN, "Expected ')' after 'for...of' clause");
-            const body = parseStatement();
-            return {
-                type: "ForOfStmt",
-                kind: kindTok.value,
-                name: nameTok.value,
-                iterable,
-                body,
-                line: forTok.line,
-                col: forTok.col,
-            };
+            let pat = null;
+            try {
+                pat = parseBindingPattern();
+            } catch {
+                pos = savedPos;
+                nextDestrId = savedDestrId;
+                pat = null;
+            }
+            if (pat !== null && check(TokenType.IDENT) && peek().value === "of") {
+                advance(); // "of"
+                const iterable = parseExpression();
+                expect(TokenType.RPAREN, "Expected ')' after 'for...of' clause");
+                const rawBody = parseStatement();
+                if (pat.type === "IdentPattern") {
+                    return {
+                        type: "ForOfStmt",
+                        kind: kindTok.value,
+                        name: pat.name,
+                        iterable,
+                        body: rawBody,
+                        line: forTok.line,
+                        col: forTok.col,
+                    };
+                }
+                const tmpName = `__forof_${nextDestrId++}`;
+                const prelude = [];
+                desugarBinding(
+                    pat,
+                    { type: "Identifier", name: tmpName, line: pat.line, col: pat.col },
+                    kindTok.value,
+                    prelude
+                );
+                const body = rawBody.type === "BlockStmt"
+                    ? { ...rawBody, body: [...prelude, ...rawBody.body] }
+                    : { type: "BlockStmt", body: [...prelude, rawBody], line: rawBody.line, col: rawBody.col };
+                return {
+                    type: "ForOfStmt",
+                    kind: "const",
+                    name: tmpName,
+                    iterable,
+                    body,
+                    line: forTok.line,
+                    col: forTok.col,
+                };
+            }
+            pos = savedPos;
+            nextDestrId = savedDestrId;
         }
 
         // Init clause
@@ -1072,11 +1082,23 @@ export function parse(tokens) {
         let catchParam = null;
         let handler = null;
         if (match(TokenType.CATCH)) {
+            const catchPrelude = [];
             if (match(TokenType.LPAREN)) {
-                catchParam = expect(TokenType.IDENT, "Expected catch parameter name").value;
+                const pat = parseBindingPattern();
                 expect(TokenType.RPAREN, "Expected ')' after catch parameter");
+                if (pat.type === "IdentPattern") {
+                    catchParam = pat.name;
+                } else {
+                    catchParam = `__catch_${nextDestrId++}`;
+                    desugarBinding(
+                        pat,
+                        { type: "Identifier", name: catchParam, line: pat.line, col: pat.col },
+                        "const",
+                        catchPrelude
+                    );
+                }
             }
-            handler = parseBlockStmt();
+            handler = prependPrelude(parseBlockStmt(), catchPrelude);
         }
 
         let finalizer = null;

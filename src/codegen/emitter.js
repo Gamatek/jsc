@@ -2285,6 +2285,9 @@ export function createFunctionEmitter(
             }
 
             case "TernaryExpr": {
+                if (expr.alwaysConsequent) return emitExpression(expr.consequent);
+                if (expr.alwaysAlternate) return emitExpression(expr.alternate);
+
                 const isVoid = expr.inferredType === PrimitiveType.VOID;
                 const resPtr = isVoid ? null : emitAlloca(freshName("tern_res"), expr.inferredType);
                 const llvmType = isVoid ? null : toLlvmType(expr.inferredType);
@@ -2298,12 +2301,14 @@ export function createFunctionEmitter(
                 emit(`br i1 ${cond}, label %${thenLabel}, label %${elseLabel}`);
 
                 emitLabel(thenLabel);
-                const thenVal = emitExpression(expr.consequent);
+                const rawThen = emitExpression(expr.consequent);
+                const thenVal = isVoid ? null : emitCoerceValue(rawThen, expr.consequent.inferredType, expr.inferredType);
                 if (!isVoid) emit(`store ${llvmType} ${thenVal}, ptr ${resPtr}, align ${align}`);
                 emit(`br label %${endLabel}`);
 
                 emitLabel(elseLabel);
-                const elseVal = emitExpression(expr.alternate);
+                const rawElse = emitExpression(expr.alternate);
+                const elseVal = isVoid ? null : emitCoerceValue(rawElse, expr.alternate.inferredType, expr.inferredType);
                 if (!isVoid) emit(`store ${llvmType} ${elseVal}, ptr ${resPtr}, align ${align}`);
                 emit(`br label %${endLabel}`);
 
