@@ -25,7 +25,7 @@ function parseArgs(args) {
         verbose: false,
         topErrors: 15,
         svgPath: null,
-        savePath: null,
+        jsonPath: null,
         comparePath: null,
     };
     for (let i = 0; i < args.length; i++) {
@@ -35,7 +35,7 @@ function parseArgs(args) {
         else if (arg === "--verbose" || arg === "-v") opts.verbose = true;
         else if (arg === "--top") opts.topErrors = Number(args[++i]);
         else if (arg === "--svg") opts.svgPath = args[++i];
-        else if (arg === "--save") opts.savePath = args[++i];
+        else if (arg === "--json") opts.jsonPath = args[++i];
         else if (arg === "--compare") opts.comparePath = args[++i];
         else if (arg === "-h" || arg === "--help") {
             console.log(`Usage: node scripts/test262.js [subpath] [options]
@@ -44,8 +44,8 @@ Options:
     --check-only          Run Lexer -> Parser -> Analyzer -> LLVM IR only (fast)
     --limit <N>           Max tests to run (default: 0 = all)
     --top <N>             Number of top failure reasons to show (default: 15)
+    --json <file.json>    Save baseline snapshot for future comparisons
     --svg <file.svg>      Write a transparent SVG dashboard
-    --save <file.json>    Save baseline snapshot for future comparisons
     --compare <file.json> Compare current run against a saved baseline
     -v, --verbose         Print each failing test file and error
 `);
@@ -261,7 +261,7 @@ function main() {
         console.log(`\nSVG dashboard saved to: ${opts.svgPath}`);
     }
 
-    if (opts.savePath) {
+    if (opts.jsonPath) {
         const payload = buildSnapshot({
             subpath: opts.subpath,
             mode,
@@ -286,9 +286,9 @@ function main() {
             patternCounts,
             reasonCounts,
         });
-        fs.mkdirSync(path.dirname(path.resolve(opts.savePath)), { recursive: true });
-        fs.writeFileSync(opts.savePath, JSON.stringify(payload, null, 2), "utf8");
-        console.log(`Baseline saved to: ${opts.savePath}`);
+        fs.mkdirSync(path.dirname(path.resolve(opts.jsonPath)), { recursive: true });
+        fs.writeFileSync(opts.jsonPath, JSON.stringify(payload, null, 2), "utf8");
+        console.log(`Baseline saved to: ${opts.jsonPath}`);
     }
 }
 
