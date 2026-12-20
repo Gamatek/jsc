@@ -133,6 +133,16 @@ describe("arrays", () => {
             console.log(nums);
             const copy = Array.from(nums, x => x + 1);
             console.log(copy);
+
+            // Sized new Array(n) with function parameter (deferred mode inference)
+            function makeFilled(n, val) {
+                return new Array(n).fill(val);
+            }
+            function wrapOne(x) {
+                return new Array(x);
+            }
+            console.log(makeFilled(5, 7), makeFilled(3, 9));
+            console.log(wrapOne("only"));
         `);
     });
 });

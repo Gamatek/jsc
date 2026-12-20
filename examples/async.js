@@ -15,7 +15,7 @@ async function fetchScore(user, ms) {
 async function main() {
     console.log("Starting...");
 
-    const names = ["Ada", "Grace", "Linus"];
+    const names = ["Ada", "Grace", "Leon"];
     let total = 0;
 
     for (const name of names) {

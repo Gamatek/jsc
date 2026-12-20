@@ -40,4 +40,34 @@ describe("compiler async & cross-compile paths", () => {
             cleanupTempDir(tempDir);
         }
     });
+
+    test("incremental build cache in build/.cache skips recompilation and invalidates on edits", { skip: !hasToolchain }, async () => {
+        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-cache-test-"));
+        const depFile = path.join(tempDir, "dep.js");
+        const entryFile = path.join(tempDir, "main.js");
+        const outFile = path.join(tempDir, "build", "debug", "app");
+        try {
+            fs.writeFileSync(depFile, 'export const msg = "v1";\n', "utf8");
+            fs.writeFileSync(entryFile, 'import { msg } from "./dep.js";\nconsole.log(msg);\n', "utf8");
+
+            const first = await compileFileAsync({ inputPath: entryFile, outputPath: outFile, optLevel: "O0" });
+            assert.equal(first.cached, false);
+            assert.equal(fs.existsSync(path.join(tempDir, "build", ".cache")), true);
+            assert.equal(spawnSync(first.outputPath, [], { encoding: "utf8" }).stdout.trim(), "v1");
+
+            // Unchanged -> instant cache hit, zero linking
+            const second = await compileFileAsync({ inputPath: entryFile, outputPath: outFile, optLevel: "O0" });
+            assert.equal(second.cached, true);
+            assert.equal(second.timings.linkMs, 0);
+            assert.equal(spawnSync(second.outputPath, [], { encoding: "utf8" }).stdout.trim(), "v1");
+
+            // Edit imported dependency -> cache invalidated automatically
+            fs.writeFileSync(depFile, 'export const msg = "v2";\n', "utf8");
+            const third = await compileFileAsync({ inputPath: entryFile, outputPath: outFile, optLevel: "O0" });
+            assert.equal(third.cached, false);
+            assert.equal(spawnSync(third.outputPath, [], { encoding: "utf8" }).stdout.trim(), "v2");
+        } finally {
+            cleanupTempDir(tempDir);
+        }
+    });
 });

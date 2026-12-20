@@ -9,7 +9,7 @@ export function createPromiseHelperEmitter(helperDefs) {
         if (hasRejectTrampoline) return "@js_prom_reject_trampoline";
         hasRejectTrampoline = true;
         helperDefs.push([
-            "define void @js_prom_reject_trampoline(ptr %env, ptr %err) {",
+            "define internal void @js_prom_reject_trampoline(ptr %env, ptr %err) {",
             "entry:",
             "    call void @js_promise_reject(ptr %env, ptr %err)",
             "    ret void",
@@ -23,7 +23,7 @@ export function createPromiseHelperEmitter(helperDefs) {
         const lines = [];
         if (valType === PrimitiveType.VOID) {
             lines.push(
-                `define void @${name}(ptr %env) {`,
+                `define internal void @${name}(ptr %env) {`,
                 "entry:",
                 "    call void @js_promise_notify_fulfilled(ptr %env)",
                 "    ret void",
@@ -33,7 +33,7 @@ export function createPromiseHelperEmitter(helperDefs) {
             const llvmType = toLlvmType(valType);
             const align = alignOf(valType);
             lines.push(
-                `define void @${name}(ptr %env, ${llvmType} %val) {`,
+                `define internal void @${name}(ptr %env, ${llvmType} %val) {`,
                 "entry:",
                 "    %slot = call ptr @js_promise_fulfill_slot(ptr %env)",
                 `    store ${llvmType} %val, ptr %slot, align ${align}`,
@@ -50,7 +50,7 @@ export function createPromiseHelperEmitter(helperDefs) {
         const name = `js_prom_fwd_${nextHelperFnId++}`;
         const isVoid = valType === PrimitiveType.VOID;
         const lines = [
-            `define void @${name}(ptr %env) {`,
+            `define internal void @${name}(ptr %env) {`,
             "entry:",
             "    %src_slot = getelementptr inbounds ptr, ptr %env, i64 0",
             "    %src = load ptr, ptr %src_slot, align 8",
@@ -88,7 +88,7 @@ export function createPromiseHelperEmitter(helperDefs) {
         const name = `js_prom_then_${nextHelperFnId++}`;
         const fwdHelper = flattensPromise ? emitForwardHelper(outValType) : null;
         const lines = [
-            `define void @${name}(ptr %env) {`,
+            `define internal void @${name}(ptr %env) {`,
             "entry:",
             "    %p_slot = getelementptr inbounds i8, ptr %env, i64 0",
             "    %p = load ptr, ptr %p_slot, align 8",
@@ -182,7 +182,7 @@ export function createPromiseHelperEmitter(helperDefs) {
         const name = `js_prom_catch_${nextHelperFnId++}`;
         const isVoid = valType === PrimitiveType.VOID;
         const lines = [
-            `define void @${name}(ptr %env) {`,
+            `define internal void @${name}(ptr %env) {`,
             "entry:",
             "    %p_slot = getelementptr inbounds i8, ptr %env, i64 0",
             "    %p = load ptr, ptr %p_slot, align 8",

@@ -32,7 +32,7 @@ export function compileAndRun(source, { esm = false } = {}) {
             fs.writeFileSync(path.join(tempDir, "package.json"), JSON.stringify({ type: "module" }), "utf8");
         }
         fs.writeFileSync(jsFile, source, "utf8");
-        const compiled = compileFile({ inputPath: jsFile, outputPath: outFile });
+        const compiled = compileFile({ inputPath: jsFile, outputPath: outFile, noCache: true });
         return spawnSync(compiled.outputPath, [], { encoding: "utf8" });
     } finally {
         cleanupTempDir(tempDir);
@@ -56,7 +56,7 @@ export function compareWithNode(source, { esm = false, checkStderr = false } = {
         });
         assert.equal(nodeRes.status, 0, `Node.js failed: ${nodeRes.stderr}`);
 
-        const compiled = compileFile({ inputPath: jsFile, outputPath: outFile });
+        const compiled = compileFile({ inputPath: jsFile, outputPath: outFile, noCache: true });
         const nativeRes = spawnSync(compiled.outputPath, [], { encoding: "utf8" });
         assert.equal(nativeRes.status, 0, `Native binary failed: ${nativeRes.stderr}`);
 

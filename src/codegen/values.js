@@ -13,7 +13,10 @@ import {
 } from "./layout.js";
 
 export function createValueHelpers(fn) {
-    const { emit, emitLabel, emitAlloca, freshTemp, freshLabel, freshName, internString } = fn;
+    const {
+        emit, emitLabel, emitAlloca, freshTemp, freshLabel, freshName, internString,
+        emitLoadArrayLen, emitLoadArrayData, emitUncheckedElemPtr,
+    } = fn;
 
     function emitCoerceValue(val, fromType, toType) {
         if (!isNullableType(toType)) return val;
@@ -150,8 +153,7 @@ export function createValueHelpers(fn) {
         }
 
         if (isArrayType(type)) {
-            const len = freshTemp("arr_len");
-            emit(`${len} = call i64 @js_array_length_i64(ptr ${val})`);
+            const len = emitLoadArrayLen(val);
             const isEmpty = freshTemp("arr_empty");
             emit(`${isEmpty} = icmp eq i64 ${len}, 0`);
 
@@ -192,11 +194,11 @@ export function createValueHelpers(fn) {
             emit(`br label %${itemLabel}`);
 
             emitLabel(itemLabel);
-            const elemPtr = freshTemp("peptr");
-            emit(`${elemPtr} = call ptr @js_array_elem_ptr(ptr ${val}, i64 ${curIdx})`);
+            const dataPtr = emitLoadArrayData(val);
+            const elemPtr = emitUncheckedElemPtr(dataPtr, curIdx, type.elem);
             const elemVal = freshTemp("peval");
             const elemLlvm = toLlvmType(type.elem);
-            emit(`${elemVal} = load ${elemLlvm}, ptr ${elemPtr}, align ${alignOf(type.elem)}`);
+            emit(`${elemVal} = load ${elemLlvm}, ptr ${elemPtr}, align ${alignOf(type.elem)}, !tbaa !4`);
             emitPrintValue(elemVal, type.elem, true);
 
             const nextIdx = freshTemp("pnext");
@@ -285,12 +287,13 @@ export function createValueHelpers(fn) {
             return tmp;
         }
         if (isArrayType(type)) {
-            const len = freshTemp("jlen");
-            emit(`${len} = call i64 @js_array_length_i64(ptr ${val})`);
+            const len = emitLoadArrayLen(val);
+            const dataPtr = emitLoadArrayData(val);
+            const sb = freshTemp("jsb");
+            emit(`${sb} = call ptr @js_sb_new(i64 64)`);
+            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("[")})`);
             const idxPtr = emitAlloca(freshName("jidx"), PrimitiveType.STRING);
-            const accPtr = emitAlloca(freshName("jacc"), PrimitiveType.STRING);
             emit(`store i64 0, ptr ${idxPtr}, align 8`);
-            emit(`store ptr ${internString("[")}, ptr ${accPtr}, align 8`);
 
             const condLabel = freshLabel("jarr_cond");
             const bodyLabel = freshLabel("jarr_body");
@@ -312,24 +315,19 @@ export function createValueHelpers(fn) {
             emit(`br i1 ${needSep}, label %${sepLabel}, label %${itemLabel}`);
 
             emitLabel(sepLabel);
-            const a1 = freshTemp("ja1");
-            const a2 = freshTemp("ja2");
-            emit(`${a1} = load ptr, ptr ${accPtr}, align 8`);
-            emit(`${a2} = call ptr @js_string_concat(ptr ${a1}, ptr ${internString(",")})`);
-            emit(`store ptr ${a2}, ptr ${accPtr}, align 8`);
+            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString(",")})`);
             emit(`br label %${itemLabel}`);
 
             emitLabel(itemLabel);
-            const eptr = freshTemp("jeptr");
+            const eptr = emitUncheckedElemPtr(dataPtr, curIdx, type.elem);
             const evalTmp = freshTemp("jeval");
-            emit(`${eptr} = call ptr @js_array_elem_ptr(ptr ${val}, i64 ${curIdx})`);
-            emit(`${evalTmp} = load ${toLlvmType(type.elem)}, ptr ${eptr}, align ${alignOf(type.elem)}`);
-            const itemJson = emitJsonStringify(evalTmp, type.elem);
-            const a3 = freshTemp("ja3");
-            const a4 = freshTemp("ja4");
-            emit(`${a3} = load ptr, ptr ${accPtr}, align 8`);
-            emit(`${a4} = call ptr @js_string_concat(ptr ${a3}, ptr ${itemJson})`);
-            emit(`store ptr ${a4}, ptr ${accPtr}, align 8`);
+            emit(`${evalTmp} = load ${toLlvmType(type.elem)}, ptr ${eptr}, align ${alignOf(type.elem)}, !tbaa !4`);
+            if (type.elem === PrimitiveType.NUMBER) {
+                emit(`call void @js_sb_append_number(ptr ${sb}, double ${evalTmp}, i1 true)`);
+            } else {
+                const itemJson = emitJsonStringify(evalTmp, type.elem);
+                emit(`call void @js_sb_append(ptr ${sb}, ptr ${itemJson})`);
+            }
 
             const nextIdx = freshTemp("jnext");
             emit(`${nextIdx} = add i64 ${curIdx}, 1`);
@@ -337,10 +335,9 @@ export function createValueHelpers(fn) {
             emit(`br label %${condLabel}`);
 
             emitLabel(doneLabel);
-            const a5 = freshTemp("ja5");
+            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("]")})`);
             const res = freshTemp("jarr_out");
-            emit(`${a5} = load ptr, ptr ${accPtr}, align 8`);
-            emit(`${res} = call ptr @js_string_concat(ptr ${a5}, ptr ${internString("]")})`);
+            emit(`${res} = call ptr @js_sb_finish(ptr ${sb})`);
             return res;
         }
         if (isObjectType(type) || isClassType(type)) {
@@ -431,50 +428,128 @@ export function createValueHelpers(fn) {
         throw new Error(`Cannot convert type '${JSON.stringify(type)}' to string`);
     }
 
-    function emitBitwiseBinary(op, lhs, rhs) {
-        const li = freshTemp();
-        const ri = freshTemp();
-        emit(`${li} = call i32 @js_to_int32(double ${lhs})`);
-        emit(`${ri} = call i32 @js_to_int32(double ${rhs})`);
+    function emitToInt32(val) {
+        const lo = freshTemp("i32lo");
+        const hi = freshTemp("i32hi");
+        const inRange = freshTemp("i32ok");
+        const fastLabel = freshLabel("i32_fast");
+        const slowLabel = freshLabel("i32_slow");
+        const doneLabel = freshLabel("i32_done");
 
-        const resI32 = freshTemp();
-        const resF64 = freshTemp();
+        emit(`${lo} = fcmp oge double ${val}, -4611686018427387904.0`);
+        emit(`${hi} = fcmp ole double ${val}, 4611686018427387904.0`);
+        emit(`${inRange} = and i1 ${lo}, ${hi}`);
+        emit(`br i1 ${inRange}, label %${fastLabel}, label %${slowLabel}`);
 
+        emitLabel(fastLabel);
+        const fast64 = freshTemp("i64f");
+        const fastVal = freshTemp("i32f");
+        emit(`${fast64} = fptosi double ${val} to i64`);
+        emit(`${fastVal} = trunc i64 ${fast64} to i32`);
+        emit(`br label %${doneLabel}`);
+
+        emitLabel(slowLabel);
+        const slowVal = freshTemp("i32s");
+        emit(`${slowVal} = call i32 @js_to_int32(double ${val})`);
+        emit(`br label %${doneLabel}`);
+
+        emitLabel(doneLabel);
+        const out = freshTemp("i32");
+        emit(`${out} = phi i32 [ ${fastVal}, %${fastLabel} ], [ ${slowVal}, %${slowLabel} ]`);
+        return out;
+    }
+
+    function emitBitwiseBinaryI32(op, li, ri) {
         if (op === "&") {
-            emit(`${resI32} = and i32 ${li}, ${ri}`);
-            emit(`${resF64} = sitofp i32 ${resI32} to double`);
-            return resF64;
+            const res = freshTemp();
+            emit(`${res} = and i32 ${li}, ${ri}`);
+            return res;
         }
         if (op === "|") {
-            emit(`${resI32} = or i32 ${li}, ${ri}`);
-            emit(`${resF64} = sitofp i32 ${resI32} to double`);
-            return resF64;
+            const res = freshTemp();
+            emit(`${res} = or i32 ${li}, ${ri}`);
+            return res;
         }
         if (op === "^") {
-            emit(`${resI32} = xor i32 ${li}, ${ri}`);
-            emit(`${resF64} = sitofp i32 ${resI32} to double`);
-            return resF64;
+            const res = freshTemp();
+            emit(`${res} = xor i32 ${li}, ${ri}`);
+            return res;
         }
-
         const shiftAmt = freshTemp();
+        const res = freshTemp();
         emit(`${shiftAmt} = and i32 ${ri}, 31`);
-
         if (op === "<<") {
-            emit(`${resI32} = shl i32 ${li}, ${shiftAmt}`);
-            emit(`${resF64} = sitofp i32 ${resI32} to double`);
-            return resF64;
+            emit(`${res} = shl i32 ${li}, ${shiftAmt}`);
+            return res;
         }
         if (op === ">>") {
-            emit(`${resI32} = ashr i32 ${li}, ${shiftAmt}`);
-            emit(`${resF64} = sitofp i32 ${resI32} to double`);
-            return resF64;
+            emit(`${res} = ashr i32 ${li}, ${shiftAmt}`);
+            return res;
         }
         if (op === ">>>") {
-            emit(`${resI32} = lshr i32 ${li}, ${shiftAmt}`);
-            emit(`${resF64} = uitofp i32 ${resI32} to double`);
-            return resF64;
+            emit(`${res} = lshr i32 ${li}, ${shiftAmt}`);
+            return res;
         }
         throw new Error(`Unsupported bitwise operator: ${op}`);
+    }
+
+    function emitExprAsInt32(expr) {
+        if (expr.type === "NumberLiteral") {
+            return String(expr.value | 0);
+        }
+        if (expr.type === "Identifier" && expr.symbol) {
+            if (fn.i32Symbols?.has(expr.symbol)) {
+                const ptr = fn.emitSymPtr(expr.symbol);
+                const tmp = freshTemp("v32");
+                emit(`${tmp} = load i32, ptr ${ptr}, align 4`);
+                return tmp;
+            }
+            if (fn.i64Symbols?.has(expr.symbol)) {
+                const ptr = fn.emitSymPtr(expr.symbol);
+                const v64 = freshTemp("v64");
+                const v32 = freshTemp("v32");
+                emit(`${v64} = load i64, ptr ${ptr}, align 8`);
+                emit(`${v32} = trunc i64 ${v64} to i32`);
+                return v32;
+            }
+        }
+        if (expr.type === "UnaryExpr" && expr.operator === "~") {
+            const a = emitExprAsInt32(expr.argument);
+            const tmp = freshTemp("bnot");
+            emit(`${tmp} = xor i32 ${a}, -1`);
+            return tmp;
+        }
+        if (expr.type === "UnaryExpr" && expr.operator === "-" && expr.argument.type === "NumberLiteral") {
+            return String((-expr.argument.value) | 0);
+        }
+        if (expr.type === "BinaryExpr") {
+            const op = expr.operator;
+            if (op === "|" && expr.right.type === "NumberLiteral" && (expr.right.value | 0) === 0) {
+                return emitExprAsInt32(expr.left);
+            }
+            if (op === "|" && expr.left.type === "NumberLiteral" && (expr.left.value | 0) === 0) {
+                return emitExprAsInt32(expr.right);
+            }
+            if (op === "&" || op === "|" || op === "^" || op === "<<" || op === ">>" || op === ">>>") {
+                const li = emitExprAsInt32(expr.left);
+                const ri = emitExprAsInt32(expr.right);
+                return emitBitwiseBinaryI32(op, li, ri);
+            }
+        }
+        return emitToInt32(fn.emitExpression(expr));
+    }
+
+    function emitBitwiseBinary(op, lhs, rhs) {
+        const li = emitToInt32(lhs);
+        const ri = emitToInt32(rhs);
+        const resI32 = emitBitwiseBinaryI32(op, li, ri);
+        const resF64 = freshTemp();
+        if (op === ">>>") {
+            emit(`${resF64} = uitofp i32 ${resI32} to double`);
+        } else {
+            emit(`${resF64} = sitofp i32 ${resI32} to double`);
+        }
+        return resF64;
     }
 
     return {
@@ -485,6 +560,9 @@ export function createValueHelpers(fn) {
         emitKeyToBits,
         emitJsonStringify,
         emitToString,
+        emitToInt32,
+        emitExprAsInt32,
+        emitBitwiseBinaryI32,
         emitBitwiseBinary,
     };
 }

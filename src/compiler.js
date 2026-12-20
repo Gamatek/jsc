@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,7 @@ import { parse } from "./parser.js";
 import { analyze } from "./analyzer.js";
 import { generateLLVM } from "./codegen.js";
 import { bundleEntryFile } from "./bundler.js";
+import { checkBuildCache, getRuntimeCacheDir, writeBuildCache } from "./cache.js";
 import {
     DIRECT_DEFAULT_OPT_LEVEL,
     TOOLCHAIN_CANDIDATES,
@@ -20,12 +22,97 @@ import {
 export { resolveTarget };
 
 const RUNTIME_DIR = fileURLToPath(new URL("../runtime", import.meta.url));
+const toolchainVersionCache = new Map();
 
 export function getRuntimeSources() {
     return fs.readdirSync(RUNTIME_DIR)
         .filter((name) => name.endsWith(".c"))
         .sort()
         .map((name) => path.join(RUNTIME_DIR, name));
+}
+
+function getCachedToolchainVersion(toolchain) {
+    if (toolchainVersionCache.has(toolchain.kind)) {
+        return toolchainVersionCache.get(toolchain.kind);
+    }
+    const probe = spawnSync(toolchain.command, toolchain.probeArgs, { encoding: "utf8" });
+    const ver = (probe.stdout || probe.stderr || "").trim().split("\n")[0] || "";
+    toolchainVersionCache.set(toolchain.kind, ver);
+    return ver;
+}
+
+function computeRuntimeCacheKey(toolchain, runtimeSources, compileFlags) {
+    const hash = crypto.createHash("sha256");
+    hash.update(toolchain.kind);
+    hash.update("\0");
+    hash.update(getCachedToolchainVersion(toolchain));
+    hash.update("\0");
+    hash.update(compileFlags.join(" "));
+    const headerPath = path.join(RUNTIME_DIR, "runtime.h");
+    if (fs.existsSync(headerPath)) {
+        hash.update("\0runtime.h\0");
+        hash.update(fs.readFileSync(headerPath));
+    }
+    for (const src of runtimeSources) {
+        hash.update(`\0${path.basename(src)}\0`);
+        hash.update(fs.readFileSync(src));
+    }
+    return hash.digest("hex").slice(0, 16);
+}
+
+function ensureRuntimeObjectsSync(toolchain, runtimeSources, compileFlags, runtimeCacheDir) {
+    const key = computeRuntimeCacheKey(toolchain, runtimeSources, compileFlags);
+    const dir = path.join(runtimeCacheDir, key);
+    fs.mkdirSync(dir, { recursive: true });
+
+    const objPaths = [];
+    for (const src of runtimeSources) {
+        const name = path.parse(src).name;
+        const objPath = path.join(dir, `${name}.o`);
+        if (!fs.existsSync(objPath)) {
+            const tmpObj = path.join(dir, `${name}.${process.pid}.${Math.random().toString(36).slice(2)}.o`);
+            const res = spawnSync(toolchain.command, [...compileFlags, "-c", src, "-o", tmpObj], { encoding: "utf8" });
+            if (res.error) throw res.error;
+            if (res.status !== 0) {
+                try { fs.rmSync(tmpObj, { force: true }); } catch { /* ignore */ }
+                throw new Error(`Runtime compile failed (${name}.c):\n${(res.stderr || res.stdout || "").trim()}`);
+            }
+            try {
+                fs.renameSync(tmpObj, objPath);
+            } catch {
+                try { fs.rmSync(tmpObj, { force: true }); } catch { /* ignore */ }
+                if (!fs.existsSync(objPath)) throw new Error(`Failed to cache runtime object '${objPath}'`);
+            }
+        }
+        objPaths.push(objPath);
+    }
+    return objPaths;
+}
+
+async function ensureRuntimeObjectsAsync(toolchain, runtimeSources, compileFlags, runtimeCacheDir) {
+    const key = computeRuntimeCacheKey(toolchain, runtimeSources, compileFlags);
+    const dir = path.join(runtimeCacheDir, key);
+    fs.mkdirSync(dir, { recursive: true });
+
+    const objPaths = runtimeSources.map((src) => path.join(dir, `${path.parse(src).name}.o`));
+    await Promise.all(runtimeSources.map(async (src, i) => {
+        const objPath = objPaths[i];
+        if (fs.existsSync(objPath)) return;
+        const name = path.parse(src).name;
+        const tmpObj = path.join(dir, `${name}.${process.pid}.${Math.random().toString(36).slice(2)}.o`);
+        const res = await runCommandAsync(toolchain.command, [...compileFlags, "-c", src, "-o", tmpObj]);
+        if (res.status !== 0) {
+            try { fs.rmSync(tmpObj, { force: true }); } catch { /* ignore */ }
+            throw new Error(`Runtime compile failed (${name}.c):\n${(res.stderr || res.stdout || "").trim()}`);
+        }
+        try {
+            fs.renameSync(tmpObj, objPath);
+        } catch {
+            try { fs.rmSync(tmpObj, { force: true }); } catch { /* ignore */ }
+            if (!fs.existsSync(objPath)) throw new Error(`Failed to cache runtime object '${objPath}'`);
+        }
+    }));
+    return objPaths;
 }
 
 /**
@@ -215,28 +302,47 @@ function prepareBackend({
 
     fs.mkdirSync(path.dirname(path.resolve(finalOutput)), { recursive: true });
 
-    const args = [...toolchain.prefixArgs, `-${optLevel}`, "-Wno-override-module"];
-    if (strip) {
-        args.push("-s");
+    const compileFlags = [...toolchain.prefixArgs, `-${optLevel}`, "-fno-math-errno"];
+    if (optLevel === "O3" && !resolvedTarget) {
+        if (process.arch === "x64") {
+            compileFlags.push("-march=native");
+        } else if (process.arch === "arm64") {
+            compileFlags.push("-mcpu=native");
+        }
+    }
+    if (optLevel === "O3" && !isWindowsBinary && toolchain.kind === "zig") {
+        compileFlags.push("-flto");
     }
     if (resolvedTarget) {
         if (toolchain.targetFlag === "separate") {
-            args.push("-target", resolvedTarget);
+            compileFlags.push("-target", resolvedTarget);
         } else {
-            args.push(`--target=${resolvedTarget}`);
+            compileFlags.push(`--target=${resolvedTarget}`);
         }
+    }
+
+    const args = [...compileFlags, "-Wno-override-module"];
+    if (strip) {
+        args.push("-s");
     }
 
     const toolLabel = toolchain.kind === "zig" ? "zig cc" : toolchain.command;
     const linkLabel = `${toolLabel} -${optLevel}${strip ? " -s" : ""}`;
 
     const extraLibs = !isWindowsBinary && toolchain.kind === "clang" ? ["-lm"] : [];
+    const toolchainVersion = getCachedToolchainVersion(toolchain);
+    const runtimeKey = computeRuntimeCacheKey(toolchain, runtimeSources, compileFlags);
+    const runtimeCacheDir = getRuntimeCacheDir(finalOutput, inputPath);
 
     return {
         finalOutput,
         toolchain,
+        toolchainVersion,
         resolvedTarget,
         runtimeSources,
+        runtimeKey,
+        runtimeCacheDir,
+        compileFlags,
         baseArgs: args,
         extraLibs,
         linkLabel,
@@ -268,12 +374,13 @@ export function compileFile({
     keepIR = false,
     strip = false,
     optLevel = DIRECT_DEFAULT_OPT_LEVEL,
+    noCache = false,
     onStage = null,
 }) {
     const tStart = performance.now();
-    const fe = compileFrontend(inputPath, onStage);
 
     if (emitIR) {
+        const fe = compileFrontend(inputPath, onStage);
         return {
             ir: fe.ir,
             irBytes: fe.irBytes,
@@ -281,6 +388,7 @@ export function compileFile({
             moduleCount: fe.moduleCount,
             moduleFiles: fe.moduleFiles,
             strip,
+            cached: false,
             outputPath: null,
             toolchain: null,
             timings: {
@@ -294,6 +402,33 @@ export function compileFile({
     }
 
     const be = prepareBackend({ inputPath, outputPath, target, strip, optLevel });
+    if (!noCache && fs.existsSync(inputPath)) {
+        const hit = checkBuildCache({
+            entryPath: inputPath,
+            outputPath: be.finalOutput,
+            keepIR,
+            toolchainKind: be.toolchain.kind,
+            toolchainVersion: be.toolchainVersion,
+            optLevel,
+            strip,
+            target: be.resolvedTarget,
+            runtimeKey: be.runtimeKey,
+        });
+        if (hit) {
+            return {
+                ...hit,
+                timings: {
+                    bundleMs: 0,
+                    analyzeMs: 0,
+                    codegenMs: 0,
+                    linkMs: 0,
+                    totalMs: performance.now() - tStart,
+                },
+            };
+        }
+    }
+
+    const fe = compileFrontend(inputPath, onStage);
     const tempDir = keepIR
         ? path.dirname(path.resolve(be.finalOutput))
         : fs.mkdtempSync(path.join(os.tmpdir(), "jsc-"));
@@ -306,7 +441,8 @@ export function compileFile({
         onStage?.("link", { linkLabel: be.linkLabel, toolchain: be.toolchain.kind });
 
         const tLink = performance.now();
-        const args = [...be.baseArgs, irFilePath, ...be.runtimeSources, ...be.extraLibs, "-o", be.finalOutput];
+        const runtimeObjs = ensureRuntimeObjectsSync(be.toolchain, be.runtimeSources, be.compileFlags, be.runtimeCacheDir);
+        const args = [...be.baseArgs, irFilePath, ...runtimeObjs, ...be.extraLibs, "-o", be.finalOutput];
         const result = spawnSync(be.toolchain.command, args, { encoding: "utf8" });
         const linkMs = performance.now() - tLink;
 
@@ -317,6 +453,23 @@ export function compileFile({
         }
 
         const binaryBytes = fs.statSync(be.finalOutput).size;
+        if (!noCache) {
+            writeBuildCache({
+                entryPath: inputPath,
+                outputPath: be.finalOutput,
+                moduleFiles: fe.moduleFiles,
+                moduleCount: fe.moduleCount,
+                binaryBytes,
+                irBytes: fe.irBytes,
+                irLines: fe.irLines,
+                toolchainKind: be.toolchain.kind,
+                toolchainVersion: be.toolchainVersion,
+                optLevel,
+                strip,
+                target: be.resolvedTarget,
+                runtimeKey: be.runtimeKey,
+            });
+        }
         return {
             ir: fe.ir,
             irBytes: fe.irBytes,
@@ -325,6 +478,7 @@ export function compileFile({
             moduleCount: fe.moduleCount,
             moduleFiles: fe.moduleFiles,
             strip,
+            cached: false,
             binaryBytes,
             outputPath: be.finalOutput,
             toolchain: be.toolchain.kind,
@@ -353,12 +507,13 @@ export async function compileFileAsync({
     keepIR = false,
     strip = false,
     optLevel = DIRECT_DEFAULT_OPT_LEVEL,
+    noCache = false,
     onStage = null,
 }) {
     const tStart = performance.now();
-    const fe = compileFrontend(inputPath, onStage);
 
     if (emitIR) {
+        const fe = compileFrontend(inputPath, onStage);
         return {
             ir: fe.ir,
             irBytes: fe.irBytes,
@@ -366,6 +521,7 @@ export async function compileFileAsync({
             moduleCount: fe.moduleCount,
             moduleFiles: fe.moduleFiles,
             strip,
+            cached: false,
             outputPath: null,
             toolchain: null,
             timings: {
@@ -379,6 +535,33 @@ export async function compileFileAsync({
     }
 
     const be = prepareBackend({ inputPath, outputPath, target, strip, optLevel });
+    if (!noCache && fs.existsSync(inputPath)) {
+        const hit = checkBuildCache({
+            entryPath: inputPath,
+            outputPath: be.finalOutput,
+            keepIR,
+            toolchainKind: be.toolchain.kind,
+            toolchainVersion: be.toolchainVersion,
+            optLevel,
+            strip,
+            target: be.resolvedTarget,
+            runtimeKey: be.runtimeKey,
+        });
+        if (hit) {
+            return {
+                ...hit,
+                timings: {
+                    bundleMs: 0,
+                    analyzeMs: 0,
+                    codegenMs: 0,
+                    linkMs: 0,
+                    totalMs: performance.now() - tStart,
+                },
+            };
+        }
+    }
+
+    const fe = compileFrontend(inputPath, onStage);
     const tempDir = keepIR
         ? path.dirname(path.resolve(be.finalOutput))
         : fs.mkdtempSync(path.join(os.tmpdir(), "jsc-"));
@@ -391,7 +574,8 @@ export async function compileFileAsync({
         onStage?.("link", { linkLabel: be.linkLabel, toolchain: be.toolchain.kind });
 
         const tLink = performance.now();
-        const args = [...be.baseArgs, irFilePath, ...be.runtimeSources, ...be.extraLibs, "-o", be.finalOutput];
+        const runtimeObjs = await ensureRuntimeObjectsAsync(be.toolchain, be.runtimeSources, be.compileFlags, be.runtimeCacheDir);
+        const args = [...be.baseArgs, irFilePath, ...runtimeObjs, ...be.extraLibs, "-o", be.finalOutput];
         const result = await runCommandAsync(be.toolchain.command, args);
         const linkMs = performance.now() - tLink;
 
@@ -401,6 +585,23 @@ export async function compileFileAsync({
         }
 
         const binaryBytes = fs.statSync(be.finalOutput).size;
+        if (!noCache) {
+            writeBuildCache({
+                entryPath: inputPath,
+                outputPath: be.finalOutput,
+                moduleFiles: fe.moduleFiles,
+                moduleCount: fe.moduleCount,
+                binaryBytes,
+                irBytes: fe.irBytes,
+                irLines: fe.irLines,
+                toolchainKind: be.toolchain.kind,
+                toolchainVersion: be.toolchainVersion,
+                optLevel,
+                strip,
+                target: be.resolvedTarget,
+                runtimeKey: be.runtimeKey,
+            });
+        }
         return {
             ir: fe.ir,
             irBytes: fe.irBytes,
@@ -409,6 +610,7 @@ export async function compileFileAsync({
             moduleCount: fe.moduleCount,
             moduleFiles: fe.moduleFiles,
             strip,
+            cached: false,
             binaryBytes,
             outputPath: be.finalOutput,
             toolchain: be.toolchain.kind,

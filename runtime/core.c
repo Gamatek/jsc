@@ -25,13 +25,64 @@ void js_init_console(void) {
 
 // ==================== Memory ====================
 
-void *js_alloc(int64_t size) {
-    void *ptr = calloc(1, (size_t)(size > 0 ? size : 1));
-    if (ptr == NULL) {
+#define JS_ARENA_BLOCK_SIZE (1024 * 1024)
+
+uint8_t *js_arena_cur = NULL;
+uint8_t *js_arena_end = NULL;
+
+void *js_alloc_slow(int64_t size) {
+    size_t n = (size_t)(size > 0 ? size : 1);
+    size_t aligned = (n + 7u) & ~(size_t)7u;
+    if (aligned > JS_ARENA_BLOCK_SIZE / 4) {
+        void *ptr = calloc(1, n);
+        if (ptr == NULL) {
+            fputs("Fatal: out of memory in js_alloc\n", stderr);
+            exit(1);
+        }
+        return ptr;
+    }
+    uint8_t *block = (uint8_t *)calloc(1, JS_ARENA_BLOCK_SIZE);
+    if (block == NULL) {
         fputs("Fatal: out of memory in js_alloc\n", stderr);
         exit(1);
     }
-    return ptr;
+    js_arena_cur = block + aligned;
+    js_arena_end = block + JS_ARENA_BLOCK_SIZE;
+    return (void *)block;
+}
+
+void *js_alloc(int64_t size) {
+    size_t n = (size_t)(size > 0 ? size : 1);
+    size_t aligned = (n + 7u) & ~(size_t)7u;
+    if (js_arena_cur != NULL && (size_t)(js_arena_end - js_arena_cur) >= aligned) {
+        void *ptr = (void *)js_arena_cur;
+        js_arena_cur += aligned;
+        return ptr;
+    }
+    return js_alloc_slow(size);
+}
+
+size_t js_i64_to_buf(int64_t val, char *buf) {
+    if (val == 0) {
+        buf[0] = '0';
+        buf[1] = '\0';
+        return 1;
+    }
+    char tmp[24];
+    size_t pos = 0;
+    bool neg = val < 0;
+    uint64_t u = neg ? ((uint64_t)(-(val + 1)) + 1ULL) : (uint64_t)val;
+    while (u > 0) {
+        tmp[pos++] = (char)('0' + (u % 10ULL));
+        u /= 10ULL;
+    }
+    size_t out_len = 0;
+    if (neg) buf[out_len++] = '-';
+    while (pos > 0) {
+        buf[out_len++] = tmp[--pos];
+    }
+    buf[out_len] = '\0';
+    return out_len;
 }
 
 // ==================== Console Output ====================
@@ -61,7 +112,9 @@ void js_print_number(double value) {
         return;
     }
     if (fabs(value) <= 9007199254740991.0 && trunc(value) == value) {
-        fprintf(out, "%lld", (long long)value);
+        char buf[32];
+        size_t len = js_i64_to_buf((int64_t)value, buf);
+        fwrite(buf, 1, len, out);
         return;
     }
     fprintf(out, "%.15g", value);
@@ -97,6 +150,9 @@ void js_print_newline(void) {
 // ==================== Type Conversions ====================
 
 int32_t js_to_int32(double value) {
+    if (value >= -4611686018427387904.0 && value <= 4611686018427387904.0) {
+        return (int32_t)(int64_t)value;
+    }
     if (!isfinite(value) || value == 0.0) {
         return 0;
     }
@@ -111,24 +167,29 @@ int32_t js_to_int32(double value) {
 
 char *js_number_to_string(double value) {
     char buf[64];
+    size_t len;
     if (isnan(value)) {
-        strcpy(buf, "NaN");
+        memcpy(buf, "NaN", 4);
+        len = 3;
     } else if (isinf(value)) {
-        strcpy(buf, value < 0 ? "-Infinity" : "Infinity");
+        if (value < 0) {
+            memcpy(buf, "-Infinity", 10);
+            len = 9;
+        } else {
+            memcpy(buf, "Infinity", 9);
+            len = 8;
+        }
     } else if (value == 0.0) {
-        strcpy(buf, "0");
+        buf[0] = '0';
+        buf[1] = '\0';
+        len = 1;
     } else if (fabs(value) <= 9007199254740991.0 && trunc(value) == value) {
-        snprintf(buf, sizeof(buf), "%lld", (long long)value);
+        len = js_i64_to_buf((int64_t)value, buf);
     } else {
-        snprintf(buf, sizeof(buf), "%.15g", value);
+        len = (size_t)snprintf(buf, sizeof(buf), "%.15g", value);
     }
 
-    size_t len = strlen(buf);
-    char *out = (char *)malloc(len + 1);
-    if (out == NULL) {
-        fputs("Fatal: out of memory in js_number_to_string\n", stderr);
-        exit(1);
-    }
+    char *out = (char *)js_alloc((int64_t)(len + 1));
     memcpy(out, buf, len + 1);
     return out;
 }

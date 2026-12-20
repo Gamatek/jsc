@@ -66,7 +66,7 @@ describe("CLI argument parser & commands", () => {
         const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-cli-project-"));
         const ext = process.platform === "win32" ? ".exe" : "";
         try {
-            // Standalone file outside a project: runs without creating build/
+            // Standalone file outside a project: caches inside build/.cache without creating build/debug
             const jsFile = path.join(standaloneDir, "hello.js");
             fs.writeFileSync(jsFile, 'console.log("hello-standalone");\n', "utf8");
 
@@ -77,7 +77,8 @@ describe("CLI argument parser & commands", () => {
             const standaloneRes = spawnSync(process.execPath, [JSC_BIN, "-C", standaloneDir, "r", "hello.js", "--color=never"], { encoding: "utf8" });
             assert.equal(standaloneRes.status, 0, standaloneRes.stderr);
             assert.equal(standaloneRes.stdout.replace(/\r\n/g, "\n"), "hello-standalone\n");
-            assert.equal(fs.existsSync(path.join(standaloneDir, "build")), false);
+            assert.equal(fs.existsSync(path.join(standaloneDir, "build", "debug")), false);
+            assert.equal(fs.existsSync(path.join(standaloneDir, "build", ".cache")), true);
 
             // Missing file must fail immediately
             const missingRes = spawnSync(process.execPath, [JSC_BIN, "-C", standaloneDir, "r", "nope.js", "--color=never"], { encoding: "utf8" });

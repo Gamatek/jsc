@@ -39,10 +39,10 @@ test("generates LLVM IR for recursive function (Fibonacci)", () => {
         console.log(fib(10));
     `);
 
-    assert.match(ir, /define double @js_fn_fib\(ptr %env, double %param_0\)/);
-    assert.match(ir, /fcmp ole double %t\d+, 1\.0/);
-    assert.match(ir, /call double @js_fn_fib\(ptr null, double %t\d+\)/);
-    assert.match(ir, /call double @js_fn_fib\(ptr null, double 10\.0\)/);
+    assert.match(ir, /define internal fastcc i64 @js_fn_fib\(i64 %param_0\)/);
+    assert.match(ir, /icmp sle i64 %t\d+, 1/);
+    assert.match(ir, /call fastcc i64 @js_fn_fib\(i64 %t\d+\)/);
+    assert.match(ir, /call fastcc i64 @js_fn_fib\(i64 10\)/);
 });
 
 test("generates UTF-8 string constants and string concatenation calls", () => {

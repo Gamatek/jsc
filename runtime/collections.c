@@ -51,9 +51,13 @@ static void js_map_alloc_table(JSMap *m, int64_t cap) {
     m->capacity = cap;
     m->size = 0;
     m->used = 0;
-    m->states = (uint8_t *)js_alloc(cap);
-    m->keys = (uint64_t *)js_alloc(cap * 8);
-    m->values = m->val_size > 0 ? (uint8_t *)js_alloc(cap * m->val_size) : NULL;
+    m->states = (uint8_t *)calloc(1, (size_t)cap);
+    m->keys = (uint64_t *)calloc(1, (size_t)(cap * 8));
+    m->values = m->val_size > 0 ? (uint8_t *)calloc(1, (size_t)(cap * m->val_size)) : NULL;
+    if (m->states == NULL || m->keys == NULL || (m->val_size > 0 && m->values == NULL)) {
+        fputs("Fatal: out of memory in js_map_alloc_table\n", stderr);
+        exit(1);
+    }
 }
 
 JSMap *js_map_new(int64_t key_kind, int64_t val_size) {

@@ -32,6 +32,17 @@ export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
                 expr.arrayCtorMode = "sized";
                 return ctx.setNodeType(expr, { kind: "Array", elem: elemType });
             }
+            if (resolvedArg.kind === "TypeVar") {
+                expr.arrayCtorMode = "deferred";
+                constraints.push({
+                    kind: "DeferredArrayCtor",
+                    argType,
+                    elemType,
+                    expr,
+                    node: expr.args[0],
+                });
+                return ctx.setNodeType(expr, { kind: "Array", elem: elemType });
+            }
             unify(elemType, argType, expr.args[0]);
             expr.arrayCtorMode = "elements";
             return ctx.setNodeType(expr, { kind: "Array", elem: elemType });

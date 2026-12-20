@@ -32,7 +32,11 @@ typedef struct JSPromise JSPromise;
 typedef void (*JSTryBodyFn)(void *env);
 
 // core.c
+extern uint8_t *js_arena_cur;
+extern uint8_t *js_arena_end;
 void *js_alloc(int64_t size);
+void *js_alloc_slow(int64_t size);
+size_t js_i64_to_buf(int64_t val, char *buf);
 void js_init_console(void);
 void js_set_stderr(uint8_t enabled);
 void js_print_number(double value);
@@ -54,6 +58,10 @@ char *js_str_dup_len(const char *src, size_t len);
 char *js_string_concat(const char *a, const char *b);
 bool js_string_eq(const char *a, const char *b);
 char *js_json_escape_string(const char *str);
+void *js_sb_new(int64_t initial_cap);
+void js_sb_append(void *sb, const char *str);
+void js_sb_append_number(void *sb, double value, uint8_t json_mode);
+char *js_sb_finish(void *sb);
 
 // array.c
 int64_t js_to_index(double value);
@@ -62,6 +70,7 @@ JSArray *js_array_new_sized(int64_t elem_size, int64_t length);
 JSArray *js_array_concat(JSArray *a, JSArray *b);
 double js_array_length(JSArray *arr);
 int64_t js_array_length_i64(JSArray *arr);
+void js_array_oob(int64_t index, int64_t length);
 void *js_array_elem_ptr(JSArray *arr, int64_t index);
 void *js_array_push_slot(JSArray *arr);
 void *js_array_pop_slot(JSArray *arr);

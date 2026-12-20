@@ -3,6 +3,7 @@ import { alignOf, encodeLlvmString, sizeOf, toLlvmType, zeroValueOf } from "./la
 import { RUNTIME_DECLS } from "./runtime-decls.js";
 import { createPromiseHelperEmitter } from "./promises.js";
 import { createFunctionEmitter } from "./emitter.js";
+import { collectConstInts, findInt32Symbols, findInt64Functions } from "./opt-analysis.js";
 
 /**
  * Generates LLVM IR (.ll) from an analyzed AST.
@@ -28,8 +29,11 @@ export function generateLLVM(analyzed) {
         return name;
     }
 
+    const constInts = collectConstInts(ast);
+    const i32Symbols = findInt32Symbols(ast);
+    const int64Fns = findInt64Functions(ast, constInts);
     const promises = createPromiseHelperEmitter(helperDefs);
-    const modCtx = { internString, promises };
+    const modCtx = { internString, promises, constInts, i32Symbols, int64Fns };
 
     // Mark direct top-level VarDecls (and DestructureDecls) as LLVM globals
     const emittedGlobals = new Set();
@@ -38,10 +42,14 @@ export function generateLLVM(analyzed) {
         if (emittedGlobals.has(sym.uniqueName)) return;
         emittedGlobals.add(sym.uniqueName);
         sym.isGlobal = true;
-        const llvmType = toLlvmType(sym.type);
-        const zero = zeroValueOf(sym.type);
-        const align = alignOf(sym.type);
-        globalDecls.push(`@${sym.uniqueName} = internal global ${llvmType} ${zero}, align ${align}`);
+        if (i32Symbols.has(sym)) {
+            globalDecls.push(`@${sym.uniqueName} = internal global i32 0, align 4`);
+        } else {
+            const llvmType = toLlvmType(sym.type);
+            const zero = zeroValueOf(sym.type);
+            const align = alignOf(sym.type);
+            globalDecls.push(`@${sym.uniqueName} = internal global ${llvmType} ${zero}, align ${align}`);
+        }
     }
     for (const stmt of ast.body) {
         if (stmt.type === "VarDecl") {
@@ -66,6 +74,26 @@ export function generateLLVM(analyzed) {
     }
 
     function emitCompiledFunction(fnInfo, bodyStmts) {
+        const isInt64Fn = int64Fns.has(fnInfo);
+        if (isInt64Fn) {
+            const params = fnInfo.paramSymbols.map((sym, i) => ({
+                sym,
+                argName: `param_${i}`,
+                llvmType: "i64",
+            }));
+            const emitter = createFunctionEmitter(modCtx, fnInfo.llvmName, PrimitiveType.NUMBER, params, false, null, null, true);
+            for (const p of params) {
+                const ptr = emitter.emitAllocaI64(p.sym.uniqueName);
+                emitter.emit(`store i64 %${p.argName}, ptr ${ptr}, align 8`);
+                emitter.registerI64Symbol(p.sym);
+            }
+            for (const bodyStmt of bodyStmts) {
+                emitter.emitStatement(bodyStmt);
+            }
+            functionDefs.push(emitter.finish("i64"));
+            return;
+        }
+
         const params = fnInfo.paramSymbols.map((sym, i) => ({
             sym,
             argName: `param_${i}`,
@@ -86,7 +114,7 @@ export function generateLLVM(analyzed) {
 
             const sigList = ["ptr %env", ...params.map((p) => `${p.llvmType} %${p.argName}`)];
             const wrapLines = [
-                `define ptr @${fnInfo.llvmName}(${sigList.join(", ")}) {`,
+                `define internal ptr @${fnInfo.llvmName}(${sigList.join(", ")}) {`,
                 "entry:",
                 `    %aprom = call ptr @js_promise_new(i64 ${valBytes})`,
                 `    %aframe = call ptr @js_alloc(i64 ${frameOffset})`,
@@ -293,7 +321,19 @@ export function generateLLVM(analyzed) {
         sections.push("", "; Global variables", ...globalDecls);
     }
 
-    sections.push("", "; Functions", functionDefs.join("\n\n"), "");
+    sections.push(
+        "",
+        "; Functions",
+        functionDefs.join("\n\n"),
+        "",
+        "; TBAA metadata",
+        '!0 = !{!"jsc TBAA"}',
+        '!1 = !{!"js_array_hdr", !0, i64 0}',
+        '!2 = !{!"js_array_data", !0, i64 0}',
+        "!3 = !{!1, !1, i64 0}",
+        "!4 = !{!2, !2, i64 0}",
+        ""
+    );
 
     return sections.join("\n");
 }

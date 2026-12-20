@@ -13,7 +13,11 @@ JSArray *js_array_new(int64_t elem_size, int64_t initial_cap) {
     arr->elem_size = elem_size > 0 ? elem_size : 8;
     arr->length = 0;
     arr->capacity = initial_cap > 0 ? initial_cap : 4;
-    arr->data = (uint8_t *)js_alloc(arr->capacity * arr->elem_size);
+    arr->data = (uint8_t *)calloc(1, (size_t)(arr->capacity * arr->elem_size));
+    if (arr->data == NULL) {
+        fputs("Fatal: out of memory in js_array_new\n", stderr);
+        exit(1);
+    }
     return arr;
 }
 
@@ -48,11 +52,15 @@ int64_t js_array_length_i64(JSArray *arr) {
     return arr->length;
 }
 
+void js_array_oob(int64_t index, int64_t length) {
+    fprintf(stderr, "RangeError: array index %lld out of bounds (length %lld)\n",
+            (long long)index, (long long)length);
+    exit(1);
+}
+
 void *js_array_elem_ptr(JSArray *arr, int64_t index) {
     if (index < 0 || index >= arr->length) {
-        fprintf(stderr, "RangeError: array index %lld out of bounds (length %lld)\n",
-                (long long)index, (long long)arr->length);
-        exit(1);
+        js_array_oob(index, arr->length);
     }
     return arr->data + (index * arr->elem_size);
 }

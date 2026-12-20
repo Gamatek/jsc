@@ -15,6 +15,7 @@ import {
 } from "./layout.js";
 import { createValueHelpers } from "./values.js";
 import { emitCallExpr } from "./calls.js";
+import { analyzeI64ForLoop, isSafeIntLiteral } from "./opt-analysis.js";
 
 export function createFunctionEmitter(
     modCtx,
@@ -23,9 +24,10 @@ export function createFunctionEmitter(
     params,
     hasEnv = true,
     asyncPromisePtr = null,
-    asyncInnerReturnType = null
+    asyncInnerReturnType = null,
+    isInt64Fn = false
 ) {
-    const { internString, promises } = modCtx;
+    const { internString, promises, constInts = new Map(), i32Symbols = new Set(), int64Fns = new Set() } = modCtx;
     let nextTemp = 0;
     let nextLabel = 0;
     let blockTerminated = false;
@@ -35,6 +37,7 @@ export function createFunctionEmitter(
     const breakTargets = [];
     const continueTargets = [];
     const labelTargets = new Map();
+    const i64Symbols = new Set();
     let pendingLabels = [];
 
     function freshTemp(prefix = "t") {
@@ -65,6 +68,248 @@ export function createFunctionEmitter(
         return `%${name}`;
     }
 
+    function emitAllocaI64(name) {
+        entryAllocas.push(`    %${name} = alloca i64, align 8`);
+        return `%${name}`;
+    }
+
+    function emitAllocaI32(name) {
+        entryAllocas.push(`    %${name} = alloca i32, align 4`);
+        return `%${name}`;
+    }
+
+    function registerI64Symbol(sym) {
+        i64Symbols.add(sym);
+    }
+
+    function emitInlineAlloc(sizeBytes) {
+        const aligned = ((Math.max(1, sizeBytes) + 7) & ~7);
+        if (aligned > 262144) {
+            const p = freshTemp("alloc");
+            emit(`${p} = call ptr @js_alloc(i64 ${aligned})`);
+            return p;
+        }
+        const cur = freshTemp("acur");
+        const end = freshTemp("aend");
+        const curI = freshTemp("acuri");
+        const endI = freshTemp("aendi");
+        const rem = freshTemp("arem");
+        const ok = freshTemp("aok");
+        const fastLabel = freshLabel("alloc_fast");
+        const slowLabel = freshLabel("alloc_slow");
+        const doneLabel = freshLabel("alloc_done");
+
+        emit(`${cur} = load ptr, ptr @js_arena_cur, align 8`);
+        emit(`${end} = load ptr, ptr @js_arena_end, align 8`);
+        emit(`${curI} = ptrtoint ptr ${cur} to i64`);
+        emit(`${endI} = ptrtoint ptr ${end} to i64`);
+        emit(`${rem} = sub i64 ${endI}, ${curI}`);
+        emit(`${ok} = icmp uge i64 ${rem}, ${aligned}`);
+        emit(`br i1 ${ok}, label %${fastLabel}, label %${slowLabel}`);
+
+        emitLabel(fastLabel);
+        const next = freshTemp("anext");
+        emit(`${next} = getelementptr inbounds i8, ptr ${cur}, i64 ${aligned}`);
+        emit(`store ptr ${next}, ptr @js_arena_cur, align 8`);
+        emit(`br label %${doneLabel}`);
+
+        emitLabel(slowLabel);
+        const slow = freshTemp("aslow");
+        emit(`${slow} = call ptr @js_alloc_slow(i64 ${aligned})`);
+        emit(`br label %${doneLabel}`);
+
+        emitLabel(doneLabel);
+        const out = freshTemp("aptr");
+        emit(`${out} = phi ptr [ ${cur}, %${fastLabel} ], [ ${slow}, %${slowLabel} ]`);
+        return out;
+    }
+
+    function emitInlinePushSlot(arrPtr, elemType) {
+        const lenp = freshTemp("plenp");
+        const capp = freshTemp("pcapp");
+        const len = freshTemp("plen");
+        const cap = freshTemp("pcap");
+        const hasCap = freshTemp("phascap");
+        const fastLabel = freshLabel("push_fast");
+        const slowLabel = freshLabel("push_slow");
+        const doneLabel = freshLabel("push_done");
+
+        emit(`${lenp} = getelementptr inbounds i8, ptr ${arrPtr}, i64 8`);
+        emit(`${capp} = getelementptr inbounds i8, ptr ${arrPtr}, i64 16`);
+        emit(`${len} = load i64, ptr ${lenp}, align 8, !tbaa !3`);
+        emit(`${cap} = load i64, ptr ${capp}, align 8, !tbaa !3`);
+        emit(`${hasCap} = icmp slt i64 ${len}, ${cap}`);
+        emit(`br i1 ${hasCap}, label %${fastLabel}, label %${slowLabel}`);
+
+        emitLabel(fastLabel);
+        const dataPtr = emitLoadArrayData(arrPtr);
+        const fslot = emitUncheckedElemPtr(dataPtr, len, elemType);
+        const nlen = freshTemp("pnlen");
+        emit(`${nlen} = add i64 ${len}, 1`);
+        emit(`store i64 ${nlen}, ptr ${lenp}, align 8, !tbaa !3`);
+        emit(`br label %${doneLabel}`);
+
+        emitLabel(slowLabel);
+        const sslot = freshTemp("psslot");
+        emit(`${sslot} = call ptr @js_array_push_slot(ptr ${arrPtr})`);
+        emit(`br label %${doneLabel}`);
+
+        emitLabel(doneLabel);
+        const slot = freshTemp("pslot");
+        emit(`${slot} = phi ptr [ ${fslot}, %${fastLabel} ], [ ${sslot}, %${slowLabel} ]`);
+        return slot;
+    }
+
+    function emitArrayElemPtrI64(arrPtr, idxI64, elemType) {
+        const len = emitLoadArrayLen(arrPtr);
+        const inBounds = freshTemp("abnd");
+        const oobLabel = freshLabel("arr_oob");
+        const okLabel = freshLabel("arr_ok");
+
+        emit(`${inBounds} = icmp ult i64 ${idxI64}, ${len}`);
+        emit(`br i1 ${inBounds}, label %${okLabel}, label %${oobLabel}`);
+
+        emitLabel(oobLabel);
+        emit(`call void @js_array_oob(i64 ${idxI64}, i64 ${len})`);
+        emit("unreachable");
+
+        emitLabel(okLabel);
+        const dataPtr = emitLoadArrayData(arrPtr);
+        return emitUncheckedElemPtr(dataPtr, idxI64, elemType);
+    }
+
+    function tryEmitExprAsI64(expr, allowMul = false) {
+        if (!expr) return null;
+        if (isSafeIntLiteral(expr)) {
+            return String(expr.value);
+        }
+        if (expr.type === "Identifier" && expr.symbol) {
+            if (i64Symbols.has(expr.symbol)) {
+                const ptr = emitSymPtr(expr.symbol);
+                const tmp = freshTemp();
+                emit(`${tmp} = load i64, ptr ${ptr}, align 8`);
+                return tmp;
+            }
+            if (constInts.has(expr.symbol)) {
+                return String(constInts.get(expr.symbol));
+            }
+            if (i32Symbols.has(expr.symbol)) {
+                const ptr = emitSymPtr(expr.symbol);
+                const v32 = freshTemp("v32");
+                const v64 = freshTemp("v64");
+                emit(`${v32} = load i32, ptr ${ptr}, align 4`);
+                emit(`${v64} = sext i32 ${v32} to i64`);
+                return v64;
+            }
+            return null;
+        }
+        if (expr.type === "MemberExpr" && expr.isArrayLength) {
+            const arrPtr = emitExpression(expr.object);
+            return emitLoadArrayLen(arrPtr);
+        }
+        if (expr.type === "UnaryExpr" && (expr.operator === "-" || expr.operator === "+")) {
+            const a = tryEmitExprAsI64(expr.argument, allowMul);
+            if (a === null) return null;
+            if (expr.operator === "+") return a;
+            const tmp = freshTemp();
+            emit(`${tmp} = sub i64 0, ${a}`);
+            return tmp;
+        }
+        if (expr.type === "CallExpr" && expr.fnInfo && int64Fns.has(expr.fnInfo)) {
+            const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
+            const i64Args = allArgs.map((arg) => {
+                const v64 = tryEmitExprAsI64(arg, true);
+                if (v64 !== null) return `i64 ${v64}`;
+                const vd = emitExpression(arg);
+                const conv = freshTemp("argi64");
+                emit(`${conv} = fptosi double ${vd} to i64`);
+                return `i64 ${conv}`;
+            });
+            const tmp = freshTemp();
+            emit(`${tmp} = call fastcc i64 @${expr.fnInfo.llvmName}(${i64Args.join(", ")})`);
+            return tmp;
+        }
+        if (expr.type === "BinaryExpr" && (expr.operator === "+" || expr.operator === "-" || (allowMul && expr.operator === "*"))) {
+            const canCheck = (e) => {
+                if (!e) return false;
+                if (isSafeIntLiteral(e)) return true;
+                if (e.type === "Identifier" && e.symbol && (i64Symbols.has(e.symbol) || constInts.has(e.symbol) || i32Symbols.has(e.symbol))) return true;
+                if (e.type === "MemberExpr" && e.isArrayLength) return true;
+                if (e.type === "CallExpr" && e.fnInfo && int64Fns.has(e.fnInfo)) return true;
+                if (e.type === "UnaryExpr" && (e.operator === "-" || e.operator === "+")) return canCheck(e.argument);
+                if (e.type === "BinaryExpr" && (e.operator === "+" || e.operator === "-" || (allowMul && e.operator === "*"))) {
+                    return canCheck(e.left) && canCheck(e.right);
+                }
+                return false;
+            };
+            if (!canCheck(expr.left) || !canCheck(expr.right)) return null;
+            const l = tryEmitExprAsI64(expr.left, allowMul);
+            const r = tryEmitExprAsI64(expr.right, allowMul);
+            const tmp = freshTemp();
+            if (expr.operator === "+") emit(`${tmp} = add i64 ${l}, ${r}`);
+            else if (expr.operator === "-") emit(`${tmp} = sub i64 ${l}, ${r}`);
+            else emit(`${tmp} = mul i64 ${l}, ${r}`);
+            return tmp;
+        }
+        return null;
+    }
+
+    function emitLoadArrayLen(arrPtr) {
+        const lenPtr = freshTemp("alenp");
+        const len = freshTemp("alen");
+        emit(`${lenPtr} = getelementptr inbounds i8, ptr ${arrPtr}, i64 8`);
+        emit(`${len} = load i64, ptr ${lenPtr}, align 8, !tbaa !3`);
+        return len;
+    }
+
+    function emitLoadArrayData(arrPtr) {
+        const dataPtr = freshTemp("adata");
+        emit(`${dataPtr} = load ptr, ptr ${arrPtr}, align 8, !tbaa !3`);
+        return dataPtr;
+    }
+
+    function emitUncheckedElemPtr(dataPtr, idxI64, elemType) {
+        const elemSize = sizeOf(elemType);
+        const eptr = freshTemp("eptr");
+        if (elemSize === 8) {
+            const strideType = elemType === PrimitiveType.NUMBER ? "double" : "i64";
+            emit(`${eptr} = getelementptr inbounds ${strideType}, ptr ${dataPtr}, i64 ${idxI64}`);
+        } else {
+            const off = freshTemp("eoff");
+            emit(`${off} = mul i64 ${idxI64}, ${elemSize}`);
+            emit(`${eptr} = getelementptr inbounds i8, ptr ${dataPtr}, i64 ${off}`);
+        }
+        return eptr;
+    }
+
+    function emitArrayElemPtr(arrPtr, idxDouble, elemType) {
+        const len = emitLoadArrayLen(arrPtr);
+        const lenD = freshTemp("alend");
+        const loOk = freshTemp("alo");
+        const hiOk = freshTemp("ahi");
+        const inBounds = freshTemp("abnd");
+        const oobLabel = freshLabel("arr_oob");
+        const okLabel = freshLabel("arr_ok");
+
+        emit(`${lenD} = sitofp i64 ${len} to double`);
+        emit(`${loOk} = fcmp oge double ${idxDouble}, 0.0`);
+        emit(`${hiOk} = fcmp olt double ${idxDouble}, ${lenD}`);
+        emit(`${inBounds} = and i1 ${loOk}, ${hiOk}`);
+        emit(`br i1 ${inBounds}, label %${okLabel}, label %${oobLabel}`);
+
+        emitLabel(oobLabel);
+        const oobIdx = freshTemp("oobidx");
+        emit(`${oobIdx} = call i64 @js_to_index(double ${idxDouble})`);
+        emit(`call void @js_array_oob(i64 ${oobIdx}, i64 ${len})`);
+        emit("unreachable");
+
+        emitLabel(okLabel);
+        const idx = freshTemp("idx");
+        emit(`${idx} = fptosi double ${idxDouble} to i64`);
+        const dataPtr = emitLoadArrayData(arrPtr);
+        return emitUncheckedElemPtr(dataPtr, idx, elemType);
+    }
+
     function emitSymPtr(sym) {
         if (sym.isGlobal) return `@${sym.uniqueName}`;
         if (!sym.isCaptured) return `%${sym.uniqueName}`;
@@ -78,8 +323,7 @@ export function createFunctionEmitter(
             return "null";
         }
         const envBytes = fnInfo.captures.length * 8;
-        const envPtr = freshTemp("env");
-        emit(`${envPtr} = call ptr @js_alloc(i64 ${envBytes})`);
+        const envPtr = emitInlineAlloc(envBytes);
         for (let i = 0; i < fnInfo.captures.length; i++) {
             const capCell = emitSymPtr(fnInfo.captures[i]);
             const slot = freshTemp("env_slot");
@@ -99,6 +343,14 @@ export function createFunctionEmitter(
         internString,
         promises,
         emitSymPtr,
+        emitLoadArrayLen,
+        emitLoadArrayData,
+        emitUncheckedElemPtr,
+        emitInlinePushSlot,
+        tryEmitExprAsI64,
+        i32Symbols,
+        i64Symbols,
+        int64Fns,
         emitExpression: null,
         values: null,
     };
@@ -162,10 +414,27 @@ export function createFunctionEmitter(
                     return;
                 }
 
+                if (isInt64Fn && !sym.isGlobal && !sym.isCaptured && sym.type === PrimitiveType.NUMBER) {
+                    emitAllocaI64(sym.uniqueName);
+                    i64Symbols.add(sym);
+                    const initI64 = stmt.init !== null ? tryEmitExprAsI64(stmt.init, true) : "0";
+                    emit(`store i64 ${initI64}, ptr %${sym.uniqueName}, align 8`);
+                    return;
+                }
+
+                if (i32Symbols.has(sym)) {
+                    if (!sym.isGlobal) {
+                        emitAllocaI32(sym.uniqueName);
+                    }
+                    const ptr = emitSymPtr(sym);
+                    const init32 = stmt.init !== null ? values.emitExprAsInt32(stmt.init) : "0";
+                    emit(`store i32 ${init32}, ptr ${ptr}, align 4`);
+                    return;
+                }
+
                 if (!sym.isGlobal && sym.isCaptured) {
                     emitAlloca(`${sym.uniqueName}_cellslot`, PrimitiveType.STRING);
-                    const cell = freshTemp("cell");
-                    emit(`${cell} = call ptr @js_alloc(i64 ${sizeOf(sym.type)})`);
+                    const cell = emitInlineAlloc(sizeOf(sym.type));
                     emit(`store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`);
                     const rawInit = stmt.init !== null ? emitExpression(stmt.init) : zeroValueOf(sym.type);
                     const initVal = stmt.init !== null ? emitCoerceValue(rawInit, stmt.init.inferredType, sym.type) : rawInit;
@@ -407,6 +676,13 @@ export function createFunctionEmitter(
                     return;
                 }
 
+                if (isInt64Fn && stmt.argument !== null) {
+                    const val64 = tryEmitExprAsI64(stmt.argument, true);
+                    emit(`ret i64 ${val64}`);
+                    blockTerminated = true;
+                    return;
+                }
+
                 if (stmt.argument !== null) {
                     const val = emitExpression(stmt.argument);
                     if (stmt.argument.inferredType === PrimitiveType.VOID) {
@@ -541,10 +817,9 @@ export function createFunctionEmitter(
                 emit(`br label %${condLabel}`);
                 emitLabel(condLabel);
                 const curIdx = freshTemp("fi");
-                const len = freshTemp("flen");
+                const len = emitLoadArrayLen(arrVal);
                 const hasMore = freshTemp("fmore");
                 emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
-                emit(`${len} = call i64 @js_array_length_i64(ptr ${arrVal})`);
                 emit(`${hasMore} = icmp slt i64 ${curIdx}, ${len}`);
                 emit(`br i1 ${hasMore}, label %${bodyLabel}, label %${endLabel}`);
 
@@ -556,14 +831,13 @@ export function createFunctionEmitter(
                 breakTargets.push(endLabel);
                 continueTargets.push(nextLabel);
                 emitLabel(bodyLabel);
-                const elemPtr = freshTemp("feptr");
+                const dataPtr = emitLoadArrayData(arrVal);
+                const elemPtr = emitUncheckedElemPtr(dataPtr, curIdx, elemType);
                 const elemVal = freshTemp("feval");
-                emit(`${elemPtr} = call ptr @js_array_elem_ptr(ptr ${arrVal}, i64 ${curIdx})`);
-                emit(`${elemVal} = load ${elemLlvm}, ptr ${elemPtr}, align ${elemAlign}`);
+                emit(`${elemVal} = load ${elemLlvm}, ptr ${elemPtr}, align ${elemAlign}, !tbaa !4`);
 
                 if (sym.isCaptured) {
-                    const cell = freshTemp("cell");
-                    emit(`${cell} = call ptr @js_alloc(i64 ${sizeOf(elemType)})`);
+                    const cell = emitInlineAlloc(sizeOf(elemType));
                     emit(`store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`);
                     emit(`store ${elemLlvm} ${elemVal}, ptr ${cell}, align ${elemAlign}`);
                 } else {
@@ -591,6 +865,67 @@ export function createFunctionEmitter(
             }
 
             case "ForStmt": {
+                const i64Loop = analyzeI64ForLoop(stmt, i64Symbols, constInts);
+                if (i64Loop !== null) {
+                    const { sym, step, op, bound } = i64Loop;
+                    const symPtr = emitAllocaI64(sym.uniqueName);
+                    const initVal = tryEmitExprAsI64(stmt.init.init, false);
+                    emit(`store i64 ${initVal}, ptr ${symPtr}, align 8`);
+                    i64Symbols.add(sym);
+
+                    const condLabel = freshLabel("for_cond");
+                    const bodyLabel = freshLabel("for_body");
+                    const updateLabel = freshLabel("for_update");
+                    const endLabel = freshLabel("for_end");
+
+                    emit(`br label %${condLabel}`);
+                    emitLabel(condLabel);
+
+                    const cur = freshTemp("fi");
+                    emit(`${cur} = load i64, ptr ${symPtr}, align 8`);
+                    const boundI64 = tryEmitExprAsI64(bound, false);
+                    const cond = freshTemp("fcond");
+                    if (boundI64 !== null) {
+                        const pred = op === "<" ? "slt" : op === "<=" ? "sle" : op === ">" ? "sgt" : "sge";
+                        emit(`${cond} = icmp ${pred} i64 ${cur}, ${boundI64}`);
+                    } else {
+                        const curD = freshTemp("fid");
+                        const boundD = emitExpression(bound);
+                        const pred = op === "<" ? "olt" : op === "<=" ? "ole" : op === ">" ? "ogt" : "oge";
+                        emit(`${curD} = sitofp i64 ${cur} to double`);
+                        emit(`${cond} = fcmp ${pred} double ${curD}, ${boundD}`);
+                    }
+                    emit(`br i1 ${cond}, label %${bodyLabel}, label %${endLabel}`);
+
+                    const loopLabels = pendingLabels;
+                    pendingLabels = [];
+                    for (const lbl of loopLabels) {
+                        labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: updateLabel });
+                    }
+                    breakTargets.push(endLabel);
+                    continueTargets.push(updateLabel);
+                    emitLabel(bodyLabel);
+                    emitStatement(stmt.body);
+                    if (!blockTerminated) emit(`br label %${updateLabel}`);
+                    breakTargets.pop();
+                    continueTargets.pop();
+                    for (const lbl of loopLabels) {
+                        labelTargets.delete(lbl);
+                    }
+
+                    emitLabel(updateLabel);
+                    const curU = freshTemp("fiu");
+                    const nextU = freshTemp("fin");
+                    emit(`${curU} = load i64, ptr ${symPtr}, align 8`);
+                    if (step >= 0) emit(`${nextU} = add i64 ${curU}, ${step}`);
+                    else emit(`${nextU} = sub i64 ${curU}, ${-step}`);
+                    emit(`store i64 ${nextU}, ptr ${symPtr}, align 8`);
+                    emit(`br label %${condLabel}`);
+
+                    emitLabel(endLabel);
+                    return;
+                }
+
                 if (stmt.init !== null) {
                     if (stmt.init.type === "VarDecl" || stmt.init.type === "DestructureDecl") {
                         emitStatement(stmt.init);
@@ -766,8 +1101,8 @@ export function createFunctionEmitter(
                 for (const elem of expr.elements) {
                     if (elem.type === "SpreadElement") {
                         const srcArr = emitExpression(elem.argument);
-                        const len = freshTemp("slen");
-                        emit(`${len} = call i64 @js_array_length_i64(ptr ${srcArr})`);
+                        const len = emitLoadArrayLen(srcArr);
+                        const srcData = emitLoadArrayData(srcArr);
                         const idxPtr = emitAlloca(freshName("sidx"), PrimitiveType.STRING);
                         emit(`store i64 0, ptr ${idxPtr}, align 8`);
 
@@ -784,13 +1119,12 @@ export function createFunctionEmitter(
                         emit(`br i1 ${more}, label %${bodyLabel}, label %${doneLabel}`);
 
                         emitLabel(bodyLabel);
-                        const srcSlot = freshTemp("ssrc");
+                        const srcSlot = emitUncheckedElemPtr(srcData, curIdx, elemType);
                         const val = freshTemp("sval");
                         const dstSlot = freshTemp("sdst");
-                        emit(`${srcSlot} = call ptr @js_array_elem_ptr(ptr ${srcArr}, i64 ${curIdx})`);
-                        emit(`${val} = load ${elemLlvm}, ptr ${srcSlot}, align ${elemAlign}`);
+                        emit(`${val} = load ${elemLlvm}, ptr ${srcSlot}, align ${elemAlign}, !tbaa !4`);
                         emit(`${dstSlot} = call ptr @js_array_push_slot(ptr ${arrPtr})`);
-                        emit(`store ${elemLlvm} ${val}, ptr ${dstSlot}, align ${elemAlign}`);
+                        emit(`store ${elemLlvm} ${val}, ptr ${dstSlot}, align ${elemAlign}, !tbaa !4`);
 
                         const nextIdx = freshTemp("snext");
                         emit(`${nextIdx} = add i64 ${curIdx}, 1`);
@@ -803,9 +1137,8 @@ export function createFunctionEmitter(
 
                     const rawVal = emitExpression(elem);
                     const val = emitCoerceValue(rawVal, elem.inferredType, elemType);
-                    const slot = freshTemp("slot");
-                    emit(`${slot} = call ptr @js_array_push_slot(ptr ${arrPtr})`);
-                    emit(`store ${elemLlvm} ${val}, ptr ${slot}, align ${elemAlign}`);
+                    const slot = emitInlinePushSlot(arrPtr, elemType);
+                    emit(`store ${elemLlvm} ${val}, ptr ${slot}, align ${elemAlign}, !tbaa !4`);
                 }
                 return arrPtr;
             }
@@ -819,26 +1152,23 @@ export function createFunctionEmitter(
                     return tmp;
                 }
                 const arrPtr = emitExpression(expr.object);
-                const idxDouble = emitExpression(expr.index);
-                const idxI64 = freshTemp("idx");
-                emit(`${idxI64} = call i64 @js_to_index(double ${idxDouble})`);
-                const elemPtr = freshTemp("eptr");
-                emit(`${elemPtr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${idxI64})`);
                 const elemType = expr.inferredType;
+                const idxI64 = tryEmitExprAsI64(expr.index, true);
+                const elemPtr = idxI64 !== null
+                    ? emitArrayElemPtrI64(arrPtr, idxI64, elemType)
+                    : emitArrayElemPtr(arrPtr, emitExpression(expr.index), elemType);
                 const tmp = freshTemp();
-                emit(`${tmp} = load ${toLlvmType(elemType)}, ptr ${elemPtr}, align ${alignOf(elemType)}`);
+                emit(`${tmp} = load ${toLlvmType(elemType)}, ptr ${elemPtr}, align ${alignOf(elemType)}, !tbaa !4`);
                 return tmp;
             }
 
             case "IndexAssignExpr": {
                 const arrPtr = emitExpression(expr.object);
-                const idxDouble = emitExpression(expr.index);
-                const idxI64 = freshTemp("idx");
-                emit(`${idxI64} = call i64 @js_to_index(double ${idxDouble})`);
-                const elemPtr = freshTemp("eptr");
-                emit(`${elemPtr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${idxI64})`);
-
                 const elemType = expr.inferredType;
+                const idxI64 = tryEmitExprAsI64(expr.index, true);
+                const elemPtr = idxI64 !== null
+                    ? emitArrayElemPtrI64(arrPtr, idxI64, elemType)
+                    : emitArrayElemPtr(arrPtr, emitExpression(expr.index), elemType);
                 const llvmType = toLlvmType(elemType);
                 const align = alignOf(elemType);
                 const op = expr.operator ?? "=";
@@ -846,17 +1176,17 @@ export function createFunctionEmitter(
                 if (op === "=") {
                     const rawVal = emitExpression(expr.value);
                     const val = emitCoerceValue(rawVal, expr.value.inferredType, elemType);
-                    emit(`store ${llvmType} ${val}, ptr ${elemPtr}, align ${align}`);
+                    emit(`store ${llvmType} ${val}, ptr ${elemPtr}, align ${align}, !tbaa !4`);
                     return val;
                 }
 
                 const cur = freshTemp();
-                emit(`${cur} = load ${llvmType}, ptr ${elemPtr}, align ${align}`);
+                emit(`${cur} = load ${llvmType}, ptr ${elemPtr}, align ${align}, !tbaa !4`);
                 const rhs = emitExpression(expr.value);
 
                 if (op === "&=" || op === "|=" || op === "^=" || op === "<<=" || op === ">>=" || op === ">>>=") {
                     const bitVal = emitBitwiseBinary(op.slice(0, -1), cur, rhs);
-                    emit(`store double ${bitVal}, ptr ${elemPtr}, align 8`);
+                    emit(`store double ${bitVal}, ptr ${elemPtr}, align 8, !tbaa !4`);
                     return bitVal;
                 }
 
@@ -867,31 +1197,29 @@ export function createFunctionEmitter(
                 else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
                 else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
                 else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
-                emit(`store ${llvmType} ${next}, ptr ${elemPtr}, align ${align}`);
+                emit(`store ${llvmType} ${next}, ptr ${elemPtr}, align ${align}, !tbaa !4`);
                 return next;
             }
 
             case "IndexUpdateExpr": {
                 const arrPtr = emitExpression(expr.object);
-                const idxDouble = emitExpression(expr.index);
-                const idxI64 = freshTemp("idx");
-                emit(`${idxI64} = call i64 @js_to_index(double ${idxDouble})`);
-                const elemPtr = freshTemp("eptr");
-                emit(`${elemPtr} = call ptr @js_array_elem_ptr(ptr ${arrPtr}, i64 ${idxI64})`);
+                const idxI64 = tryEmitExprAsI64(expr.index, true);
+                const elemPtr = idxI64 !== null
+                    ? emitArrayElemPtrI64(arrPtr, idxI64, PrimitiveType.NUMBER)
+                    : emitArrayElemPtr(arrPtr, emitExpression(expr.index), PrimitiveType.NUMBER);
 
                 const oldVal = freshTemp();
                 const newVal = freshTemp();
-                emit(`${oldVal} = load double, ptr ${elemPtr}, align 8`);
+                emit(`${oldVal} = load double, ptr ${elemPtr}, align 8, !tbaa !4`);
                 if (expr.operator === "++") emit(`${newVal} = fadd double ${oldVal}, 1.0`);
                 else emit(`${newVal} = fsub double ${oldVal}, 1.0`);
-                emit(`store double ${newVal}, ptr ${elemPtr}, align 8`);
+                emit(`store double ${newVal}, ptr ${elemPtr}, align 8, !tbaa !4`);
                 return expr.prefix ? newVal : oldVal;
             }
 
             case "ObjectLiteral": {
                 const layout = getObjectLayout(expr.inferredType);
-                const objPtr = freshTemp("obj");
-                emit(`${objPtr} = call ptr @js_alloc(i64 ${layout.totalSize})`);
+                const objPtr = emitInlineAlloc(layout.totalSize);
 
                 for (const prop of expr.properties) {
                     if (prop.kind === "set") continue;
@@ -950,8 +1278,9 @@ export function createFunctionEmitter(
                 }
                 if (expr.isArrayLength) {
                     const arrPtr = emitExpression(expr.object);
+                    const lenI64 = emitLoadArrayLen(arrPtr);
                     const tmp = freshTemp("len");
-                    emit(`${tmp} = call double @js_array_length(ptr ${arrPtr})`);
+                    emit(`${tmp} = sitofp i64 ${lenI64} to double`);
                     return tmp;
                 }
                 if (expr.isObjectGetter) {
@@ -1193,8 +1522,7 @@ export function createFunctionEmitter(
 
                 const classInfo = expr.classInfo;
                 const layout = getClassLayout(classInfo);
-                const instPtr = freshTemp("inst");
-                emit(`${instPtr} = call ptr @js_alloc(i64 ${layout.totalSize})`);
+                const instPtr = emitInlineAlloc(layout.totalSize);
 
                 const ctor = classInfo.constructorInfo;
                 const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
@@ -1215,6 +1543,20 @@ export function createFunctionEmitter(
                 if (expr.fnRef) return `{ ptr @${expr.fnRef.llvmName}, ptr null }`;
                 const sym = expr.symbol;
                 const ptr = emitSymPtr(sym);
+                if (i64Symbols.has(sym)) {
+                    const v64 = freshTemp("v64");
+                    const tmp = freshTemp();
+                    emit(`${v64} = load i64, ptr ${ptr}, align 8`);
+                    emit(`${tmp} = sitofp i64 ${v64} to double`);
+                    return tmp;
+                }
+                if (i32Symbols.has(sym)) {
+                    const v32 = freshTemp("v32");
+                    const tmp = freshTemp();
+                    emit(`${v32} = load i32, ptr ${ptr}, align 4`);
+                    emit(`${tmp} = sitofp i32 ${v32} to double`);
+                    return tmp;
+                }
                 const tmp = freshTemp();
                 emit(`${tmp} = load ${toLlvmType(sym.type)}, ptr ${ptr}, align ${alignOf(sym.type)}`);
                 return tmp;
@@ -1238,6 +1580,43 @@ export function createFunctionEmitter(
                 const llvmType = toLlvmType(sym.type);
                 const align = alignOf(sym.type);
                 const op = expr.operator ?? "=";
+
+                if (i64Symbols.has(sym)) {
+                    const ptr = emitSymPtr(sym);
+                    let res64;
+                    if (op === "=") {
+                        res64 = tryEmitExprAsI64(expr.value, true);
+                    } else {
+                        const cur = freshTemp("v64");
+                        const rhs = tryEmitExprAsI64(expr.value, true);
+                        res64 = freshTemp("n64");
+                        emit(`${cur} = load i64, ptr ${ptr}, align 8`);
+                        if (op === "+=") emit(`${res64} = add i64 ${cur}, ${rhs}`);
+                        else if (op === "-=") emit(`${res64} = sub i64 ${cur}, ${rhs}`);
+                        else if (op === "*=") emit(`${res64} = mul i64 ${cur}, ${rhs}`);
+                    }
+                    emit(`store i64 ${res64}, ptr ${ptr}, align 8`);
+                    const asD = freshTemp();
+                    emit(`${asD} = sitofp i64 ${res64} to double`);
+                    return asD;
+                }
+
+                if (i32Symbols.has(sym)) {
+                    const ptr = emitSymPtr(sym);
+                    let res32;
+                    if (op === "=") {
+                        res32 = values.emitExprAsInt32(expr.value);
+                    } else {
+                        const cur = freshTemp("v32");
+                        emit(`${cur} = load i32, ptr ${ptr}, align 4`);
+                        const rhs = values.emitExprAsInt32(expr.value);
+                        res32 = values.emitBitwiseBinaryI32(op.slice(0, -1), cur, rhs);
+                    }
+                    emit(`store i32 ${res32}, ptr ${ptr}, align 4`);
+                    const asD = freshTemp();
+                    emit(`${asD} = sitofp i32 ${res32} to double`);
+                    return asD;
+                }
 
                 if (op === "=") {
                     const rawVal = emitExpression(expr.value);
@@ -1333,6 +1712,14 @@ export function createFunctionEmitter(
                     }
                     return internString(typeofName(argType));
                 }
+                if (expr.operator === "~") {
+                    const i32Val = values.emitExprAsInt32(expr.argument);
+                    const notVal = freshTemp();
+                    const f64Val = freshTemp();
+                    emit(`${notVal} = xor i32 ${i32Val}, -1`);
+                    emit(`${f64Val} = sitofp i32 ${notVal} to double`);
+                    return f64Val;
+                }
                 const arg = emitExpression(expr.argument);
                 if (expr.operator === "+") return arg;
                 if (expr.operator === "-") {
@@ -1344,15 +1731,6 @@ export function createFunctionEmitter(
                     const tmp = freshTemp();
                     emit(`${tmp} = xor i1 ${arg}, true`);
                     return tmp;
-                }
-                if (expr.operator === "~") {
-                    const i32Val = freshTemp();
-                    const notVal = freshTemp();
-                    const f64Val = freshTemp();
-                    emit(`${i32Val} = call i32 @js_to_int32(double ${arg})`);
-                    emit(`${notVal} = xor i32 ${i32Val}, -1`);
-                    emit(`${f64Val} = sitofp i32 ${notVal} to double`);
-                    return f64Val;
                 }
                 throw new Error(`Unsupported unary operator in codegen: ${expr.operator}`);
             }
@@ -1438,6 +1816,40 @@ export function createFunctionEmitter(
                     const out = freshTemp("nc_out");
                     emit(`${out} = load ${llvmRes}, ptr ${resPtr}, align ${alignRes}`);
                     return out;
+                }
+
+                if (op === "&" || op === "|" || op === "^" || op === "<<" || op === ">>" || op === ">>>") {
+                    const li = values.emitExprAsInt32(expr.left);
+                    const ri = values.emitExprAsInt32(expr.right);
+                    const resI32 = values.emitBitwiseBinaryI32(op, li, ri);
+                    const resF64 = freshTemp();
+                    if (op === ">>>") emit(`${resF64} = uitofp i32 ${resI32} to double`);
+                    else emit(`${resF64} = sitofp i32 ${resI32} to double`);
+                    return resF64;
+                }
+
+                if (
+                    !expr.isNullishEq &&
+                    expr.left.inferredType === PrimitiveType.NUMBER &&
+                    expr.right.inferredType === PrimitiveType.NUMBER &&
+                    (op === "<" || op === "<=" || op === ">" || op === ">=" || op === "==" || op === "===" || op === "!=" || op === "!==") &&
+                    !(expr.left.type === "NumberLiteral" && expr.right.type === "NumberLiteral")
+                ) {
+                    const l64 = tryEmitExprAsI64(expr.left, isInt64Fn);
+                    if (l64 !== null) {
+                        const r64 = tryEmitExprAsI64(expr.right, isInt64Fn);
+                        if (r64 !== null) {
+                            const pred =
+                                op === "<" ? "slt"
+                                    : op === "<=" ? "sle"
+                                        : op === ">" ? "sgt"
+                                            : op === ">=" ? "sge"
+                                                : (op === "==" || op === "===") ? "eq" : "ne";
+                            const cmp = freshTemp();
+                            emit(`${cmp} = icmp ${pred} i64 ${l64}, ${r64}`);
+                            return cmp;
+                        }
+                    }
                 }
 
                 const lhs = emitExpression(expr.left);
@@ -1530,8 +1942,75 @@ export function createFunctionEmitter(
                     case "-": emit(`${tmp} = fsub double ${lhs}, ${rhs}`); return tmp;
                     case "*": emit(`${tmp} = fmul double ${lhs}, ${rhs}`); return tmp;
                     case "/": emit(`${tmp} = fdiv double ${lhs}, ${rhs}`); return tmp;
-                    case "%": emit(`${tmp} = frem double ${lhs}, ${rhs}`); return tmp;
-                    case "**": emit(`${tmp} = call double @js_pow(double ${lhs}, double ${rhs})`); return tmp;
+                    case "%": {
+                        if (
+                            expr.right.type === "NumberLiteral" &&
+                            Number.isInteger(expr.right.value) &&
+                            expr.right.value > 0 &&
+                            expr.right.value <= 2147483647
+                        ) {
+                            const k = expr.right.value;
+                            const bits = freshTemp("mbits");
+                            const nonNeg = freshTemp("mnneg");
+                            const leMax = freshTemp("mle");
+                            const rangeOk = freshTemp("mrok");
+                            const chkIntLabel = freshLabel("mod_chk");
+                            const fastLabel = freshLabel("mod_fast");
+                            const slowLabel = freshLabel("mod_slow");
+                            const doneLabel = freshLabel("mod_done");
+
+                            emit(`${bits} = bitcast double ${lhs} to i64`);
+                            emit(`${nonNeg} = icmp sge i64 ${bits}, 0`);
+                            emit(`${leMax} = fcmp ole double ${lhs}, 4503599627370496.0`);
+                            emit(`${rangeOk} = and i1 ${nonNeg}, ${leMax}`);
+                            emit(`br i1 ${rangeOk}, label %${chkIntLabel}, label %${slowLabel}`);
+
+                            emitLabel(chkIntLabel);
+                            const lhsI64 = freshTemp("mi64");
+                            const backD = freshTemp("mbk");
+                            const isInt = freshTemp("misint");
+                            emit(`${lhsI64} = fptosi double ${lhs} to i64`);
+                            emit(`${backD} = sitofp i64 ${lhsI64} to double`);
+                            emit(`${isInt} = fcmp oeq double ${backD}, ${lhs}`);
+                            emit(`br i1 ${isInt}, label %${fastLabel}, label %${slowLabel}`);
+
+                            emitLabel(fastLabel);
+                            const remI64 = freshTemp("mrem");
+                            const fastRes = freshTemp("mfd");
+                            emit(`${remI64} = urem i64 ${lhsI64}, ${k}`);
+                            emit(`${fastRes} = uitofp i64 ${remI64} to double`);
+                            emit(`br label %${doneLabel}`);
+
+                            emitLabel(slowLabel);
+                            const slowRes = freshTemp("msd");
+                            emit(`${slowRes} = frem double ${lhs}, ${rhs}`);
+                            emit(`br label %${doneLabel}`);
+
+                            emitLabel(doneLabel);
+                            emit(`${tmp} = phi double [ ${fastRes}, %${fastLabel} ], [ ${slowRes}, %${slowLabel} ]`);
+                            return tmp;
+                        }
+                        emit(`${tmp} = frem double ${lhs}, ${rhs}`);
+                        return tmp;
+                    }
+                    case "**": {
+                        if (expr.right.type === "NumberLiteral") {
+                            if (expr.right.value === 0) return "1.0";
+                            if (expr.right.value === 1) return lhs;
+                            if (expr.right.value === 2) {
+                                emit(`${tmp} = fmul double ${lhs}, ${lhs}`);
+                                return tmp;
+                            }
+                            if (expr.right.value === 3) {
+                                const sq = freshTemp();
+                                emit(`${sq} = fmul double ${lhs}, ${lhs}`);
+                                emit(`${tmp} = fmul double ${sq}, ${lhs}`);
+                                return tmp;
+                            }
+                        }
+                        emit(`${tmp} = call double @js_pow(double ${lhs}, double ${rhs})`);
+                        return tmp;
+                    }
                     case "<": emit(`${tmp} = fcmp olt double ${lhs}, ${rhs}`); return tmp;
                     case "<=": emit(`${tmp} = fcmp ole double ${lhs}, ${rhs}`); return tmp;
                     case ">": emit(`${tmp} = fcmp ogt double ${lhs}, ${rhs}`); return tmp;
@@ -1550,6 +2029,17 @@ export function createFunctionEmitter(
 
             case "UpdateExpr": {
                 const ptr = emitSymPtr(expr.symbol);
+                if (i64Symbols.has(expr.symbol)) {
+                    const oldVal = freshTemp();
+                    const newVal = freshTemp();
+                    const asD = freshTemp();
+                    emit(`${oldVal} = load i64, ptr ${ptr}, align 8`);
+                    if (expr.operator === "++") emit(`${newVal} = add i64 ${oldVal}, 1`);
+                    else emit(`${newVal} = sub i64 ${oldVal}, 1`);
+                    emit(`store i64 ${newVal}, ptr ${ptr}, align 8`);
+                    emit(`${asD} = sitofp i64 ${expr.prefix ? newVal : oldVal} to double`);
+                    return asD;
+                }
                 const oldVal = freshTemp();
                 const newVal = freshTemp();
                 emit(`${oldVal} = load double, ptr ${ptr}, align 8`);
@@ -1614,8 +2104,10 @@ export function createFunctionEmitter(
 
         const sigList = params.map((p) => `${p.llvmType} %${p.argName}`);
         if (hasEnv) sigList.unshift("ptr %env");
+        const linkage = fnName === "main" ? "" : "internal ";
+        const cc = isInt64Fn ? "fastcc " : "";
         return [
-            `define ${llvmReturnType} @${fnName}(${sigList.join(", ")}) {`,
+            `define ${linkage}${cc}${llvmReturnType} @${fnName}(${sigList.join(", ")}) {`,
             "entry:",
             ...entryAllocas,
             ...bodyLines,
@@ -1623,5 +2115,5 @@ export function createFunctionEmitter(
         ].join("\n");
     }
 
-    return { emit, emitAlloca, emitStatement, finish, freshTemp };
+    return { emit, emitAlloca, emitAllocaI64, registerI64Symbol, emitStatement, finish, freshTemp };
 }

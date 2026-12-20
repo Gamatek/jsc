@@ -15,7 +15,8 @@
   "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test262": "node scripts/test262.js test/language --check-only --svg assets/test262.svg --save t262-check.json"
   },
   "bin": {
     "jsc": "./bin/jsc.js"

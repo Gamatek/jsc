@@ -82,6 +82,18 @@ export function finalizeAnalysis(ctx) {
         }
     }
 
+    // Resolve deferred new Array(x) constructor modes (sized vs single-element)
+    for (const c of constraints) {
+        if (c.kind !== "DeferredArrayCtor") continue;
+        const resolvedArg = resolve(c.argType);
+        if (resolvedArg.kind === "Concrete" && resolvedArg.name === PrimitiveType.NUMBER) {
+            c.expr.arrayCtorMode = "sized";
+        } else {
+            c.expr.arrayCtorMode = "elements";
+            unify(c.elemType, c.argType, c.node);
+        }
+    }
+
     // Resolve deferred method calls on TypeVars before validating constraints
     for (const c of constraints) {
         if (c.kind !== "DeferredMethodCall") continue;
@@ -162,7 +174,7 @@ export function finalizeAnalysis(ctx) {
 
     // Validate deferred constraints
     for (const c of constraints) {
-        if (c.kind === "DeferredMethodCall") continue;
+        if (c.kind === "DeferredMethodCall" || c.kind === "DeferredArrayCtor") continue;
         const resolved = resolve(c.type);
 
         if (c.kind === "NonVoid") {

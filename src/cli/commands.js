@@ -16,6 +16,7 @@ import {
     resolveTarget,
 } from "../config.js";
 import { findProjectRoot, loadProject, resolveBuildOutput, scaffoldProject } from "../project.js";
+import { getStandaloneRunOutputPath } from "../cache.js";
 import { COMMAND_SPECS } from "./spec.js";
 import { listExternalPlugins } from "./plugins.js";
 import {
@@ -114,16 +115,20 @@ export async function cmdBuild(opts, styler, version) {
 
         if (showStatus) {
             const t = result.timings;
-            const toolStr = result.toolchain === "zig" ? "zig cc" : result.toolchain;
-            const linkLabel = `${toolStr} -${optLevel}${strip ? " -s" : ""}`;
-            if (opts.verbose >= 1) {
-                spinner.succeed(`${"link".padEnd(9)} ${linkLabel.padEnd(28)} ${styler.dim(formatDuration(t.linkMs))}`);
-            } else {
-                spinner.succeed(`linked with ${linkLabel} ${styler.dim(`(${formatDuration(t.linkMs)})`)}`);
-            }
-
             const displayOutput = formatDisplayPath(result.outputPath);
             const metaTags = [profile.dir, ...(strip ? ["stripped"] : [])].join(" · ");
+            if (result.cached) {
+                stepLine(styler, `${pluralModules(result.moduleCount)} up to date ${styler.dim("(cached)")}`);
+            } else {
+                const toolStr = result.toolchain === "zig" ? "zig cc" : result.toolchain;
+                const linkLabel = `${toolStr} -${optLevel}${strip ? " -s" : ""}`;
+                if (opts.verbose >= 1) {
+                    spinner.succeed(`${"link".padEnd(9)} ${linkLabel.padEnd(28)} ${styler.dim(formatDuration(t.linkMs))}`);
+                } else {
+                    spinner.succeed(`linked with ${linkLabel} ${styler.dim(`(${formatDuration(t.linkMs)})`)}`);
+                }
+            }
+
             process.stderr.write("\n");
             process.stderr.write(
                 `  ${styler.cyan(displayOutput)}   ${styler.bold(formatBytes(result.binaryBytes))} ${styler.dim(`│ ${metaTags}`)}\n`
@@ -132,7 +137,8 @@ export async function cmdBuild(opts, styler, version) {
                 process.stderr.write(`  ${styler.dim(`${formatDisplayPath(result.irPath)}   ${formatBytes(result.irBytes)} │ llvm ir`)}\n`);
             }
             process.stderr.write("\n");
-            stepLine(styler, `${styler.bold("built")} ${styler.dim(`in ${formatDuration(t.totalMs)}`)}`);
+            const doneVerb = result.cached ? "finished" : "built";
+            stepLine(styler, `${styler.bold(doneVerb)} ${styler.dim(`in ${formatDuration(t.totalMs)}`)}`);
         }
 
         return result;
@@ -170,27 +176,34 @@ export async function cmdRun(opts, styler, version) {
     const profile = getProfile(opts.release);
     const optLevel = opts.optLevel ?? profile.optLevel;
     const strip = profile.strip;
+    const target = resolveTarget(opts.target);
     const showStatus = !opts.quiet;
     const displayInput = formatDisplayPath(inputArg);
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-run-"));
-    const tempOutput = path.join(tempDir, path.parse(path.resolve(inputArg)).name);
+    const cachedOutput = getStandaloneRunOutputPath(inputArg, { optLevel, strip, target });
 
     const spinner = createSpinner(styler, { enabled: showStatus, indent: "" });
-    if (showStatus) {
-        spinner.start(`compiling ${displayInput}...`);
-    }
+    let spinnerStarted = false;
 
     let exitCode = 0;
     try {
         const result = await compileFileAsync({
             inputPath: inputArg,
-            outputPath: tempOutput,
+            outputPath: cachedOutput,
             target: opts.target,
             strip,
             optLevel,
             onStage(stage, info) {
-                if (stage === "link" && showStatus) {
-                    spinner.update(`linking ${displayInput} (${info.linkLabel})...`);
+                if (!showStatus) return;
+                if (stage === "bundle" && !spinnerStarted) {
+                    spinnerStarted = true;
+                    spinner.start(`compiling ${displayInput}...`);
+                } else if (stage === "link") {
+                    if (!spinnerStarted) {
+                        spinnerStarted = true;
+                        spinner.start(`linking ${displayInput} (${info.linkLabel})...`);
+                    } else {
+                        spinner.update(`linking ${displayInput} (${info.linkLabel})...`);
+                    }
                 }
             },
         });
@@ -198,7 +211,10 @@ export async function cmdRun(opts, styler, version) {
         spinner.clear();
 
         if (showStatus && opts.verbose >= 1) {
-            const modeTags = [profile.dir, formatDuration(result.timings.totalMs)].join(" · ");
+            const modeTags = [
+                result.cached ? "cached" : profile.dir,
+                formatDuration(result.timings.totalMs),
+            ].join(" · ");
             process.stderr.write(`${styler.jsBadge(" JSc ")} ${styler.dim(`running ${displayInput} (${modeTags})`)}\n`);
         }
 
@@ -207,12 +223,6 @@ export async function cmdRun(opts, styler, version) {
     } catch (err) {
         spinner.clear();
         throw err;
-    } finally {
-        try {
-            fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-        } catch {
-            // ignore transient OS file lock
-        }
     }
 
     process.exit(exitCode);
