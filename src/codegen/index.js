@@ -63,14 +63,18 @@ export function generateLLVM(analyzed) {
     }
 
     // Declare static class fields as internal LLVM globals
-    const staticFieldInitsToEmit = [];
+    const staticClassInitsToEmit = [];
     for (const classInfo of classes.values()) {
+        const clsFields = [];
         for (const sf of classInfo.staticFields.values()) {
             const llvmType = toLlvmType(sf.type);
             const zero = zeroValueOf(sf.type);
             const align = alignOf(sf.type);
             globalDecls.push(`@${sf.uniqueName} = internal global ${llvmType} ${zero}, align ${align}`);
-            if (sf.initExpr && !classInfo.isExpression) staticFieldInitsToEmit.push(sf);
+            if (sf.initExpr && !classInfo.isExpression) clsFields.push(sf);
+        }
+        if (!classInfo.isExpression && (clsFields.length > 0 || (classInfo.staticBlocks?.length ?? 0) > 0)) {
+            staticClassInitsToEmit.push({ fields: clsFields, blocks: classInfo.staticBlocks ?? [] });
         }
     }
 
@@ -289,17 +293,22 @@ export function generateLLVM(analyzed) {
     // Emit @main entry point
     const mainEmitter = createFunctionEmitter(modCtx, "main", PrimitiveType.VOID, [], false);
     mainEmitter.emit("call void @js_init_console()");
-    for (const sf of staticFieldInitsToEmit) {
-        mainEmitter.emitStatement({
-            type: "ExprStmt",
-            expression: {
-                type: "MemberAssignExpr",
-                operator: "=",
-                isStaticField: true,
-                staticFieldInfo: sf,
-                value: sf.initExpr,
-            },
-        });
+    for (const entry of staticClassInitsToEmit) {
+        for (const sf of entry.fields) {
+            mainEmitter.emitStatement({
+                type: "ExprStmt",
+                expression: {
+                    type: "MemberAssignExpr",
+                    operator: "=",
+                    isStaticField: true,
+                    staticFieldInfo: sf,
+                    value: sf.initExpr,
+                },
+            });
+        }
+        for (const sb of entry.blocks) {
+            mainEmitter.emitStatement(sb);
+        }
     }
     for (const stmt of ast.body) {
         if (stmt.type === "FunctionDecl") continue;

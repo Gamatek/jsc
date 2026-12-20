@@ -221,4 +221,42 @@ describe("classes", () => {
             console.log(d instanceof Dog, d instanceof Animal, p instanceof Point);
         `);
     });
+
+    test("static blocks, static get/set, static this, and string/keyword/computed member names", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            class Config {
+                static base = 10;
+                static doubled = 0;
+                static {
+                    this.doubled = this.base * 2;
+                }
+                static get total() {
+                    return this.base + this.doubled;
+                }
+                static set total(v) {
+                    this.base = v;
+                }
+                static read() {
+                    return this.total;
+                }
+                ["answer"] = 42;
+                "greet"(who) {
+                    return \`hi \${who}\`;
+                }
+                default() {
+                    return "kw-ok";
+                }
+                get ["doubleAnswer"]() {
+                    return this.answer * 2;
+                }
+            }
+
+            console.log(Config.doubled, Config.total, Config.read());
+            Config.total = 50;
+            console.log(Config.base, Config.total);
+
+            const cfg = new Config();
+            console.log(cfg.answer, cfg.doubleAnswer, cfg.greet("jsc"), cfg.default());
+        `);
+    });
 });

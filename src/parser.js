@@ -645,8 +645,23 @@ export function parse(tokens) {
         throw new ParseError("Expected declaration, '{', or 'default' after 'export'", bad.line, bad.col);
     }
 
-    function isMemberNameToken(tok) {
-        return tok.type === TokenType.IDENT || tok.type === TokenType.HASH_IDENT;
+    function isClassPropertyNameStart(tok) {
+        if (
+            tok.type === TokenType.IDENT ||
+            tok.type === TokenType.HASH_IDENT ||
+            tok.type === TokenType.STRING ||
+            tok.type === TokenType.NUMBER ||
+            tok.type === TokenType.LBRACKET
+        ) {
+            return true;
+        }
+        return (
+            tok.type !== TokenType.EOF &&
+            tok.type !== TokenType.TEMPLATE_NO_SUB &&
+            tok.type !== TokenType.TEMPLATE_HEAD &&
+            (typeof tok.value === "string" || typeof tok.value === "boolean") &&
+            /^[a-zA-Z_$]/.test(String(tok.value))
+        );
     }
 
     function parseClassDecl(isExpression = false, allowAnonymous = false) {
@@ -674,12 +689,29 @@ export function parse(tokens) {
         const staticFields = [];
         const getters = [];
         const setters = [];
+        const staticGetters = [];
+        const staticSetters = [];
+        const staticBlocks = [];
 
         while (!check(TokenType.RBRACE) && !isAtEnd()) {
             if (match(TokenType.SEMICOLON)) continue;
 
+            // Static initialization block: static { ... }
+            if (check(TokenType.IDENT) && peek().value === "static" && peek(1).type === TokenType.LBRACE) {
+                advance(); // "static"
+                staticBlocks.push(parseBlockStmt());
+                continue;
+            }
+
             let isStatic = false;
-            if (check(TokenType.IDENT) && peek().value === "static" && peek(1).type !== TokenType.LPAREN && peek(1).type !== TokenType.ASSIGN && peek(1).type !== TokenType.SEMICOLON) {
+            if (
+                check(TokenType.IDENT) &&
+                peek().value === "static" &&
+                peek(1).type !== TokenType.LPAREN &&
+                peek(1).type !== TokenType.ASSIGN &&
+                peek(1).type !== TokenType.SEMICOLON &&
+                peek(1).type !== TokenType.RBRACE
+            ) {
                 advance();
                 isStatic = true;
             }
@@ -688,19 +720,50 @@ export function parse(tokens) {
             if (
                 check(TokenType.IDENT) &&
                 (peek().value === "get" || peek().value === "set") &&
-                isMemberNameToken(peek(1)) &&
-                peek(2).type === TokenType.LPAREN
+                isClassPropertyNameStart(peek(1)) &&
+                peek(1).type !== TokenType.LPAREN &&
+                peek(1).type !== TokenType.ASSIGN &&
+                peek(1).type !== TokenType.SEMICOLON &&
+                peek(1).type !== TokenType.RBRACE
             ) {
                 kind = advance().value;
             }
 
-            const isAsync = kind === "method" && match(TokenType.ASYNC);
+            let isAsync = false;
+            if (
+                kind === "method" &&
+                check(TokenType.ASYNC) &&
+                isClassPropertyNameStart(peek(1)) &&
+                peek(1).type !== TokenType.LPAREN &&
+                peek(1).type !== TokenType.ASSIGN &&
+                peek(1).type !== TokenType.SEMICOLON &&
+                peek(1).type !== TokenType.RBRACE
+            ) {
+                advance();
+                isAsync = true;
+            }
 
             const mTok = peek();
-            if (!isMemberNameToken(mTok)) {
+            let memberName;
+            let computedKey = null;
+            let isPrivate = false;
+
+            if (match(TokenType.LBRACKET)) {
+                computedKey = parseAssignment();
+                expect(TokenType.RBRACKET, "Expected ']' after computed property name");
+                if (computedKey.type === "StringLiteral" || computedKey.type === "NumberLiteral") {
+                    memberName = String(computedKey.value);
+                    computedKey = null;
+                } else {
+                    memberName = `__computed_${nextDestrId++}`;
+                }
+            } else if (isClassPropertyNameStart(mTok)) {
+                advance();
+                memberName = String(mTok.value);
+                isPrivate = mTok.type === TokenType.HASH_IDENT;
+            } else {
                 throw new ParseError("Expected member name in class body", mTok.line, mTok.col);
             }
-            advance();
 
             // Field declaration: [static] [#]name [= expr];
             if (kind === "method" && !isAsync && !check(TokenType.LPAREN)) {
@@ -710,10 +773,11 @@ export function parse(tokens) {
                 }
                 consumeOptionalSemicolon();
                 const fieldNode = {
-                    name: mTok.value,
+                    name: memberName,
+                    computedKey,
                     init,
                     isStatic,
-                    isPrivate: mTok.type === TokenType.HASH_IDENT,
+                    isPrivate,
                     line: mTok.line,
                     col: mTok.col,
                 };
@@ -729,26 +793,29 @@ export function parse(tokens) {
             const body = prependPrelude(parseBlockStmt(), prelude);
 
             const methodNode = {
-                name: mTok.value,
+                name: memberName,
+                computedKey,
                 params,
                 paramDefaults,
                 restParam,
                 body,
                 isAsync,
                 isStatic,
-                isPrivate: mTok.type === TokenType.HASH_IDENT,
+                isPrivate,
                 kind,
                 line: mTok.line,
                 col: mTok.col,
             };
 
             if (kind === "get") {
-                getters.push(methodNode);
+                if (isStatic) staticGetters.push(methodNode);
+                else getters.push(methodNode);
             } else if (kind === "set") {
-                setters.push(methodNode);
+                if (isStatic) staticSetters.push(methodNode);
+                else setters.push(methodNode);
             } else if (isStatic) {
                 staticMethods.push(methodNode);
-            } else if (mTok.value === "constructor") {
+            } else if (memberName === "constructor" && computedKey === null) {
                 if (constructorMethod !== null) {
                     throw new ParseError("A class may only have one constructor", mTok.line, mTok.col);
                 }
@@ -771,6 +838,9 @@ export function parse(tokens) {
             staticFields,
             getters,
             setters,
+            staticGetters,
+            staticSetters,
+            staticBlocks,
             line: clsTok.line,
             col: clsTok.col,
         };

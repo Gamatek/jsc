@@ -261,6 +261,9 @@ function renameNode(node, renameMap, shadowed, nsMap = null, modulePath = null) 
                 staticFields: (node.staticFields ?? []).map(renameField),
                 getters: (node.getters ?? []).map(renameMethod),
                 setters: (node.setters ?? []).map(renameMethod),
+                staticGetters: (node.staticGetters ?? []).map(renameMethod),
+                staticSetters: (node.staticSetters ?? []).map(renameMethod),
+                staticBlocks: (node.staticBlocks ?? []).map((b) => r(b)),
             };
         }
 

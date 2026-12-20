@@ -132,17 +132,26 @@ export function createExpressionAnalyzer(ctx) {
 
             case "MemberAssignExpr": {
                 const staticAssignCls =
-                    expr.object.type === "Identifier"
-                        ? (scope.lookup(expr.object.name)?.directClassInfo ??
-                            (!scope.lookup(expr.object.name) ? classes.get(expr.object.name) : null))
-                        : null;
+                    expr.object.type === "ThisExpr" && ctx.currentClass !== null && ctx.inStaticContext
+                        ? ctx.currentClass
+                        : expr.object.type === "Identifier"
+                            ? (scope.lookup(expr.object.name)?.directClassInfo ??
+                                (!scope.lookup(expr.object.name) ? classes.get(expr.object.name) : null))
+                            : null;
                 if (staticAssignCls) {
                     const clsInfo = staticAssignCls;
                     ctx.assertPrivateAccess(clsInfo, expr.property, expr);
+                    const sSetter = clsInfo.staticSetters?.get(expr.property);
+                    if (sSetter && (expr.operator ?? "=") === "=") {
+                        const valueType = analyzeExpression(expr.value, scope);
+                        unify(sSetter.rawParamTypes[0], valueType, expr.value);
+                        expr.staticSetterInfo = sSetter;
+                        return ctx.setNodeType(expr, valueType);
+                    }
                     const sf = clsInfo.staticFields.get(expr.property);
                     if (!sf) {
                         throw new SemanticError(
-                            `Static field '${expr.property}' does not exist on class '${clsInfo.name}'`,
+                            `Static field '${expr.property}' does not exist on class '${clsInfo.displayName ?? clsInfo.name}'`,
                             expr.line,
                             expr.col
                         );
@@ -345,6 +354,11 @@ export function createExpressionAnalyzer(ctx) {
             case "ThisExpr": {
                 if (ctx.currentClass === null) {
                     throw new SemanticError("'this' is only allowed inside a class", expr.line, expr.col);
+                }
+                if (ctx.inStaticContext) {
+                    expr.isStaticThis = true;
+                    expr.staticClassInfo = ctx.currentClass;
+                    return ctx.setNodeType(expr, { kind: "ClassCtor", classInfo: ctx.currentClass });
                 }
                 const sym = scope.lookup("this");
                 if (!sym) {

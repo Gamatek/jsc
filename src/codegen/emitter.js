@@ -1292,6 +1292,12 @@ export function createFunctionEmitter(
             }
 
             case "MemberExpr": {
+                if (expr.staticGetterInfo) {
+                    const gInfo = expr.staticGetterInfo;
+                    const tmp = freshTemp("sget");
+                    emit(`${tmp} = call ${toLlvmType(gInfo.returnType)} @${gInfo.llvmName}(ptr null)`);
+                    return tmp;
+                }
                 if (expr.isStaticField) {
                     const sf = expr.staticFieldInfo;
                     const tmp = freshTemp("sfval");
@@ -1362,6 +1368,14 @@ export function createFunctionEmitter(
             }
 
             case "MemberAssignExpr": {
+                if (expr.staticSetterInfo) {
+                    const sInfo = expr.staticSetterInfo;
+                    const rawVal = emitExpression(expr.value);
+                    const targetType = sInfo.paramTypes[0];
+                    const val = emitCoerceValue(rawVal, expr.value.inferredType, targetType);
+                    emit(`call void @${sInfo.llvmName}(ptr null, ${toLlvmType(targetType)} ${val})`);
+                    return rawVal;
+                }
                 if (expr.isStaticField) {
                     const sf = expr.staticFieldInfo;
                     const llvmType = toLlvmType(sf.type);
@@ -1507,6 +1521,7 @@ export function createFunctionEmitter(
             }
 
             case "ThisExpr": {
+                if (expr.isStaticThis) return "null";
                 const ptr = emitSymPtr(expr.symbol);
                 const tmp = freshTemp("this");
                 emit(`${tmp} = load ptr, ptr ${ptr}, align 8`);
@@ -1656,6 +1671,9 @@ export function createFunctionEmitter(
                         const val = emitCoerceValue(rawVal, sf.initExpr.inferredType, sf.type);
                         emit(`store ${toLlvmType(sf.type)} ${val}, ptr @${sf.uniqueName}, align ${alignOf(sf.type)}`);
                     }
+                }
+                for (const sb of classInfo.staticBlocks ?? []) {
+                    emitStatement(sb);
                 }
                 return "null";
             }

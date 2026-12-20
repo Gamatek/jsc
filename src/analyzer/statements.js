@@ -76,11 +76,34 @@ export function createStatementAnalyzer(ctx) {
 
         const prevClass = ctx.currentClass;
         const prevInCtor = ctx.inConstructor;
+        const prevInStatic = ctx.inStaticContext;
 
         ctx.currentClass = classInfo;
 
-        // Analyze static field initializers in declaration order
+        // Reject dynamic (non-literal) computed member keys with a clean SemanticError
+        const allMembers = [
+            ...classInfo.instanceFieldInits,
+            ...classInfo.staticFieldInits,
+            ...[...classInfo.methods.values()].map((m) => m.node),
+            ...[...classInfo.staticMethods.values()].map((m) => m.node),
+            ...[...classInfo.getters.values()].map((m) => m.node),
+            ...[...classInfo.setters.values()].map((m) => m.node),
+            ...[...classInfo.staticGetters.values()].map((m) => m.node),
+            ...[...classInfo.staticSetters.values()].map((m) => m.node),
+        ];
+        for (const mNode of allMembers) {
+            if (mNode.computedKey) {
+                throw new SemanticError(
+                    "Dynamic computed class member names are not supported yet",
+                    mNode.line,
+                    mNode.col
+                );
+            }
+        }
+
+        // Analyze static field initializers, static blocks, static methods & static accessors
         ctx.inConstructor = false;
+        ctx.inStaticContext = true;
         for (const fNode of classInfo.staticFieldInits) {
             const sf = classInfo.staticFields.get(fNode.name);
             if (fNode.init !== null) {
@@ -98,10 +121,20 @@ export function createStatementAnalyzer(ctx) {
             }
         }
 
-        // Analyze static methods
+        for (const sb of classInfo.staticBlocks ?? []) {
+            analyzeStatement(sb, globalScope);
+        }
+
         for (const mInfo of classInfo.staticMethods.values()) {
             analyzeFunctionBody(mInfo, mInfo.node.body, globalScope);
         }
+        for (const gInfo of classInfo.staticGetters.values()) {
+            analyzeFunctionBody(gInfo, gInfo.node.body, globalScope);
+        }
+        for (const sInfo of classInfo.staticSetters.values()) {
+            analyzeFunctionBody(sInfo, sInfo.node.body, globalScope);
+        }
+        ctx.inStaticContext = false;
 
         // Inject instance field initializers as `this.<field> = <init>` into constructor body
         if (classInfo.instanceFieldInits.length > 0) {
@@ -147,6 +180,7 @@ export function createStatementAnalyzer(ctx) {
 
         ctx.currentClass = prevClass;
         ctx.inConstructor = prevInCtor;
+        ctx.inStaticContext = prevInStatic;
     }
 
     function analyzeStatement(stmt, scope) {

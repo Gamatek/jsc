@@ -36,6 +36,7 @@ export function analyze(ast) {
         currentTryReturnState: null,
         currentClass: null,
         inConstructor: false,
+        inStaticContext: false,
         loopDepth: 0,
         switchDepth: 0,
         activeLabels: [],

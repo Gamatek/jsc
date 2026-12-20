@@ -22,6 +22,9 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
         staticMethods: new Map(),
         getters: new Map(),
         setters: new Map(),
+        staticGetters: new Map(),
+        staticSetters: new Map(),
+        staticBlocks: stmt.staticBlocks ?? [],
         constructorInfo: null,
         instanceType: null,
         analyzed: false,
@@ -204,6 +207,60 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
             node: sNode,
         };
         classInfo.setters.set(sNode.name, sInfo);
+        classMethods.push(sInfo);
+    }
+
+    for (const gNode of stmt.staticGetters ?? []) {
+        const gInfo = {
+            name: `${displayName}.static get ${gNode.name}`,
+            llvmName: `js_cls_${safeCls}_sget_${safeLlvmMember(gNode.name)}`,
+            params: [],
+            paramDefaults: [],
+            rawParamTypes: [],
+            rawInnerReturnType: ctx.freshTypeVar(),
+            rawReturnType: ctx.freshTypeVar(),
+            isAsync: false,
+            isStatic: true,
+            hasValueReturn: false,
+            paramSymbols: [],
+            captures: [],
+            captureSet: new Set(),
+            paramTypes: null,
+            returnType: null,
+            innerReturnType: null,
+            isMethod: true,
+            isConstructor: false,
+            classInfo,
+            node: gNode,
+        };
+        classInfo.staticGetters.set(gNode.name, gInfo);
+        classMethods.push(gInfo);
+    }
+
+    for (const sNode of stmt.staticSetters ?? []) {
+        const sInfo = {
+            name: `${displayName}.static set ${sNode.name}`,
+            llvmName: `js_cls_${safeCls}_sset_${safeLlvmMember(sNode.name)}`,
+            params: [...sNode.params],
+            paramDefaults: [...sNode.paramDefaults],
+            rawParamTypes: [ctx.freshTypeVar()],
+            rawInnerReturnType: T_VOID,
+            rawReturnType: T_VOID,
+            isAsync: false,
+            isStatic: true,
+            hasValueReturn: false,
+            paramSymbols: [],
+            captures: [],
+            captureSet: new Set(),
+            paramTypes: null,
+            returnType: null,
+            innerReturnType: null,
+            isMethod: true,
+            isConstructor: false,
+            classInfo,
+            node: sNode,
+        };
+        classInfo.staticSetters.set(sNode.name, sInfo);
         classMethods.push(sInfo);
     }
 
