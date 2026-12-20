@@ -163,6 +163,13 @@ export function createExpressionAnalyzer(ctx) {
 
                 const objType = analyzeExpression(expr.object, scope);
                 const resolvedObj = resolve(objType);
+                if (isNullishType(resolvedObj) || resolvedObj.kind === "Nullable") {
+                    throw new SemanticError(
+                        `Cannot set property '${expr.property}' on '${formatType(resolvedObj)}'`,
+                        expr.line,
+                        expr.col
+                    );
+                }
                 let fieldType;
 
                 if (resolvedObj.kind === "Class") {
@@ -218,6 +225,9 @@ export function createExpressionAnalyzer(ctx) {
                 } else if (op === "+=") {
                     unify(fieldType, valueType, expr);
                     constraints.push({ kind: "Addable", type: fieldType, node: expr });
+                } else if (op === "&&=" || op === "||=") {
+                    unify(T_BOOLEAN, fieldType, expr);
+                    unify(T_BOOLEAN, valueType, expr.value);
                 } else {
                     unify(T_NUMBER, fieldType, expr);
                     unify(T_NUMBER, valueType, expr.value);
@@ -228,6 +238,13 @@ export function createExpressionAnalyzer(ctx) {
             case "MemberUpdateExpr": {
                 const objType = analyzeExpression(expr.object, scope);
                 const resolvedObj = resolve(objType);
+                if (isNullishType(resolvedObj) || resolvedObj.kind === "Nullable") {
+                    throw new SemanticError(
+                        `Cannot update property '${expr.property}' on '${formatType(resolvedObj)}'`,
+                        expr.line,
+                        expr.col
+                    );
+                }
                 let fieldType;
 
                 if (resolvedObj.kind === "Class") {
@@ -292,6 +309,9 @@ export function createExpressionAnalyzer(ctx) {
                 } else if (op === "+=") {
                     unify(elemType, valueType, expr);
                     constraints.push({ kind: "Addable", type: elemType, node: expr });
+                } else if (op === "&&=" || op === "||=") {
+                    unify(T_BOOLEAN, elemType, expr);
+                    unify(T_BOOLEAN, valueType, expr.value);
                 } else {
                     unify(T_NUMBER, elemType, expr);
                     unify(T_NUMBER, valueType, expr.value);
@@ -329,10 +349,11 @@ export function createExpressionAnalyzer(ctx) {
                     throw new SemanticError("'super' is only allowed inside a subclass", expr.line, expr.col);
                 }
                 const sym = scope.lookup("this");
-                if (sym) {
-                    ctx.captureVariable(sym);
-                    expr.thisSymbol = sym;
+                if (!sym) {
+                    throw new SemanticError("'super' is not bound in this scope", expr.line, expr.col);
                 }
+                ctx.captureVariable(sym);
+                expr.thisSymbol = sym;
                 return ctx.setNodeType(expr, ctx.currentClass.superClass.instanceType);
             }
 
@@ -532,6 +553,9 @@ export function createExpressionAnalyzer(ctx) {
                 } else if (op === "+=") {
                     unify(sym.rawType, valueType, expr);
                     constraints.push({ kind: "Addable", type: sym.rawType, node: expr });
+                } else if (op === "&&=" || op === "||=") {
+                    unify(T_BOOLEAN, sym.rawType, expr);
+                    unify(T_BOOLEAN, valueType, expr.value);
                 } else {
                     unify(T_NUMBER, sym.rawType, expr);
                     unify(T_NUMBER, valueType, expr.value);
@@ -600,6 +624,9 @@ export function createExpressionAnalyzer(ctx) {
                     unify(T_BOOLEAN, argType, expr.argument);
                     return ctx.setNodeType(expr, T_BOOLEAN);
                 }
+                if (expr.operator === "void") {
+                    return ctx.setNodeType(expr, T_UNDEFINED);
+                }
                 throw new SemanticError(
                     `Unsupported unary operator '${expr.operator}'`,
                     expr.line,
@@ -652,7 +679,7 @@ export function createExpressionAnalyzer(ctx) {
                         return ctx.setNodeType(expr, T_BOOLEAN);
                     }
                     unify(leftType, rightType, expr);
-                    constraints.push({ kind: "Equatable", type: leftType, node: expr });
+                    constraints.push({ kind: "RefEquatable", type: leftType, node: expr });
                     return ctx.setNodeType(expr, T_BOOLEAN);
                 }
 
@@ -803,6 +830,14 @@ export function createExpressionAnalyzer(ctx) {
 
                 const objType = analyzeExpression(expr.object, scope);
                 const resolvedObj = resolve(objType);
+
+                if (isNullishType(resolvedObj) || resolvedObj.kind === "Nullable") {
+                    throw new SemanticError(
+                        `Cannot read property '${expr.property}' of '${formatType(resolvedObj)}'`,
+                        expr.line,
+                        expr.col
+                    );
+                }
 
                 if (expr.property === "size" && (resolvedObj.kind === "Map" || resolvedObj.kind === "Set")) {
                     expr.isCollectionSize = true;

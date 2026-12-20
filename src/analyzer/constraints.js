@@ -223,6 +223,21 @@ export function finalizeAnalysis(ctx) {
                     c.node.col
                 );
             }
+        } else if (c.kind === "RefEquatable") {
+            const isRef =
+                resolved.kind === "Array" ||
+                resolved.kind === "Object" ||
+                resolved.kind === "Class" ||
+                resolved.kind === "Map" ||
+                resolved.kind === "Set" ||
+                resolved.kind === "Promise";
+            if (!isRef && (resolved.kind !== "Concrete" || resolved.name === PrimitiveType.VOID)) {
+                throw new SemanticError(
+                    `Operator '${c.node.operator ?? "=="}' cannot be applied to type '${formatType(resolved)}'`,
+                    c.node.line,
+                    c.node.col
+                );
+            }
         } else if (c.kind === "Printable") {
             if (!isPrintableType(resolved)) {
                 throw new SemanticError(

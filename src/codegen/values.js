@@ -7,8 +7,11 @@ import {
     isArrayType,
     isClassType,
     isFnType,
+    isMapType,
     isNullableType,
     isObjectType,
+    isPromiseType,
+    isSetType,
     toLlvmType,
 } from "./layout.js";
 
@@ -248,6 +251,11 @@ export function createValueHelpers(fn) {
         if (type === PrimitiveType.STRING) {
             const tmp = freshTemp();
             emit(`${tmp} = call i1 @js_string_eq(ptr ${lhs}, ptr ${rhs})`);
+            return tmp;
+        }
+        if (isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) {
+            const tmp = freshTemp();
+            emit(`${tmp} = icmp eq ptr ${lhs}, ${rhs}`);
             return tmp;
         }
         throw new Error(`Unsupported equality type: ${JSON.stringify(type)}`);

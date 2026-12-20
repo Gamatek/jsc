@@ -857,7 +857,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             }
             const argType = ctx.analyzeExpression(expr.args[0], scope);
             unify(elemType, argType, expr.args[0]);
-            constraints.push({ kind: "Equatable", type: elemType, node: expr });
+            constraints.push({ kind: "RefEquatable", type: elemType, node: expr });
             return ctx.setNodeType(expr, prop === "includes" ? T_BOOLEAN : T_NUMBER);
         }
 

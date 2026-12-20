@@ -209,4 +209,50 @@ describe("syntax & control flow", () => {
             console.log(name ?? "anon", typeof name);
         `);
     });
+
+    test("void operator, &&=, ||=, **=, and reference equality", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            let calls = 0;
+            function bump() {
+                calls++;
+                return true;
+            }
+
+            console.log(void 0, void (calls++), calls, typeof void 0, void 0 === undefined);
+
+            let a = false;
+            a &&= bump();
+            console.log("short &&=:", a, calls);
+            a = true;
+            a &&= bump();
+            console.log("eval &&=:", a, calls);
+
+            let b = true;
+            b ||= bump();
+            console.log("short ||=:", b, calls);
+            b = false;
+            b ||= bump();
+            console.log("eval ||=:", b, calls);
+
+            let p = 3;
+            p **= 4;
+            console.log("pow=:", p);
+
+            const box = { flag: false, n: 2 };
+            box.flag ||= bump();
+            box.n **= 5;
+            console.log(box.flag, box.n, calls);
+
+            const arr1 = [1, 2];
+            const arr2 = [1, 2];
+            const arrRef = arr1;
+            console.log(arr1 === arrRef, arr1 === arr2, arr1 !== arr2);
+
+            const o1 = { x: 1 };
+            const o2 = { x: 1 };
+            const oRef = o1;
+            console.log(o1 === oRef, o1 === o2, o1 !== o2);
+            console.log([o1, o2].includes(oRef), [o1, o2].indexOf(o2));
+        `);
+    });
 });

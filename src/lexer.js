@@ -42,6 +42,7 @@ export const TokenType = Object.freeze({
     AWAIT: "AWAIT",
     NULL: "NULL",
     TYPEOF: "TYPEOF",
+    VOID: "VOID",
     DEBUGGER: "DEBUGGER",
 
     // Arithmetic operators
@@ -61,6 +62,7 @@ export const TokenType = Object.freeze({
     STAR_ASSIGN: "STAR_ASSIGN",         // *=
     SLASH_ASSIGN: "SLASH_ASSIGN",       // /=
     PERCENT_ASSIGN: "PERCENT_ASSIGN",   // %=
+    STAR_STAR_ASSIGN: "STAR_STAR_ASSIGN", // **=
     EQ: "EQ",                           // ==
     STRICT_EQ: "STRICT_EQ",             // ===
     NEQ: "NEQ",                         // !=
@@ -91,6 +93,8 @@ export const TokenType = Object.freeze({
     BANG: "BANG",                                   // !
     QUESTION_QUESTION: "QUESTION_QUESTION",         // ??
     QUESTION_QUESTION_ASSIGN: "QUESTION_QUESTION_ASSIGN", // ??=
+    AND_ASSIGN: "AND_ASSIGN",                               // &&=
+    OR_ASSIGN: "OR_ASSIGN",                                 // ||=
 
     // Punctuation
     LPAREN: "LPAREN",                   // (
@@ -144,6 +148,7 @@ const KEYWORDS = new Map([
     ["await", TokenType.AWAIT],
     ["null", TokenType.NULL],
     ["typeof", TokenType.TYPEOF],
+    ["void", TokenType.VOID],
     ["debugger", TokenType.DEBUGGER],
 ]);
 
@@ -654,6 +659,21 @@ export function tokenize(source) {
         if (ch === "?" && peek(1) === "?" && peek(2) === "=") {
             advance(); advance(); advance();
             tokens.push({ type: TokenType.QUESTION_QUESTION_ASSIGN, value: "??=", line: startLine, col: startCol });
+            continue;
+        }
+        if (ch === "&" && peek(1) === "&" && peek(2) === "=") {
+            advance(); advance(); advance();
+            tokens.push({ type: TokenType.AND_ASSIGN, value: "&&=", line: startLine, col: startCol });
+            continue;
+        }
+        if (ch === "|" && peek(1) === "|" && peek(2) === "=") {
+            advance(); advance(); advance();
+            tokens.push({ type: TokenType.OR_ASSIGN, value: "||=", line: startLine, col: startCol });
+            continue;
+        }
+        if (ch === "*" && peek(1) === "*" && peek(2) === "=") {
+            advance(); advance(); advance();
+            tokens.push({ type: TokenType.STAR_STAR_ASSIGN, value: "**=", line: startLine, col: startCol });
             continue;
         }
         if (ch === "=" && peek(1) === "=" && peek(2) === "=") {

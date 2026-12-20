@@ -1266,13 +1266,16 @@ export function parse(tokens) {
             TokenType.STAR_ASSIGN,
             TokenType.SLASH_ASSIGN,
             TokenType.PERCENT_ASSIGN,
+            TokenType.STAR_STAR_ASSIGN,
             TokenType.BIT_AND_ASSIGN,
             TokenType.BIT_OR_ASSIGN,
             TokenType.BIT_XOR_ASSIGN,
             TokenType.LSHIFT_ASSIGN,
             TokenType.RSHIFT_ASSIGN,
             TokenType.UNSIGNED_RSHIFT_ASSIGN,
-            TokenType.QUESTION_QUESTION_ASSIGN
+            TokenType.QUESTION_QUESTION_ASSIGN,
+            TokenType.AND_ASSIGN,
+            TokenType.OR_ASSIGN
         )) {
             const assignTok = previous();
             const value = parseAssignment();
@@ -1561,7 +1564,7 @@ export function parse(tokens) {
             };
         }
 
-        if (match(TokenType.TYPEOF)) {
+        if (match(TokenType.TYPEOF, TokenType.VOID)) {
             const op = previous();
             const argument = parseUnary();
             return {

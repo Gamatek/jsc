@@ -5,8 +5,14 @@ import {
     getClassLayout,
     getObjectLayout,
     getStructLayout,
+    isArrayType,
+    isClassType,
+    isMapType,
     isNullableType,
     isNullishType,
+    isObjectType,
+    isPromiseType,
+    isSetType,
     mapKeyKind,
     sizeOf,
     toLlvmType,
@@ -1182,6 +1188,27 @@ export function createFunctionEmitter(
 
                 const cur = freshTemp();
                 emit(`${cur} = load ${llvmType}, ptr ${elemPtr}, align ${align}, !tbaa !4`);
+
+                if (op === "&&=" || op === "||=") {
+                    const rhsLabel = freshLabel("la_rhs");
+                    const doneLabel = freshLabel("la_done");
+                    const resPtr = emitAlloca(freshName("la_res"), PrimitiveType.BOOLEAN);
+                    emit(`store i1 ${cur}, ptr ${resPtr}, align 1`);
+                    if (op === "&&=") emit(`br i1 ${cur}, label %${rhsLabel}, label %${doneLabel}`);
+                    else emit(`br i1 ${cur}, label %${doneLabel}, label %${rhsLabel}`);
+
+                    emitLabel(rhsLabel);
+                    const rhsVal = emitExpression(expr.value);
+                    emit(`store i1 ${rhsVal}, ptr ${elemPtr}, align 1, !tbaa !4`);
+                    emit(`store i1 ${rhsVal}, ptr ${resPtr}, align 1`);
+                    emit(`br label %${doneLabel}`);
+
+                    emitLabel(doneLabel);
+                    const out = freshTemp("la_out");
+                    emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+                    return out;
+                }
+
                 const rhs = emitExpression(expr.value);
 
                 if (op === "&=" || op === "|=" || op === "^=" || op === "<<=" || op === ">>=" || op === ">>>=") {
@@ -1197,6 +1224,7 @@ export function createFunctionEmitter(
                 else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
                 else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
                 else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
+                else if (op === "**=") emit(`${next} = call double @js_pow(double ${cur}, double ${rhs})`);
                 emit(`store ${llvmType} ${next}, ptr ${elemPtr}, align ${align}, !tbaa !4`);
                 return next;
             }
@@ -1367,6 +1395,27 @@ export function createFunctionEmitter(
 
                 const cur = freshTemp();
                 emit(`${cur} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
+
+                if (op === "&&=" || op === "||=") {
+                    const rhsLabel = freshLabel("la_rhs");
+                    const doneLabel = freshLabel("la_done");
+                    const resPtr = emitAlloca(freshName("la_res"), PrimitiveType.BOOLEAN);
+                    emit(`store i1 ${cur}, ptr ${resPtr}, align 1`);
+                    if (op === "&&=") emit(`br i1 ${cur}, label %${rhsLabel}, label %${doneLabel}`);
+                    else emit(`br i1 ${cur}, label %${doneLabel}, label %${rhsLabel}`);
+
+                    emitLabel(rhsLabel);
+                    const rhsVal = emitExpression(expr.value);
+                    emit(`store i1 ${rhsVal}, ptr ${fptr}, align 1`);
+                    emit(`store i1 ${rhsVal}, ptr ${resPtr}, align 1`);
+                    emit(`br label %${doneLabel}`);
+
+                    emitLabel(doneLabel);
+                    const out = freshTemp("la_out");
+                    emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+                    return out;
+                }
+
                 const rhs = emitExpression(expr.value);
 
                 if (op === "&=" || op === "|=" || op === "^=" || op === "<<=" || op === ">>=" || op === ">>>=") {
@@ -1382,6 +1431,7 @@ export function createFunctionEmitter(
                 else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
                 else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
                 else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
+                else if (op === "**=") emit(`${next} = call double @js_pow(double ${cur}, double ${rhs})`);
                 emit(`store ${info.llvmType} ${next}, ptr ${fptr}, align ${info.align}`);
                 return next;
             }
@@ -1431,6 +1481,13 @@ export function createFunctionEmitter(
             case "ThisExpr": {
                 const ptr = emitSymPtr(expr.symbol);
                 const tmp = freshTemp("this");
+                emit(`${tmp} = load ptr, ptr ${ptr}, align 8`);
+                return tmp;
+            }
+
+            case "SuperExpr": {
+                const ptr = emitSymPtr(expr.thisSymbol);
+                const tmp = freshTemp("super_this");
                 emit(`${tmp} = load ptr, ptr ${ptr}, align 8`);
                 return tmp;
             }
@@ -1660,6 +1717,27 @@ export function createFunctionEmitter(
                 const ptr = emitSymPtr(sym);
                 const cur = freshTemp();
                 emit(`${cur} = load ${llvmType}, ptr ${ptr}, align ${align}`);
+
+                if (op === "&&=" || op === "||=") {
+                    const rhsLabel = freshLabel("la_rhs");
+                    const doneLabel = freshLabel("la_done");
+                    const resPtr = emitAlloca(freshName("la_res"), PrimitiveType.BOOLEAN);
+                    emit(`store i1 ${cur}, ptr ${resPtr}, align 1`);
+                    if (op === "&&=") emit(`br i1 ${cur}, label %${rhsLabel}, label %${doneLabel}`);
+                    else emit(`br i1 ${cur}, label %${doneLabel}, label %${rhsLabel}`);
+
+                    emitLabel(rhsLabel);
+                    const rhsVal = emitExpression(expr.value);
+                    emit(`store i1 ${rhsVal}, ptr ${ptr}, align 1`);
+                    emit(`store i1 ${rhsVal}, ptr ${resPtr}, align 1`);
+                    emit(`br label %${doneLabel}`);
+
+                    emitLabel(doneLabel);
+                    const out = freshTemp("la_out");
+                    emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+                    return out;
+                }
+
                 const rhs = emitExpression(expr.value);
 
                 if (op === "&=" || op === "|=" || op === "^=" || op === "<<=" || op === ">>=" || op === ">>>=") {
@@ -1675,6 +1753,7 @@ export function createFunctionEmitter(
                 else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
                 else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
                 else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
+                else if (op === "**=") emit(`${next} = call double @js_pow(double ${cur}, double ${rhs})`);
 
                 emit(`store ${llvmType} ${next}, ptr ${ptr}, align ${align}`);
                 return next;
@@ -1711,6 +1790,10 @@ export function createFunctionEmitter(
                         return s2;
                     }
                     return internString(typeofName(argType));
+                }
+                if (expr.operator === "void") {
+                    emitExpression(expr.argument);
+                    return "2";
                 }
                 if (expr.operator === "~") {
                     const i32Val = values.emitExprAsInt32(expr.argument);
@@ -1928,6 +2011,25 @@ export function createFunctionEmitter(
                     }
                     if (op === "!=" || op === "!==") {
                         emit(`${tmp} = icmp ne i1 ${lhs}, ${rhs}`);
+                        return tmp;
+                    }
+                }
+
+                if (
+                    isArrayType(operandType) ||
+                    isObjectType(operandType) ||
+                    isClassType(operandType) ||
+                    isMapType(operandType) ||
+                    isSetType(operandType) ||
+                    isPromiseType(operandType)
+                ) {
+                    const tmp = freshTemp();
+                    if (op === "==" || op === "===") {
+                        emit(`${tmp} = icmp eq ptr ${lhs}, ${rhs}`);
+                        return tmp;
+                    }
+                    if (op === "!=" || op === "!==") {
+                        emit(`${tmp} = icmp ne ptr ${lhs}, ${rhs}`);
                         return tmp;
                     }
                 }
