@@ -165,6 +165,33 @@ function renameNode(node, renameMap, shadowed, nsMap = null, modulePath = null) 
             return { ...node, name, value: r(node.value) };
         }
 
+        case "DestructureAssignExpr": {
+            const renameTarget = (t) => {
+                if (!t) return t;
+                switch (t.type) {
+                    case "IdentTarget": {
+                        const name = !shadowed.has(t.name) && renameMap.has(t.name) ? renameMap.get(t.name) : t.name;
+                        return { ...t, name };
+                    }
+                    case "MemberTarget":
+                        return { ...t, object: r(t.object) };
+                    case "IndexTarget":
+                        return { ...t, object: r(t.object), index: r(t.index) };
+                    case "DefaultTarget":
+                        return { ...t, target: renameTarget(t.target), defaultValue: r(t.defaultValue) };
+                    case "RestTarget":
+                        return { ...t, target: renameTarget(t.target) };
+                    case "ArrayAssignPattern":
+                        return { ...t, elements: t.elements.map(renameTarget) };
+                    case "ObjectAssignPattern":
+                        return { ...t, properties: t.properties.map((p) => ({ ...p, target: renameTarget(p.target) })) };
+                    default:
+                        return t;
+                }
+            };
+            return { ...node, pattern: renameTarget(node.pattern), value: r(node.value) };
+        }
+
         case "UpdateExpr": {
             const name = !shadowed.has(node.name) && renameMap.has(node.name)
                 ? renameMap.get(node.name)

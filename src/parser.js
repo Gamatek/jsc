@@ -1418,6 +1418,94 @@ export function parse(tokens) {
         };
     }
 
+    function toAssignmentTarget(node) {
+        if (!node) return null;
+        if (node.type === "Identifier") {
+            return { type: "IdentTarget", name: node.name, line: node.line, col: node.col };
+        }
+        if (node.type === "MemberExpr") {
+            return { type: "MemberTarget", object: node.object, property: node.property, line: node.line, col: node.col };
+        }
+        if (node.type === "IndexExpr") {
+            return { type: "IndexTarget", object: node.object, index: node.index, line: node.line, col: node.col };
+        }
+        if (node.type === "AssignExpr" && node.operator === "=") {
+            return {
+                type: "DefaultTarget",
+                target: { type: "IdentTarget", name: node.name, line: node.line, col: node.col },
+                defaultValue: node.value,
+                line: node.line,
+                col: node.col,
+            };
+        }
+        if (node.type === "MemberAssignExpr" && node.operator === "=") {
+            return {
+                type: "DefaultTarget",
+                target: { type: "MemberTarget", object: node.object, property: node.property, line: node.line, col: node.col },
+                defaultValue: node.value,
+                line: node.line,
+                col: node.col,
+            };
+        }
+        if (node.type === "IndexAssignExpr" && node.operator === "=") {
+            return {
+                type: "DefaultTarget",
+                target: { type: "IndexTarget", object: node.object, index: node.index, line: node.line, col: node.col },
+                defaultValue: node.value,
+                line: node.line,
+                col: node.col,
+            };
+        }
+        if (node.type === "DestructureAssignExpr") {
+            return {
+                type: "DefaultTarget",
+                target: node.pattern,
+                defaultValue: node.value,
+                line: node.line,
+                col: node.col,
+            };
+        }
+        if (node.type === "ArrayLiteral") {
+            const elements = [];
+            for (let i = 0; i < node.elements.length; i++) {
+                const el = node.elements[i];
+                if (el === null) {
+                    elements.push(null);
+                    continue;
+                }
+                if (el.type === "SpreadElement") {
+                    if (i !== node.elements.length - 1) {
+                        throw new ParseError("Rest element must be last element", el.line, el.col);
+                    }
+                    const argTarget = toAssignmentTarget(el.argument);
+                    if (argTarget.type === "DefaultTarget") {
+                        throw new ParseError("Rest element may not have a default initializer", el.line, el.col);
+                    }
+                    elements.push({ type: "RestTarget", target: argTarget, line: el.line, col: el.col });
+                    continue;
+                }
+                elements.push(toAssignmentTarget(el));
+            }
+            return { type: "ArrayAssignPattern", elements, line: node.line, col: node.col };
+        }
+        if (node.type === "ObjectLiteral") {
+            const properties = [];
+            for (const prop of node.properties) {
+                if (prop.spread || prop.kind !== "init" || prop.computedKey) {
+                    throw new ParseError("Invalid assignment target", prop.line, prop.col);
+                }
+                properties.push({
+                    key: prop.key,
+                    target: toAssignmentTarget(prop.value),
+                    line: prop.line,
+                    col: prop.col,
+                });
+            }
+            return { type: "ObjectAssignPattern", properties, line: node.line, col: node.col };
+        }
+        throw new ParseError("Invalid assignment target", node.line, node.col);
+    }
+
     function parseAssignment() {
         const arrow = tryParseArrowFunction();
         if (arrow) return arrow;
@@ -1476,7 +1564,21 @@ export function parse(tokens) {
                     col: expr.col,
                 };
             }
+            if (assignTok.type === TokenType.ASSIGN && (expr.type === "ArrayLiteral" || expr.type === "ObjectLiteral")) {
+                const pattern = toAssignmentTarget(expr);
+                return {
+                    type: "DestructureAssignExpr",
+                    pattern,
+                    value,
+                    line: expr.line,
+                    col: expr.col,
+                };
+            }
             throw new ParseError("Invalid assignment target", assignTok.line, assignTok.col);
+        }
+
+        if (expr.type === "ObjectLiteral" && expr.hasCoverInit) {
+            throw new ParseError("Invalid shorthand property initializer", expr.line, expr.col);
         }
 
         return expr;
@@ -2015,6 +2117,10 @@ export function parse(tokens) {
         if (match(TokenType.LBRACKET)) {
             const elements = [];
             while (!check(TokenType.RBRACKET) && !isAtEnd()) {
+                if (match(TokenType.COMMA)) {
+                    elements.push(null);
+                    continue;
+                }
                 if (match(TokenType.DOT_DOT_DOT)) {
                     const spreadTok = previous();
                     elements.push({
@@ -2039,6 +2145,7 @@ export function parse(tokens) {
 
         if (match(TokenType.LBRACE)) {
             const properties = [];
+            let hasCoverInit = false;
             while (!check(TokenType.RBRACE) && !isAtEnd()) {
                 if (match(TokenType.DOT_DOT_DOT)) {
                     const spreadTok = previous();
@@ -2117,6 +2224,18 @@ export function parse(tokens) {
                     };
                 } else if (match(TokenType.COLON)) {
                     value = parseAssignment();
+                } else if (computedKey === null && keyTok.type === TokenType.IDENT && match(TokenType.ASSIGN)) {
+                    // CoverInitializedName for object destructuring assignment: ({ x = 1 } = obj)
+                    hasCoverInit = true;
+                    const defExpr = parseAssignment();
+                    value = {
+                        type: "AssignExpr",
+                        operator: "=",
+                        name: key,
+                        value: defExpr,
+                        line: keyTok.line,
+                        col: keyTok.col,
+                    };
                 } else if (computedKey === null && keyTok.type === TokenType.IDENT) {
                     // Shorthand property: { x, y }
                     value = { type: "Identifier", name: key, line: keyTok.line, col: keyTok.col };
@@ -2132,6 +2251,7 @@ export function parse(tokens) {
             return {
                 type: "ObjectLiteral",
                 properties,
+                hasCoverInit,
                 line: tok.line,
                 col: tok.col,
             };

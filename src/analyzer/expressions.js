@@ -61,6 +61,9 @@ export function createExpressionAnalyzer(ctx) {
             case "ArrayLiteral": {
                 const elemType = ctx.freshTypeVar();
                 for (const elem of expr.elements) {
+                    if (elem === null) {
+                        throw new SemanticError("Sparse array holes are not supported in array literals", expr.line, expr.col);
+                    }
                     if (elem.type === "SpreadElement") {
                         const spreadType = analyzeExpression(elem.argument, scope);
                         unify(spreadType, { kind: "Array", elem: elemType }, elem.argument);
@@ -572,6 +575,165 @@ export function createExpressionAnalyzer(ctx) {
                     ret: fnInfo.rawReturnType,
                 };
                 return ctx.setNodeType(expr, fnType);
+            }
+
+            case "DestructureAssignExpr": {
+                const rhsType = analyzeExpression(expr.value, scope);
+                constraints.push({
+                    kind: "NonVoid",
+                    type: rhsType,
+                    message: "Cannot destructure 'void'",
+                    node: expr.value,
+                });
+                const tmpSym = ctx.createSymbol("__da", "const", rhsType, scope);
+                const tmpIdent = {
+                    type: "Identifier",
+                    name: "__da",
+                    symbol: tmpSym,
+                    rawType: rhsType,
+                    line: expr.line,
+                    col: expr.col,
+                };
+                ctx.trackedNodes.push(tmpIdent);
+                const steps = [];
+
+                const applyTarget = (target, srcExpr) => {
+                    if (target.type === "DefaultTarget") {
+                        const srcType = analyzeExpression(srcExpr, scope);
+                        const defSym = ctx.createSymbol("__da_def", "const", srcType, scope);
+                        const defIdent = {
+                            type: "Identifier",
+                            name: "__da_def",
+                            symbol: defSym,
+                            rawType: srcType,
+                            line: target.line,
+                            col: target.col,
+                        };
+                        ctx.trackedNodes.push(defIdent);
+                        steps.push({ type: "DestrTempBind", sym: defSym, init: srcExpr, line: target.line, col: target.col });
+                        const fallbackExpr = {
+                            type: "TernaryExpr",
+                            test: {
+                                type: "BinaryExpr",
+                                operator: "===",
+                                left: defIdent,
+                                right: { type: "Identifier", name: "undefined", line: target.line, col: target.col },
+                                line: target.line,
+                                col: target.col,
+                            },
+                            consequent: target.defaultValue,
+                            alternate: defIdent,
+                            isDestrDefault: true,
+                            line: target.line,
+                            col: target.col,
+                        };
+                        applyTarget(target.target, fallbackExpr);
+                        return;
+                    }
+                    if (target.type === "IdentTarget") {
+                        const assign = {
+                            type: "AssignExpr",
+                            operator: "=",
+                            name: target.name,
+                            value: srcExpr,
+                            line: target.line,
+                            col: target.col,
+                        };
+                        analyzeExpression(assign, scope);
+                        steps.push(assign);
+                        return;
+                    }
+                    if (target.type === "MemberTarget") {
+                        const assign = {
+                            type: "MemberAssignExpr",
+                            operator: "=",
+                            object: target.object,
+                            property: target.property,
+                            value: srcExpr,
+                            line: target.line,
+                            col: target.col,
+                        };
+                        analyzeExpression(assign, scope);
+                        steps.push(assign);
+                        return;
+                    }
+                    if (target.type === "IndexTarget") {
+                        const assign = {
+                            type: "IndexAssignExpr",
+                            operator: "=",
+                            object: target.object,
+                            index: target.index,
+                            value: srcExpr,
+                            line: target.line,
+                            col: target.col,
+                        };
+                        analyzeExpression(assign, scope);
+                        steps.push(assign);
+                        return;
+                    }
+
+                    // Nested ArrayAssignPattern or ObjectAssignPattern
+                    let baseIdent = srcExpr;
+                    if (srcExpr !== tmpIdent) {
+                        const subType = analyzeExpression(srcExpr, scope);
+                        const subSym = ctx.createSymbol("__da_sub", "const", subType, scope);
+                        baseIdent = {
+                            type: "Identifier",
+                            name: "__da_sub",
+                            symbol: subSym,
+                            rawType: subType,
+                            line: target.line,
+                            col: target.col,
+                        };
+                        ctx.trackedNodes.push(baseIdent);
+                        steps.push({ type: "DestrTempBind", sym: subSym, init: srcExpr, line: target.line, col: target.col });
+                    }
+
+                    if (target.type === "ArrayAssignPattern") {
+                        for (let i = 0; i < target.elements.length; i++) {
+                            const el = target.elements[i];
+                            if (el === null) continue;
+                            if (el.type === "RestTarget") {
+                                const sliceExpr = {
+                                    type: "CallExpr",
+                                    callee: { type: "MemberExpr", object: baseIdent, property: "slice", line: el.line, col: el.col },
+                                    args: [{ type: "NumberLiteral", value: i, line: el.line, col: el.col }],
+                                    line: el.line,
+                                    col: el.col,
+                                };
+                                applyTarget(el.target, sliceExpr);
+                            } else {
+                                const idxExpr = {
+                                    type: "IndexExpr",
+                                    object: baseIdent,
+                                    index: { type: "NumberLiteral", value: i, line: el.line, col: el.col },
+                                    line: el.line,
+                                    col: el.col,
+                                };
+                                applyTarget(el, idxExpr);
+                            }
+                        }
+                        return;
+                    }
+
+                    if (target.type === "ObjectAssignPattern") {
+                        for (const prop of target.properties) {
+                            const memExpr = {
+                                type: "MemberExpr",
+                                object: baseIdent,
+                                property: prop.key,
+                                line: prop.line,
+                                col: prop.col,
+                            };
+                            applyTarget(prop.target, memExpr);
+                        }
+                    }
+                };
+
+                applyTarget(expr.pattern, tmpIdent);
+                expr.tmpSym = tmpSym;
+                expr.steps = steps;
+                return ctx.setNodeType(expr, rhsType);
             }
 
             case "AssignExpr": {

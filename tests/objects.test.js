@@ -107,6 +107,31 @@ describe("objects", () => {
             } catch ({ name: errName, message: errMsg }) {
                 console.log("catch:", errName, errMsg);
             }
+
+            // Destructuring assignment: swap, holes, rest, nested, defaults, member targets
+            let p = 1, q = 2;
+            [p, q] = [q, p];
+            console.log("swap:", p, q);
+
+            let head = 0, thirdVal = 0, tail = [0];
+            [head, , thirdVal, ...tail] = [10, 20, 30, 40, 50];
+            console.log("arr assign:", head, thirdVal, tail);
+
+            let ox = 0, oy = 0, odef = 0;
+            ({ x: ox, y: oy } = { x: 7, y: 8 });
+            ({ z: odef = 55 } = { z: undefined });
+            console.log("obj assign:", ox, oy, odef);
+
+            const box = { v: 0 };
+            const slot = [0];
+            [box.v, slot[0]] = [111, 222];
+            console.log("targets:", box.v, slot[0]);
+
+            let fibOut = [];
+            for (let f0 = 0, f1 = 1; f0 < 20; [f0, f1] = [f1, f0 + f1]) {
+                fibOut.push(f0);
+            }
+            console.log("fib swap loop:", fibOut.join(","));
         `);
     });
 

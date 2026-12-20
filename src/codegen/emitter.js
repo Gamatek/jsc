@@ -1691,6 +1691,24 @@ export function createFunctionEmitter(
                 return cls2;
             }
 
+            case "DestructureAssignExpr": {
+                const rhsVal = emitExpression(expr.value);
+                const tmpSym = expr.tmpSym;
+                const tmpPtr = emitAlloca(tmpSym.uniqueName, tmpSym.type);
+                emit(`store ${toLlvmType(tmpSym.type)} ${rhsVal}, ptr ${tmpPtr}, align ${alignOf(tmpSym.type)}`);
+
+                for (const st of expr.steps) {
+                    if (st.type === "DestrTempBind") {
+                        const subVal = emitExpression(st.init);
+                        const subPtr = emitAlloca(st.sym.uniqueName, st.sym.type);
+                        emit(`store ${toLlvmType(st.sym.type)} ${subVal}, ptr ${subPtr}, align ${alignOf(st.sym.type)}`);
+                    } else {
+                        emitExpression(st);
+                    }
+                }
+                return rhsVal;
+            }
+
             case "AssignExpr": {
                 const sym = expr.symbol;
                 const llvmType = toLlvmType(sym.type);
