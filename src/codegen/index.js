@@ -181,6 +181,7 @@ export function generateLLVM(analyzed) {
                 }
             }
 
+            bodyEmitter.emitHoistedNestedFns(bodyStmts);
             for (const bodyStmt of bodyStmts) {
                 bodyEmitter.emitStatement(bodyStmt);
             }
@@ -218,6 +219,7 @@ export function generateLLVM(analyzed) {
             emitter.emit(`call void @${supCtor.llvmName}(ptr null, ptr %param_0)`);
         }
 
+        emitter.emitHoistedNestedFns(bodyStmts);
         for (const bodyStmt of bodyStmts) {
             emitter.emitStatement(bodyStmt);
         }
@@ -281,6 +283,7 @@ export function generateLLVM(analyzed) {
                 emitter.emitAlloca(catchSym.uniqueName, catchSym.type);
                 emitter.emit(`store ptr ${errPtr}, ptr %${catchSym.uniqueName}, align 8`);
             }
+            emitter.emitHoistedNestedFns(bodyStmts);
             for (const bodyStmt of bodyStmts) {
                 emitter.emitStatement(bodyStmt);
             }

@@ -12,7 +12,78 @@ import {
 } from "./types.js";
 
 export function createStatementAnalyzer(ctx) {
-    const { globalScope, functions, lambdas, constraints, functionStack } = ctx;
+    const { globalScope, functions, lambdas, trackedPromises, constraints, functionStack } = ctx;
+
+    function hoistNestedFunctions(stmts, scope) {
+        for (const stmt of stmts) {
+            if (stmt.type !== "FunctionDecl") continue;
+            const seenParams = new Set();
+            const paramTypes = [];
+            const allParamNames = [...stmt.params];
+            const allDefaults = [...(stmt.paramDefaults ?? stmt.params.map(() => null))];
+            for (const paramName of stmt.params) {
+                if (seenParams.has(paramName)) {
+                    throw new SemanticError(
+                        `Duplicate parameter '${paramName}' in function '${stmt.name}'`,
+                        stmt.line,
+                        stmt.col
+                    );
+                }
+                seenParams.add(paramName);
+                paramTypes.push(ctx.freshTypeVar());
+            }
+            let restElemType = null;
+            if (stmt.restParam) {
+                if (seenParams.has(stmt.restParam)) {
+                    throw new SemanticError(
+                        `Duplicate parameter '${stmt.restParam}' in function '${stmt.name}'`,
+                        stmt.line,
+                        stmt.col
+                    );
+                }
+                restElemType = ctx.freshTypeVar();
+                allParamNames.push(stmt.restParam);
+                allDefaults.push(null);
+                paramTypes.push({ kind: "Array", elem: restElemType });
+            }
+
+            const lambdaId = ctx.nextLambdaId++;
+            const innerRet = ctx.freshTypeVar();
+            const isAsync = Boolean(stmt.isAsync);
+            const rawRet = isAsync ? { kind: "Promise", value: innerRet } : innerRet;
+            if (isAsync) trackedPromises.push(rawRet);
+
+            const fnInfo = {
+                name: stmt.name,
+                llvmName: `js_lambda_${lambdaId}`,
+                params: allParamNames,
+                fixedParamCount: stmt.params.length,
+                restParam: stmt.restParam ?? null,
+                restElemType,
+                paramDefaults: allDefaults,
+                rawParamTypes: paramTypes,
+                rawInnerReturnType: innerRet,
+                rawReturnType: rawRet,
+                isAsync,
+                hasValueReturn: false,
+                paramSymbols: [],
+                captures: [],
+                captureSet: new Set(),
+                paramTypes: null,
+                returnType: null,
+                innerReturnType: null,
+                node: stmt,
+            };
+
+            lambdas.push(fnInfo);
+            const fnType = { kind: "Fn", params: fnInfo.rawParamTypes, ret: fnInfo.rawReturnType };
+            const sym = ctx.createSymbol(stmt.name, "const", fnType, scope);
+            sym.directFnInfo = fnInfo;
+            scope.define(stmt.name, sym, stmt.line, stmt.col);
+            stmt.nestedFnInfo = fnInfo;
+            stmt.nestedSym = sym;
+        }
+    }
 
     function analyzeFunctionBody(fnInfo, bodyBlock, parentScope = globalScope) {
         const fnScope = new Scope(parentScope);
@@ -54,6 +125,7 @@ export function createStatementAnalyzer(ctx) {
             fnInfo.paramSymbols.push(sym);
         }
 
+        hoistNestedFunctions(bodyBlock.body, fnScope);
         for (const bodyStmt of bodyBlock.body) {
             analyzeStatement(bodyStmt, fnScope);
         }
@@ -220,12 +292,14 @@ export function createStatementAnalyzer(ctx) {
             }
 
             case "FunctionDecl": {
+                if (stmt.nestedFnInfo) {
+                    analyzeFunctionBody(stmt.nestedFnInfo, stmt.body, scope);
+                    return;
+                }
                 if (ctx.currentFunction !== null || scope !== globalScope) {
-                    throw new SemanticError(
-                        "Nested function declarations are not supported yet",
-                        stmt.line,
-                        stmt.col
-                    );
+                    hoistNestedFunctions([stmt], scope);
+                    analyzeFunctionBody(stmt.nestedFnInfo, stmt.body, scope);
+                    return;
                 }
                 const fnInfo = functions.get(stmt.name);
                 analyzeFunctionBody(fnInfo, stmt.body);
@@ -306,6 +380,7 @@ export function createStatementAnalyzer(ctx) {
 
             case "BlockStmt": {
                 const blockScope = new Scope(scope);
+                hoistNestedFunctions(stmt.body, blockScope);
                 for (const innerStmt of stmt.body) {
                     analyzeStatement(innerStmt, blockScope);
                 }
@@ -515,6 +590,7 @@ export function createStatementAnalyzer(ctx) {
                     ctx.activeLabels = [];
 
                     if (extraScopeSetup) extraScopeSetup(innerScope);
+                    hoistNestedFunctions(blockNode.body, innerScope);
                     for (const innerStmt of blockNode.body) {
                         analyzeStatement(innerStmt, innerScope);
                     }
@@ -547,6 +623,7 @@ export function createStatementAnalyzer(ctx) {
                             catchScope.define(stmt.catchParam, errSym, stmt.handler.line, stmt.handler.col);
                             stmt.catchParamSym = errSym;
                         }
+                        hoistNestedFunctions(stmt.handler.body, catchScope);
                         for (const innerStmt of stmt.handler.body) {
                             analyzeStatement(innerStmt, catchScope);
                         }
@@ -555,6 +632,7 @@ export function createStatementAnalyzer(ctx) {
 
                 if (stmt.finalizer !== null) {
                     const finScope = new Scope(scope);
+                    hoistNestedFunctions(stmt.finalizer.body, finScope);
                     for (const innerStmt of stmt.finalizer.body) {
                         analyzeStatement(innerStmt, finScope);
                     }

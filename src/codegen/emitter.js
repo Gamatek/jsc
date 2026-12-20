@@ -324,6 +324,46 @@ export function createFunctionEmitter(
         return tmp;
     }
 
+    function emitHoistedNestedFns(stmts) {
+        const nested = [];
+        for (const s of stmts) {
+            if (s.type === "FunctionDecl" && s.nestedFnInfo && s.nestedSym) {
+                nested.push(s);
+            }
+        }
+        if (nested.length === 0) return;
+
+        // Pass 1: allocate slots/cells so mutually recursive closures can capture each other
+        for (const s of nested) {
+            const sym = s.nestedSym;
+            if (sym.isCaptured) {
+                emitAlloca(`${sym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                const cell = emitInlineAlloc(sizeOf(sym.type));
+                emit(`store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`);
+            } else {
+                emitAlloca(sym.uniqueName, sym.type);
+            }
+        }
+
+        // Pass 2: build closure envs and initialize each hoisted function binding
+        for (const s of nested) {
+            const fnInfo = s.nestedFnInfo;
+            const sym = s.nestedSym;
+            const ptr = emitSymPtr(sym);
+            let clsVal;
+            if (fnInfo.captures.length === 0) {
+                clsVal = `{ ptr @${fnInfo.llvmName}, ptr null }`;
+            } else {
+                const envPtr = emitBuildClosureEnv(fnInfo);
+                const cls1 = freshTemp("cls");
+                clsVal = freshTemp("cls");
+                emit(`${cls1} = insertvalue { ptr, ptr } poison, ptr @${fnInfo.llvmName}, 0`);
+                emit(`${clsVal} = insertvalue { ptr, ptr } ${cls1}, ptr ${envPtr}, 1`);
+            }
+            emit(`store { ptr, ptr } ${clsVal}, ptr ${ptr}, align 8`);
+        }
+    }
+
     function emitBuildClosureEnv(fnInfo) {
         if (fnInfo.captures.length === 0) {
             return "null";
@@ -489,6 +529,7 @@ export function createFunctionEmitter(
             }
 
             case "BlockStmt": {
+                emitHoistedNestedFns(stmt.body);
                 for (const inner of stmt.body) {
                     if (blockTerminated) break;
                     emitStatement(inner);
@@ -579,6 +620,7 @@ export function createFunctionEmitter(
                                 emit(`store ptr ${errPtr}, ptr %${sym.uniqueName}, align 8`);
                             }
                         }
+                        emitHoistedNestedFns(stmt.handler.body);
                         for (const innerStmt of stmt.handler.body) {
                             if (blockTerminated) break;
                             emitStatement(innerStmt);
@@ -595,6 +637,7 @@ export function createFunctionEmitter(
                 emitLabel(afterTryLabel);
 
                 if (stmt.finalizer !== null) {
+                    emitHoistedNestedFns(stmt.finalizer.body);
                     for (const finStmt of stmt.finalizer.body) {
                         if (blockTerminated) break;
                         emitStatement(finStmt);
@@ -2431,5 +2474,5 @@ export function createFunctionEmitter(
         ].join("\n");
     }
 
-    return { emit, emitAlloca, emitAllocaI64, registerI64Symbol, emitStatement, finish, freshTemp };
+    return { emit, emitAlloca, emitAllocaI64, registerI64Symbol, emitHoistedNestedFns, emitStatement, finish, freshTemp };
 }

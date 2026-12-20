@@ -183,4 +183,49 @@ describe("functions & closures", () => {
             console.log(reader());
         `);
     });
+
+    test("nested function declarations with hoisting, closures, and mutual recursion", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            function makeCalculator(offset) {
+                // Called before declaration (hoisted within function)
+                const base = addOffset(5);
+
+                function addOffset(n) {
+                    return n + offset;
+                }
+
+                function fact(n) {
+                    if (n <= 1) return 1;
+                    return n * fact(n - 1);
+                }
+
+                function isEven(n) {
+                    if (n === 0) return true;
+                    return isOdd(n - 1);
+                }
+
+                function isOdd(n) {
+                    if (n === 0) return false;
+                    return isEven(n - 1);
+                }
+
+                return {
+                    base,
+                    fact5: fact(5),
+                    even6: isEven(6),
+                    odd6: isOdd(6),
+                    sum: addOffset(base),
+                };
+            }
+
+            console.log(makeCalculator(10));
+
+            {
+                console.log("block hoisted:", greet("jsc"));
+                function greet(name) {
+                    return \`hello \${name}\`;
+                }
+            }
+        `);
+    });
 });
