@@ -283,6 +283,21 @@ function renameNode(node, renameMap, shadowed) {
                 index: renameNode(node.index, renameMap, shadowed),
             };
 
+        case "OptionalChainExpr":
+            return {
+                ...node,
+                base: renameNode(node.base, renameMap, shadowed),
+                steps: node.steps.map((st) => {
+                    if (st.kind === "call") {
+                        return { ...st, args: st.args.map((a) => renameNode(a, renameMap, shadowed)) };
+                    }
+                    if (st.kind === "index") {
+                        return { ...st, index: renameNode(st.index, renameMap, shadowed) };
+                    }
+                    return st;
+                }),
+            };
+
         case "ArrayLiteral":
             return {
                 ...node,

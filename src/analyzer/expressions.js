@@ -407,6 +407,9 @@ export function createExpressionAnalyzer(ctx) {
             }
 
             case "Identifier": {
+                if (expr.symbol) {
+                    return ctx.setNodeType(expr, expr.symbol.rawType);
+                }
                 const sym = scope.lookup(expr.name);
                 if (sym) {
                     ctx.captureVariable(sym);
@@ -703,7 +706,7 @@ export function createExpressionAnalyzer(ctx) {
                 if (globalBuiltin !== null) return globalBuiltin;
 
                 // Direct call to a top-level FunctionDecl
-                if (expr.callee.type === "Identifier" && !scope.lookup(expr.callee.name)) {
+                if (expr.callee.type === "Identifier" && !expr.callee.symbol && !scope.lookup(expr.callee.name)) {
                     const fnName = expr.callee.name;
                     const fnInfo = functions.get(fnName);
                     if (!fnInfo) {
@@ -913,6 +916,128 @@ export function createExpressionAnalyzer(ctx) {
                 unify(T_NUMBER, sym.rawType, expr);
                 expr.symbol = sym;
                 return ctx.setNodeType(expr, T_NUMBER);
+            }
+
+            case "OptionalChainExpr": {
+                const baseType = analyzeExpression(expr.base, scope);
+                const resolvedBase = resolve(baseType);
+                if (isNullishType(resolvedBase)) {
+                    expr.alwaysUndefined = true;
+                    expr.ops = [];
+                    return ctx.setNodeType(expr, T_UNDEFINED);
+                }
+
+                let curType = baseType;
+                let mayShortCircuit = false;
+                const ops = [];
+                const steps = expr.steps;
+
+                for (let i = 0; i < steps.length; i++) {
+                    const st = steps[i];
+                    const resolvedCur = resolve(curType);
+                    const needsNullCheck =
+                        st.optional && (resolvedCur.kind === "Nullable" || isNullishType(resolvedCur));
+
+                    if (st.optional && isNullishType(resolvedCur)) {
+                        expr.alwaysUndefined = true;
+                        expr.ops = ops;
+                        return ctx.setNodeType(expr, T_UNDEFINED);
+                    }
+
+                    let stepInputType = curType;
+                    if (st.optional && resolvedCur.kind === "Nullable") {
+                        mayShortCircuit = true;
+                        stepInputType = resolvedCur.inner;
+                    }
+
+                    const recvSym = ctx.createSymbol("__opt_recv", "const", stepInputType, scope);
+                    recvSym.isOptTemp = true;
+                    const recvIdent = {
+                        type: "Identifier",
+                        name: "__opt_recv",
+                        symbol: recvSym,
+                        rawType: stepInputType,
+                        line: st.line,
+                        col: st.col,
+                    };
+                    ctx.trackedNodes.push(recvIdent);
+
+                    let stepExpr;
+                    if (
+                        st.kind === "member" &&
+                        i + 1 < steps.length &&
+                        steps[i + 1].kind === "call" &&
+                        !steps[i + 1].optional
+                    ) {
+                        const callStep = steps[i + 1];
+                        stepExpr = {
+                            type: "CallExpr",
+                            callee: {
+                                type: "MemberExpr",
+                                object: recvIdent,
+                                property: st.property,
+                                line: st.line,
+                                col: st.col,
+                            },
+                            args: callStep.args,
+                            line: callStep.line,
+                            col: callStep.col,
+                        };
+                        i++;
+                    } else if (st.kind === "member") {
+                        stepExpr = {
+                            type: "MemberExpr",
+                            object: recvIdent,
+                            property: st.property,
+                            line: st.line,
+                            col: st.col,
+                        };
+                    } else if (st.kind === "index") {
+                        stepExpr = {
+                            type: "IndexExpr",
+                            object: recvIdent,
+                            index: st.index,
+                            line: st.line,
+                            col: st.col,
+                        };
+                    } else {
+                        stepExpr = {
+                            type: "CallExpr",
+                            callee: recvIdent,
+                            args: st.args,
+                            line: st.line,
+                            col: st.col,
+                        };
+                    }
+
+                    const outType = analyzeExpression(stepExpr, scope);
+                    ops.push({
+                        recvSym,
+                        stepExpr,
+                        checkNull: needsNullCheck,
+                        inputType: curType,
+                    });
+                    curType = outType;
+                }
+
+                expr.ops = ops;
+                expr.mayShortCircuit = mayShortCircuit;
+
+                if (!mayShortCircuit) {
+                    return ctx.setNodeType(expr, curType);
+                }
+
+                const resolvedFinal = resolve(curType);
+                if (resolvedFinal.kind === "Nullable") {
+                    return ctx.setNodeType(expr, resolvedFinal);
+                }
+                if (isNullishType(resolvedFinal)) {
+                    return ctx.setNodeType(expr, T_UNDEFINED);
+                }
+                if (resolvedFinal.kind === "Concrete" && resolvedFinal.name === PrimitiveType.VOID) {
+                    return ctx.setNodeType(expr, { kind: "Nullable", inner: T_VOID });
+                }
+                return ctx.setNodeType(expr, { kind: "Nullable", inner: curType });
             }
 
             case "TernaryExpr": {

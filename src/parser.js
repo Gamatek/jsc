@@ -1590,11 +1590,52 @@ export function parse(tokens) {
         return parseCallAndMember();
     }
 
+    function readMemberPropertyName(afterTokLabel) {
+        const nextTok = peek();
+        const isIdentifierName =
+            nextTok.type === TokenType.IDENT ||
+            nextTok.type === TokenType.HASH_IDENT ||
+            (nextTok.type !== TokenType.STRING &&
+                nextTok.type !== TokenType.NUMBER &&
+                nextTok.type !== TokenType.EOF &&
+                nextTok.type !== TokenType.TEMPLATE_NO_SUB &&
+                nextTok.type !== TokenType.TEMPLATE_HEAD &&
+                /^[a-zA-Z_$]/.test(String(nextTok.value)));
+        if (!isIdentifierName) {
+            throw new ParseError(`Expected property name after '${afterTokLabel}'`, nextTok.line, nextTok.col);
+        }
+        return advance();
+    }
+
     function parseCallAndMember() {
         let expr = parsePrimary();
+        let optionalSteps = null;
 
         while (true) {
-            if (match(TokenType.LPAREN)) {
+            if (match(TokenType.QUESTION_DOT)) {
+                const qTok = previous();
+                if (optionalSteps === null) {
+                    optionalSteps = [];
+                }
+                if (match(TokenType.LPAREN)) {
+                    const args = [];
+                    if (!check(TokenType.RPAREN)) {
+                        do {
+                            if (check(TokenType.RPAREN)) break;
+                            args.push(parseAssignment());
+                        } while (match(TokenType.COMMA));
+                    }
+                    expect(TokenType.RPAREN, "Expected ')' after arguments");
+                    optionalSteps.push({ kind: "call", optional: true, args, line: qTok.line, col: qTok.col });
+                } else if (match(TokenType.LBRACKET)) {
+                    const index = parseExpression();
+                    expect(TokenType.RBRACKET, "Expected ']' after index expression");
+                    optionalSteps.push({ kind: "index", optional: true, index, line: qTok.line, col: qTok.col });
+                } else {
+                    const prop = readMemberPropertyName("?.");
+                    optionalSteps.push({ kind: "member", optional: true, property: String(prop.value), line: qTok.line, col: qTok.col });
+                }
+            } else if (match(TokenType.LPAREN)) {
                 const args = [];
                 if (!check(TokenType.RPAREN)) {
                     do {
@@ -1603,48 +1644,57 @@ export function parse(tokens) {
                     } while (match(TokenType.COMMA));
                 }
                 expect(TokenType.RPAREN, "Expected ')' after arguments");
-                expr = {
-                    type: "CallExpr",
-                    callee: expr,
-                    args,
-                    line: expr.line,
-                    col: expr.col,
-                };
-            } else if (match(TokenType.DOT)) {
-                const nextTok = peek();
-                const isIdentifierName =
-                    nextTok.type === TokenType.IDENT ||
-                    nextTok.type === TokenType.HASH_IDENT ||
-                    (nextTok.type !== TokenType.STRING &&
-                        nextTok.type !== TokenType.NUMBER &&
-                        nextTok.type !== TokenType.EOF &&
-                        nextTok.type !== TokenType.TEMPLATE_NO_SUB &&
-                        nextTok.type !== TokenType.TEMPLATE_HEAD &&
-                        /^[a-zA-Z_$]/.test(String(nextTok.value)));
-                if (!isIdentifierName) {
-                    throw new ParseError("Expected property name after '.'", nextTok.line, nextTok.col);
+                if (optionalSteps !== null) {
+                    optionalSteps.push({ kind: "call", optional: false, args, line: expr.line, col: expr.col });
+                } else {
+                    expr = {
+                        type: "CallExpr",
+                        callee: expr,
+                        args,
+                        line: expr.line,
+                        col: expr.col,
+                    };
                 }
-                const prop = advance();
-                expr = {
-                    type: "MemberExpr",
-                    object: expr,
-                    property: String(prop.value),
-                    line: expr.line,
-                    col: expr.col,
-                };
+            } else if (match(TokenType.DOT)) {
+                const prop = readMemberPropertyName(".");
+                if (optionalSteps !== null) {
+                    optionalSteps.push({ kind: "member", optional: false, property: String(prop.value), line: expr.line, col: expr.col });
+                } else {
+                    expr = {
+                        type: "MemberExpr",
+                        object: expr,
+                        property: String(prop.value),
+                        line: expr.line,
+                        col: expr.col,
+                    };
+                }
             } else if (match(TokenType.LBRACKET)) {
                 const index = parseExpression();
                 expect(TokenType.RBRACKET, "Expected ']' after index expression");
-                expr = {
-                    type: "IndexExpr",
-                    object: expr,
-                    index,
-                    line: expr.line,
-                    col: expr.col,
-                };
+                if (optionalSteps !== null) {
+                    optionalSteps.push({ kind: "index", optional: false, index, line: expr.line, col: expr.col });
+                } else {
+                    expr = {
+                        type: "IndexExpr",
+                        object: expr,
+                        index,
+                        line: expr.line,
+                        col: expr.col,
+                    };
+                }
             } else {
                 break;
             }
+        }
+
+        if (optionalSteps !== null) {
+            expr = {
+                type: "OptionalChainExpr",
+                base: expr,
+                steps: optionalSteps,
+                line: expr.line,
+                col: expr.col,
+            };
         }
 
         if ((check(TokenType.PLUS_PLUS) || check(TokenType.MINUS_MINUS)) && peek().line === previous().line) {

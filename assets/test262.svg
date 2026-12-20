@@ -21,15 +21,15 @@
     .bar-gap { fill: #DA7210; }
   }
 </style>
-<text x="0" y="11" dominant-baseline="central" font-size="14" font-weight="600" class="fg">test262 Core JS · 12.6% (1061 / 8443)</text>
-<text x="980.0" y="11" text-anchor="end" dominant-baseline="central" font-size="11" class="muted mono">parse (3407)</text>
+<text x="0" y="11" dominant-baseline="central" font-size="14" font-weight="600" class="fg">test262 Core JS · 12.6% (1065 / 8443)</text>
+<text x="980.0" y="11" text-anchor="end" dominant-baseline="central" font-size="11" class="muted mono">parse (3390)</text>
 <rect x="885.8" y="6" width="10" height="10" rx="2" class="cell-parse"/>
-<text x="867.8" y="11" text-anchor="end" dominant-baseline="central" font-size="11" class="muted mono">semantic (3975)</text>
+<text x="867.8" y="11" text-anchor="end" dominant-baseline="central" font-size="11" class="muted mono">semantic (3988)</text>
 <rect x="753.8" y="6" width="10" height="10" rx="2" class="cell-sem"/>
-<text x="735.8" y="11" text-anchor="end" dominant-baseline="central" font-size="11" class="muted mono">pass (1061)</text>
+<text x="735.8" y="11" text-anchor="end" dominant-baseline="central" font-size="11" class="muted mono">pass (1065)</text>
 <rect x="648.2" y="6" width="10" height="10" rx="2" class="cell-pass"/>
-<rect x="0.0" y="26.0" width="980.0" height="10.0" rx="3" class="bar-track"/><rect x="0.0" y="26.0" width="980.0" height="10.0" rx="3" class="cell-parse"/><rect x="0.0" y="26.0" width="123.2" height="10.0" rx="3" class="cell-pass"/><rect x="123.2" y="26.0" width="461.4" height="10.0" class="cell-sem"/>
-<g><title>statements/class: 127/1298 (9.8%) — semantic: 681, parse: 490</title>
+<rect x="0.0" y="26.0" width="980.0" height="10.0" rx="3" class="bar-track"/><rect x="0.0" y="26.0" width="980.0" height="10.0" rx="3" class="cell-parse"/><rect x="0.0" y="26.0" width="123.6" height="10.0" rx="3" class="cell-pass"/><rect x="123.6" y="26.0" width="462.9" height="10.0" class="cell-sem"/>
+<g><title>statements/class: 127/1298 (9.8%) — semantic: 683, parse: 488</title>
 <rect x="1.0" y="49.0" width="276.2" height="203.8" rx="2" class="tile-bg"/>
 <text x="4.5" y="60.0" font-size="9.5" font-weight="600" class="fg mono">stmt/class</text>
 <rect x="4.0" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="22.1" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="40.2" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="58.3" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="76.4" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="94.5" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="112.5" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="130.6" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="148.7" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="166.8" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="184.9" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="202.9" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="221.0" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="239.1" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="257.2" y="66.0" width="17.0" height="17.4" rx="1" class="cell-pass"/><rect x="4.0" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="22.1" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="40.2" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="58.3" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="76.4" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="94.5" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="112.5" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="130.6" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="148.7" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="166.8" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="184.9" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="202.9" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="221.0" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="239.1" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="257.2" y="84.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="4.0" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="22.1" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="40.2" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="58.3" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="76.4" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="94.5" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="112.5" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="130.6" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="148.7" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="166.8" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="184.9" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="202.9" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="221.0" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="239.1" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="257.2" y="103.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="4.0" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="22.1" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="40.2" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="58.3" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="76.4" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="94.5" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="112.5" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="130.6" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="148.7" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="166.8" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="184.9" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="202.9" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="221.0" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="239.1" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="257.2" y="121.5" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="4.0" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="22.1" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="40.2" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="58.3" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="76.4" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="94.5" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="112.5" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="130.6" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="148.7" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="166.8" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="184.9" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="202.9" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="221.0" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="239.1" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="257.2" y="140.0" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="4.0" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="22.1" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="40.2" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="58.3" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="76.4" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="94.5" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="112.5" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="130.6" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="148.7" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="166.8" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="184.9" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="202.9" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="221.0" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="239.1" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="257.2" y="158.4" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="4.0" y="176.9" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="22.1" y="176.9" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="40.2" y="176.9" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="58.3" y="176.9" width="17.0" height="17.4" rx="1" class="cell-sem"/><rect x="76.4" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="94.5" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="112.5" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="130.6" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="148.7" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="166.8" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="184.9" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="202.9" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="221.0" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="239.1" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="257.2" y="176.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="4.0" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="22.1" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="40.2" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="58.3" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="76.4" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="94.5" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="112.5" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="130.6" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="148.7" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="166.8" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="184.9" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="202.9" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="221.0" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="239.1" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="257.2" y="195.4" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="4.0" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="22.1" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="40.2" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="58.3" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="76.4" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="94.5" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="112.5" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="130.6" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="148.7" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="166.8" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="184.9" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="202.9" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="221.0" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="239.1" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="257.2" y="213.9" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="4.0" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="22.1" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="40.2" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="58.3" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="76.4" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="94.5" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="112.5" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="130.6" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="148.7" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="166.8" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="184.9" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="202.9" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="221.0" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="239.1" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/><rect x="257.2" y="232.3" width="17.0" height="17.4" rx="1" class="cell-parse"/>
@@ -343,9 +343,9 @@
 <rect x="798.6" y="337.4" width="28.8" height="29.5" rx="2" class="tile-bg"/>
 <rect x="801.7" y="340.5" width="10.8" height="7.1" rx="1" class="cell-pass"/><rect x="813.6" y="340.5" width="10.8" height="7.1" rx="1" class="cell-pass"/><rect x="801.7" y="348.6" width="10.8" height="7.1" rx="1" class="cell-sem"/><rect x="813.6" y="348.6" width="10.8" height="7.1" rx="1" class="cell-sem"/><rect x="801.7" y="356.8" width="10.8" height="7.1" rx="1" class="cell-sem"/><rect x="813.6" y="356.8" width="10.8" height="7.1" rx="1" class="cell-sem"/>
 </g>
-<g><title>expressions/optional-chaining: 0/21 (0.0%) — semantic: 1, parse: 20</title>
+<g><title>expressions/optional-chaining: 4/21 (19.0%) — semantic: 12, parse: 5</title>
 <rect x="798.6" y="368.9" width="28.8" height="28.1" rx="2" class="tile-bg"/>
-<rect x="801.7" y="371.9" width="6.8" height="6.6" rx="1" class="cell-sem"/><rect x="809.6" y="371.9" width="6.8" height="6.6" rx="1" class="cell-parse"/><rect x="817.5" y="371.9" width="6.8" height="6.6" rx="1" class="cell-parse"/><rect x="801.7" y="379.6" width="6.8" height="6.6" rx="1" class="cell-parse"/><rect x="809.6" y="379.6" width="6.8" height="6.6" rx="1" class="cell-parse"/><rect x="817.5" y="379.6" width="6.8" height="6.6" rx="1" class="cell-parse"/><rect x="801.7" y="387.3" width="6.8" height="6.6" rx="1" class="cell-parse"/><rect x="809.6" y="387.3" width="6.8" height="6.6" rx="1" class="cell-parse"/><rect x="817.5" y="387.3" width="6.8" height="6.6" rx="1" class="cell-parse"/>
+<rect x="801.7" y="371.9" width="6.8" height="6.6" rx="1" class="cell-pass"/><rect x="809.6" y="371.9" width="6.8" height="6.6" rx="1" class="cell-pass"/><rect x="817.5" y="371.9" width="6.8" height="6.6" rx="1" class="cell-sem"/><rect x="801.7" y="379.6" width="6.8" height="6.6" rx="1" class="cell-sem"/><rect x="809.6" y="379.6" width="6.8" height="6.6" rx="1" class="cell-sem"/><rect x="817.5" y="379.6" width="6.8" height="6.6" rx="1" class="cell-sem"/><rect x="801.7" y="387.3" width="6.8" height="6.6" rx="1" class="cell-sem"/><rect x="809.6" y="387.3" width="6.8" height="6.6" rx="1" class="cell-parse"/><rect x="817.5" y="387.3" width="6.8" height="6.6" rx="1" class="cell-parse"/>
 </g>
 <g><title>statements/while: 3/21 (14.3%) — semantic: 16, parse: 2</title>
 <rect x="798.6" y="398.9" width="28.8" height="28.1" rx="2" class="tile-bg"/>
@@ -763,305 +763,305 @@
 <rect x="200.0" y="1233.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1233.0" width="40.4" height="10.0" rx="2" class="cell-pass"/><rect x="240.4" y="1233.0" width="161.6" height="10.0" class="cell-sem"/>
 <text x="474" y="1238" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/5</text>
 </g>
+<g><title>expressions/optional-chaining: 4/21 (19.0%) — semantic: 12, parse: 5</title>
+<text x="0" y="1258" dominant-baseline="central" font-size="10.5" class="muted mono">expr/optional-chaining</text>
+<rect x="200.0" y="1253.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1253.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1253.0" width="38.5" height="10.0" rx="2" class="cell-pass"/><rect x="238.5" y="1253.0" width="115.4" height="10.0" class="cell-sem"/>
+<text x="474" y="1258" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">4/21</text>
+</g>
 <g><title>expressions/equals: 7/37 (18.9%) — semantic: 25, parse: 5</title>
-<text x="0" y="1258" dominant-baseline="central" font-size="10.5" class="muted mono">expr/equals</text>
-<rect x="200.0" y="1253.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1253.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1253.0" width="38.2" height="10.0" rx="2" class="cell-pass"/><rect x="238.2" y="1253.0" width="136.5" height="10.0" class="cell-sem"/>
-<text x="474" y="1258" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">7/37</text>
+<text x="0" y="1278" dominant-baseline="central" font-size="10.5" class="muted mono">expr/equals</text>
+<rect x="200.0" y="1273.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1273.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1273.0" width="38.2" height="10.0" rx="2" class="cell-pass"/><rect x="238.2" y="1273.0" width="136.5" height="10.0" class="cell-sem"/>
+<text x="474" y="1278" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">7/37</text>
 </g>
 <g><title>statements/if: 5/27 (18.5%) — semantic: 21, parse: 1</title>
-<text x="0" y="1278" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/if</text>
-<rect x="200.0" y="1273.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1273.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1273.0" width="37.4" height="10.0" rx="2" class="cell-pass"/><rect x="237.4" y="1273.0" width="157.1" height="10.0" class="cell-sem"/>
-<text x="474" y="1278" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">5/27</text>
+<text x="0" y="1298" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/if</text>
+<rect x="200.0" y="1293.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1293.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1293.0" width="37.4" height="10.0" rx="2" class="cell-pass"/><rect x="237.4" y="1293.0" width="157.1" height="10.0" class="cell-sem"/>
+<text x="474" y="1298" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">5/27</text>
 </g>
 <g><title>types/reference: 4/23 (17.4%) — semantic: 16, parse: 3</title>
-<text x="0" y="1298" dominant-baseline="central" font-size="10.5" class="muted mono">types/reference</text>
-<rect x="200.0" y="1293.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1293.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1293.0" width="35.1" height="10.0" rx="2" class="cell-pass"/><rect x="235.1" y="1293.0" width="140.5" height="10.0" class="cell-sem"/>
-<text x="474" y="1298" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">4/23</text>
+<text x="0" y="1318" dominant-baseline="central" font-size="10.5" class="muted mono">types/reference</text>
+<rect x="200.0" y="1313.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1313.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1313.0" width="35.1" height="10.0" rx="2" class="cell-pass"/><rect x="235.1" y="1313.0" width="140.5" height="10.0" class="cell-sem"/>
+<text x="474" y="1318" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">4/23</text>
 </g>
 <g><title>expressions/tagged-template: 4/24 (16.7%) — semantic: 18, parse: 2</title>
-<text x="0" y="1318" dominant-baseline="central" font-size="10.5" class="muted mono">expr/tagged-template</text>
-<rect x="200.0" y="1313.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1313.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1313.0" width="33.7" height="10.0" rx="2" class="cell-pass"/><rect x="233.7" y="1313.0" width="151.5" height="10.0" class="cell-sem"/>
-<text x="474" y="1318" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">4/24</text>
+<text x="0" y="1338" dominant-baseline="central" font-size="10.5" class="muted mono">expr/tagged-template</text>
+<rect x="200.0" y="1333.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1333.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1333.0" width="33.7" height="10.0" rx="2" class="cell-pass"/><rect x="233.7" y="1333.0" width="151.5" height="10.0" class="cell-sem"/>
+<text x="474" y="1338" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">4/24</text>
 </g>
 <g><title>expressions/compound-assignment: 70/421 (16.6%) — semantic: 307, parse: 44</title>
-<text x="0" y="1338" dominant-baseline="central" font-size="10.5" class="muted mono">expr/compound-assignment</text>
-<rect x="200.0" y="1333.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1333.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1333.0" width="33.6" height="10.0" rx="2" class="cell-pass"/><rect x="233.6" y="1333.0" width="147.3" height="10.0" class="cell-sem"/>
-<text x="474" y="1338" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">70/421</text>
+<text x="0" y="1358" dominant-baseline="central" font-size="10.5" class="muted mono">expr/compound-assignment</text>
+<rect x="200.0" y="1353.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1353.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1353.0" width="33.6" height="10.0" rx="2" class="cell-pass"/><rect x="233.6" y="1353.0" width="147.3" height="10.0" class="cell-sem"/>
+<text x="474" y="1358" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">70/421</text>
 </g>
 <g><title>statements/const: 13/79 (16.5%) — semantic: 16, parse: 50</title>
-<text x="0" y="1358" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/const</text>
-<rect x="200.0" y="1353.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1353.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1353.0" width="33.2" height="10.0" rx="2" class="cell-pass"/><rect x="233.2" y="1353.0" width="40.9" height="10.0" class="cell-sem"/>
-<text x="474" y="1358" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">13/79</text>
+<text x="0" y="1378" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/const</text>
+<rect x="200.0" y="1373.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1373.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1373.0" width="33.2" height="10.0" rx="2" class="cell-pass"/><rect x="233.2" y="1373.0" width="40.9" height="10.0" class="cell-sem"/>
+<text x="474" y="1378" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">13/79</text>
 </g>
 <g><title>white-space: 10/61 (16.4%) — semantic: 26, parse: 25</title>
-<text x="0" y="1378" dominant-baseline="central" font-size="10.5" class="muted mono">white-space</text>
-<rect x="200.0" y="1373.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1373.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1373.0" width="33.1" height="10.0" rx="2" class="cell-pass"/><rect x="233.1" y="1373.0" width="86.1" height="10.0" class="cell-sem"/>
-<text x="474" y="1378" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">10/61</text>
+<text x="0" y="1398" dominant-baseline="central" font-size="10.5" class="muted mono">white-space</text>
+<rect x="200.0" y="1393.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1393.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1393.0" width="33.1" height="10.0" rx="2" class="cell-pass"/><rect x="233.1" y="1393.0" width="86.1" height="10.0" class="cell-sem"/>
+<text x="474" y="1398" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">10/61</text>
 </g>
 <g><title>statements/function: 53/332 (16.0%) — semantic: 240, parse: 39</title>
-<text x="0" y="1398" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/function</text>
-<rect x="200.0" y="1393.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1393.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1393.0" width="32.2" height="10.0" rx="2" class="cell-pass"/><rect x="232.2" y="1393.0" width="146.0" height="10.0" class="cell-sem"/>
-<text x="474" y="1398" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">53/332</text>
+<text x="0" y="1418" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/function</text>
+<rect x="200.0" y="1413.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1413.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1413.0" width="32.2" height="10.0" rx="2" class="cell-pass"/><rect x="232.2" y="1413.0" width="146.0" height="10.0" class="cell-sem"/>
+<text x="474" y="1418" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">53/332</text>
 </g>
 <g><title>statements/async-function: 7/44 (15.9%) — semantic: 33, parse: 4</title>
-<text x="0" y="1418" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/async-function</text>
-<rect x="200.0" y="1413.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1413.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1413.0" width="32.1" height="10.0" rx="2" class="cell-pass"/><rect x="232.1" y="1413.0" width="151.5" height="10.0" class="cell-sem"/>
-<text x="474" y="1418" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">7/44</text>
+<text x="0" y="1438" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/async-function</text>
+<rect x="200.0" y="1433.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1433.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1433.0" width="32.1" height="10.0" rx="2" class="cell-pass"/><rect x="232.1" y="1433.0" width="151.5" height="10.0" class="cell-sem"/>
+<text x="474" y="1438" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">7/44</text>
 </g>
 <g><title>statements/while: 3/21 (14.3%) — semantic: 16, parse: 2</title>
-<text x="0" y="1438" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/while</text>
-<rect x="200.0" y="1433.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1433.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1433.0" width="28.9" height="10.0" rx="2" class="cell-pass"/><rect x="228.9" y="1433.0" width="153.9" height="10.0" class="cell-sem"/>
-<text x="474" y="1438" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">3/21</text>
+<text x="0" y="1458" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/while</text>
+<rect x="200.0" y="1453.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1453.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1453.0" width="28.9" height="10.0" rx="2" class="cell-pass"/><rect x="228.9" y="1453.0" width="153.9" height="10.0" class="cell-sem"/>
+<text x="474" y="1458" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">3/21</text>
 </g>
 <g><title>expressions/arrow-function: 27/195 (13.8%) — semantic: 151, parse: 17</title>
-<text x="0" y="1458" dominant-baseline="central" font-size="10.5" class="muted mono">expr/arrow-function</text>
-<rect x="200.0" y="1453.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1453.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1453.0" width="28.0" height="10.0" rx="2" class="cell-pass"/><rect x="228.0" y="1453.0" width="156.4" height="10.0" class="cell-sem"/>
-<text x="474" y="1458" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">27/195</text>
+<text x="0" y="1478" dominant-baseline="central" font-size="10.5" class="muted mono">expr/arrow-function</text>
+<rect x="200.0" y="1473.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1473.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1473.0" width="28.0" height="10.0" rx="2" class="cell-pass"/><rect x="228.0" y="1473.0" width="156.4" height="10.0" class="cell-sem"/>
+<text x="474" y="1478" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">27/195</text>
 </g>
 <g><title>expressions/exponentiation: 4/29 (13.8%) — semantic: 24, parse: 1</title>
-<text x="0" y="1478" dominant-baseline="central" font-size="10.5" class="muted mono">expr/exponentiation</text>
-<rect x="200.0" y="1473.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1473.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1473.0" width="27.9" height="10.0" rx="2" class="cell-pass"/><rect x="227.9" y="1473.0" width="167.2" height="10.0" class="cell-sem"/>
-<text x="474" y="1478" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">4/29</text>
+<text x="0" y="1498" dominant-baseline="central" font-size="10.5" class="muted mono">expr/exponentiation</text>
+<rect x="200.0" y="1493.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1493.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1493.0" width="27.9" height="10.0" rx="2" class="cell-pass"/><rect x="227.9" y="1493.0" width="167.2" height="10.0" class="cell-sem"/>
+<text x="474" y="1498" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">4/29</text>
 </g>
 <g><title>directive-prologue: 7/51 (13.7%) — semantic: 43, parse: 1</title>
-<text x="0" y="1498" dominant-baseline="central" font-size="10.5" class="muted mono">directive-prologue</text>
-<rect x="200.0" y="1493.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1493.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1493.0" width="27.7" height="10.0" rx="2" class="cell-pass"/><rect x="227.7" y="1493.0" width="170.3" height="10.0" class="cell-sem"/>
-<text x="474" y="1498" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">7/51</text>
+<text x="0" y="1518" dominant-baseline="central" font-size="10.5" class="muted mono">directive-prologue</text>
+<rect x="200.0" y="1513.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1513.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1513.0" width="27.7" height="10.0" rx="2" class="cell-pass"/><rect x="227.7" y="1513.0" width="170.3" height="10.0" class="cell-sem"/>
+<text x="474" y="1518" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">7/51</text>
 </g>
 <g><title>expressions/function: 23/169 (13.6%) — semantic: 132, parse: 14</title>
-<text x="0" y="1518" dominant-baseline="central" font-size="10.5" class="muted mono">expr/function</text>
-<rect x="200.0" y="1513.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1513.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1513.0" width="27.5" height="10.0" rx="2" class="cell-pass"/><rect x="227.5" y="1513.0" width="157.8" height="10.0" class="cell-sem"/>
-<text x="474" y="1518" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">23/169</text>
+<text x="0" y="1538" dominant-baseline="central" font-size="10.5" class="muted mono">expr/function</text>
+<rect x="200.0" y="1533.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1533.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1533.0" width="27.5" height="10.0" rx="2" class="cell-pass"/><rect x="227.5" y="1533.0" width="157.8" height="10.0" class="cell-sem"/>
+<text x="474" y="1538" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">23/169</text>
 </g>
 <g><title>statements/variable: 13/99 (13.1%) — semantic: 34, parse: 52</title>
-<text x="0" y="1538" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/variable</text>
-<rect x="200.0" y="1533.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1533.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1533.0" width="26.5" height="10.0" rx="2" class="cell-pass"/><rect x="226.5" y="1533.0" width="69.4" height="10.0" class="cell-sem"/>
-<text x="474" y="1538" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">13/99</text>
+<text x="0" y="1558" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/variable</text>
+<rect x="200.0" y="1553.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1553.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1553.0" width="26.5" height="10.0" rx="2" class="cell-pass"/><rect x="226.5" y="1553.0" width="69.4" height="10.0" class="cell-sem"/>
+<text x="474" y="1558" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">13/99</text>
 </g>
 <g><title>computed-property-names/object: 1/8 (12.5%) — semantic: 7, parse: 0</title>
-<text x="0" y="1558" dominant-baseline="central" font-size="10.5" class="muted mono">cpn/object</text>
-<rect x="200.0" y="1553.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1553.0" width="25.3" height="10.0" rx="2" class="cell-pass"/><rect x="225.3" y="1553.0" width="176.8" height="10.0" class="cell-sem"/>
-<text x="474" y="1558" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/8</text>
+<text x="0" y="1578" dominant-baseline="central" font-size="10.5" class="muted mono">cpn/object</text>
+<rect x="200.0" y="1573.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1573.0" width="25.3" height="10.0" rx="2" class="cell-pass"/><rect x="225.3" y="1573.0" width="176.8" height="10.0" class="cell-sem"/>
+<text x="474" y="1578" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/8</text>
 </g>
 <g><title>expressions/coalesce: 2/18 (11.1%) — semantic: 16, parse: 0</title>
-<text x="0" y="1578" dominant-baseline="central" font-size="10.5" class="muted mono">expr/coalesce</text>
-<rect x="200.0" y="1573.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1573.0" width="22.4" height="10.0" rx="2" class="cell-pass"/><rect x="222.4" y="1573.0" width="179.6" height="10.0" class="cell-sem"/>
-<text x="474" y="1578" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/18</text>
-</g>
-<g><title>statements/do-while: 2/18 (11.1%) — semantic: 14, parse: 2</title>
-<text x="0" y="1598" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/do-while</text>
-<rect x="200.0" y="1593.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1593.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1593.0" width="22.4" height="10.0" rx="2" class="cell-pass"/><rect x="222.4" y="1593.0" width="157.1" height="10.0" class="cell-sem"/>
+<text x="0" y="1598" dominant-baseline="central" font-size="10.5" class="muted mono">expr/coalesce</text>
+<rect x="200.0" y="1593.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1593.0" width="22.4" height="10.0" rx="2" class="cell-pass"/><rect x="222.4" y="1593.0" width="179.6" height="10.0" class="cell-sem"/>
 <text x="474" y="1598" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/18</text>
 </g>
-<g><title>expressions/grouping: 1/9 (11.1%) — semantic: 8, parse: 0</title>
-<text x="0" y="1618" dominant-baseline="central" font-size="10.5" class="muted mono">expr/grouping</text>
-<rect x="200.0" y="1613.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1613.0" width="22.4" height="10.0" rx="2" class="cell-pass"/><rect x="222.4" y="1613.0" width="179.6" height="10.0" class="cell-sem"/>
-<text x="474" y="1618" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/9</text>
+<g><title>statements/do-while: 2/18 (11.1%) — semantic: 14, parse: 2</title>
+<text x="0" y="1618" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/do-while</text>
+<rect x="200.0" y="1613.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1613.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1613.0" width="22.4" height="10.0" rx="2" class="cell-pass"/><rect x="222.4" y="1613.0" width="157.1" height="10.0" class="cell-sem"/>
+<text x="474" y="1618" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/18</text>
 </g>
-<g><title>statements/break: 1/9 (11.1%) — semantic: 7, parse: 1</title>
-<text x="0" y="1638" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/break</text>
-<rect x="200.0" y="1633.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1633.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1633.0" width="22.4" height="10.0" rx="2" class="cell-pass"/><rect x="222.4" y="1633.0" width="157.1" height="10.0" class="cell-sem"/>
+<g><title>expressions/grouping: 1/9 (11.1%) — semantic: 8, parse: 0</title>
+<text x="0" y="1638" dominant-baseline="central" font-size="10.5" class="muted mono">expr/grouping</text>
+<rect x="200.0" y="1633.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1633.0" width="22.4" height="10.0" rx="2" class="cell-pass"/><rect x="222.4" y="1633.0" width="179.6" height="10.0" class="cell-sem"/>
 <text x="474" y="1638" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/9</text>
 </g>
-<g><title>statements/for: 26/248 (10.5%) — semantic: 76, parse: 146</title>
-<text x="0" y="1658" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/for</text>
-<rect x="200.0" y="1653.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1653.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1653.0" width="21.2" height="10.0" rx="2" class="cell-pass"/><rect x="221.2" y="1653.0" width="61.9" height="10.0" class="cell-sem"/>
-<text x="474" y="1658" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">26/248</text>
+<g><title>statements/break: 1/9 (11.1%) — semantic: 7, parse: 1</title>
+<text x="0" y="1658" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/break</text>
+<rect x="200.0" y="1653.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1653.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1653.0" width="22.4" height="10.0" rx="2" class="cell-pass"/><rect x="222.4" y="1653.0" width="157.1" height="10.0" class="cell-sem"/>
+<text x="474" y="1658" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/9</text>
 </g>
-<g><title>statements/class: 127/1298 (9.8%) — semantic: 681, parse: 490</title>
-<text x="0" y="1678" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/class</text>
-<rect x="200.0" y="1673.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1673.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1673.0" width="19.8" height="10.0" rx="2" class="cell-pass"/><rect x="219.8" y="1673.0" width="106.0" height="10.0" class="cell-sem"/>
-<text x="474" y="1678" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">127/1298</text>
+<g><title>statements/for: 26/248 (10.5%) — semantic: 76, parse: 146</title>
+<text x="0" y="1678" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/for</text>
+<rect x="200.0" y="1673.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1673.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1673.0" width="21.2" height="10.0" rx="2" class="cell-pass"/><rect x="221.2" y="1673.0" width="61.9" height="10.0" class="cell-sem"/>
+<text x="474" y="1678" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">26/248</text>
+</g>
+<g><title>statements/class: 127/1298 (9.8%) — semantic: 683, parse: 488</title>
+<text x="0" y="1698" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/class</text>
+<rect x="200.0" y="1693.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1693.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1693.0" width="19.8" height="10.0" rx="2" class="cell-pass"/><rect x="219.8" y="1693.0" width="106.3" height="10.0" class="cell-sem"/>
+<text x="474" y="1698" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">127/1298</text>
 </g>
 <g><title>expressions/async-function: 4/47 (8.5%) — semantic: 40, parse: 3</title>
-<text x="0" y="1698" dominant-baseline="central" font-size="10.5" class="muted mono">expr/async-function</text>
-<rect x="200.0" y="1693.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="200.0" y="1693.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="200.0" y="1693.0" width="17.2" height="10.0" rx="2" class="cell-pass"/><rect x="217.2" y="1693.0" width="171.9" height="10.0" class="cell-sem"/>
-<text x="474" y="1698" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">4/47</text>
+<text x="506" y="478" dominant-baseline="central" font-size="10.5" class="muted mono">expr/async-function</text>
+<rect x="706.0" y="473.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="473.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="473.0" width="17.2" height="10.0" rx="2" class="cell-pass"/><rect x="723.2" y="473.0" width="171.9" height="10.0" class="cell-sem"/>
+<text x="980" y="478" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">4/47</text>
 </g>
 <g><title>expressions/object: 34/433 (7.9%) — semantic: 273, parse: 126</title>
-<text x="506" y="478" dominant-baseline="central" font-size="10.5" class="muted mono">expr/object</text>
-<rect x="706.0" y="473.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="473.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="473.0" width="15.9" height="10.0" rx="2" class="cell-pass"/><rect x="721.9" y="473.0" width="127.4" height="10.0" class="cell-sem"/>
-<text x="980" y="478" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">34/433</text>
+<text x="506" y="498" dominant-baseline="central" font-size="10.5" class="muted mono">expr/object</text>
+<rect x="706.0" y="493.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="493.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="493.0" width="15.9" height="10.0" rx="2" class="cell-pass"/><rect x="721.9" y="493.0" width="127.4" height="10.0" class="cell-sem"/>
+<text x="980" y="498" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">34/433</text>
 </g>
 <g><title>statements/switch: 3/39 (7.7%) — semantic: 34, parse: 2</title>
-<text x="506" y="498" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/switch</text>
-<rect x="706.0" y="493.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="493.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="493.0" width="15.5" height="10.0" rx="2" class="cell-pass"/><rect x="721.5" y="493.0" width="176.1" height="10.0" class="cell-sem"/>
-<text x="980" y="498" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">3/39</text>
+<text x="506" y="518" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/switch</text>
+<rect x="706.0" y="513.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="513.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="513.0" width="15.5" height="10.0" rx="2" class="cell-pass"/><rect x="721.5" y="513.0" width="176.1" height="10.0" class="cell-sem"/>
+<text x="980" y="518" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">3/39</text>
 </g>
 <g><title>expressions/postfix-decrement: 2/26 (7.7%) — semantic: 20, parse: 4</title>
-<text x="506" y="518" dominant-baseline="central" font-size="10.5" class="muted mono">expr/postfix-decrement</text>
-<rect x="706.0" y="513.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="513.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="513.0" width="15.5" height="10.0" rx="2" class="cell-pass"/><rect x="721.5" y="513.0" width="155.4" height="10.0" class="cell-sem"/>
-<text x="980" y="518" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/26</text>
-</g>
-<g><title>expressions/postfix-increment: 2/26 (7.7%) — semantic: 20, parse: 4</title>
-<text x="506" y="538" dominant-baseline="central" font-size="10.5" class="muted mono">expr/postfix-increment</text>
+<text x="506" y="538" dominant-baseline="central" font-size="10.5" class="muted mono">expr/postfix-decrement</text>
 <rect x="706.0" y="533.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="533.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="533.0" width="15.5" height="10.0" rx="2" class="cell-pass"/><rect x="721.5" y="533.0" width="155.4" height="10.0" class="cell-sem"/>
 <text x="980" y="538" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/26</text>
 </g>
-<g><title>expressions/prefix-decrement: 2/26 (7.7%) — semantic: 20, parse: 4</title>
-<text x="506" y="558" dominant-baseline="central" font-size="10.5" class="muted mono">expr/prefix-decrement</text>
+<g><title>expressions/postfix-increment: 2/26 (7.7%) — semantic: 20, parse: 4</title>
+<text x="506" y="558" dominant-baseline="central" font-size="10.5" class="muted mono">expr/postfix-increment</text>
 <rect x="706.0" y="553.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="553.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="553.0" width="15.5" height="10.0" rx="2" class="cell-pass"/><rect x="721.5" y="553.0" width="155.4" height="10.0" class="cell-sem"/>
 <text x="980" y="558" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/26</text>
 </g>
-<g><title>expressions/prefix-increment: 2/26 (7.7%) — semantic: 20, parse: 4</title>
-<text x="506" y="578" dominant-baseline="central" font-size="10.5" class="muted mono">expr/prefix-increment</text>
+<g><title>expressions/prefix-decrement: 2/26 (7.7%) — semantic: 20, parse: 4</title>
+<text x="506" y="578" dominant-baseline="central" font-size="10.5" class="muted mono">expr/prefix-decrement</text>
 <rect x="706.0" y="573.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="573.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="573.0" width="15.5" height="10.0" rx="2" class="cell-pass"/><rect x="721.5" y="573.0" width="155.4" height="10.0" class="cell-sem"/>
 <text x="980" y="578" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/26</text>
 </g>
+<g><title>expressions/prefix-increment: 2/26 (7.7%) — semantic: 20, parse: 4</title>
+<text x="506" y="598" dominant-baseline="central" font-size="10.5" class="muted mono">expr/prefix-increment</text>
+<rect x="706.0" y="593.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="593.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="593.0" width="15.5" height="10.0" rx="2" class="cell-pass"/><rect x="721.5" y="593.0" width="155.4" height="10.0" class="cell-sem"/>
+<text x="980" y="598" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/26</text>
+</g>
 <g><title>expressions/async-arrow-function: 2/27 (7.4%) — semantic: 23, parse: 2</title>
-<text x="506" y="598" dominant-baseline="central" font-size="10.5" class="muted mono">expr/async-arrow-function</text>
-<rect x="706.0" y="593.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="593.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="593.0" width="15.0" height="10.0" rx="2" class="cell-pass"/><rect x="721.0" y="593.0" width="172.1" height="10.0" class="cell-sem"/>
-<text x="980" y="598" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/27</text>
+<text x="506" y="618" dominant-baseline="central" font-size="10.5" class="muted mono">expr/async-arrow-function</text>
+<rect x="706.0" y="613.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="613.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="613.0" width="15.0" height="10.0" rx="2" class="cell-pass"/><rect x="721.0" y="613.0" width="172.1" height="10.0" class="cell-sem"/>
+<text x="980" y="618" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/27</text>
 </g>
 <g><title>reserved-words: 1/14 (7.1%) — semantic: 12, parse: 1</title>
-<text x="506" y="618" dominant-baseline="central" font-size="10.5" class="muted mono">reserved-words</text>
-<rect x="706.0" y="613.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="613.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="613.0" width="14.4" height="10.0" rx="2" class="cell-pass"/><rect x="720.4" y="613.0" width="173.1" height="10.0" class="cell-sem"/>
-<text x="980" y="618" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/14</text>
+<text x="506" y="638" dominant-baseline="central" font-size="10.5" class="muted mono">reserved-words</text>
+<rect x="706.0" y="633.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="633.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="633.0" width="14.4" height="10.0" rx="2" class="cell-pass"/><rect x="720.4" y="633.0" width="173.1" height="10.0" class="cell-sem"/>
+<text x="980" y="638" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/14</text>
 </g>
 <g><title>expressions/logical-and: 1/16 (6.3%) — semantic: 12, parse: 3</title>
-<text x="506" y="638" dominant-baseline="central" font-size="10.5" class="muted mono">expr/logical-and</text>
-<rect x="706.0" y="633.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="633.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="633.0" width="12.6" height="10.0" rx="2" class="cell-pass"/><rect x="718.6" y="633.0" width="151.5" height="10.0" class="cell-sem"/>
-<text x="980" y="638" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/16</text>
-</g>
-<g><title>expressions/logical-or: 1/16 (6.3%) — semantic: 12, parse: 3</title>
-<text x="506" y="658" dominant-baseline="central" font-size="10.5" class="muted mono">expr/logical-or</text>
+<text x="506" y="658" dominant-baseline="central" font-size="10.5" class="muted mono">expr/logical-and</text>
 <rect x="706.0" y="653.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="653.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="653.0" width="12.6" height="10.0" rx="2" class="cell-pass"/><rect x="718.6" y="653.0" width="151.5" height="10.0" class="cell-sem"/>
 <text x="980" y="658" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/16</text>
 </g>
+<g><title>expressions/logical-or: 1/16 (6.3%) — semantic: 12, parse: 3</title>
+<text x="506" y="678" dominant-baseline="central" font-size="10.5" class="muted mono">expr/logical-or</text>
+<rect x="706.0" y="673.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="673.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="673.0" width="12.6" height="10.0" rx="2" class="cell-pass"/><rect x="718.6" y="673.0" width="151.5" height="10.0" class="cell-sem"/>
+<text x="980" y="678" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/16</text>
+</g>
 <g><title>module-code: 6/99 (6.1%) — semantic: 54, parse: 39</title>
-<text x="506" y="678" dominant-baseline="central" font-size="10.5" class="muted mono">module-code</text>
-<rect x="706.0" y="673.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="673.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="673.0" width="12.2" height="10.0" rx="2" class="cell-pass"/><rect x="718.2" y="673.0" width="110.2" height="10.0" class="cell-sem"/>
-<text x="980" y="678" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">6/99</text>
+<text x="506" y="698" dominant-baseline="central" font-size="10.5" class="muted mono">module-code</text>
+<rect x="706.0" y="693.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="693.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="693.0" width="12.2" height="10.0" rx="2" class="cell-pass"/><rect x="718.2" y="693.0" width="110.2" height="10.0" class="cell-sem"/>
+<text x="980" y="698" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">6/99</text>
 </g>
 <g><title>destructuring/binding: 1/17 (5.9%) — semantic: 14, parse: 2</title>
-<text x="506" y="698" dominant-baseline="central" font-size="10.5" class="muted mono">dstr/binding</text>
-<rect x="706.0" y="693.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="693.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="693.0" width="11.9" height="10.0" rx="2" class="cell-pass"/><rect x="717.9" y="693.0" width="166.4" height="10.0" class="cell-sem"/>
-<text x="980" y="698" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/17</text>
+<text x="506" y="718" dominant-baseline="central" font-size="10.5" class="muted mono">dstr/binding</text>
+<rect x="706.0" y="713.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="713.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="713.0" width="11.9" height="10.0" rx="2" class="cell-pass"/><rect x="717.9" y="713.0" width="166.4" height="10.0" class="cell-sem"/>
+<text x="980" y="718" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/17</text>
 </g>
 <g><title>expressions/multiplication: 2/35 (5.7%) — semantic: 29, parse: 4</title>
-<text x="506" y="718" dominant-baseline="central" font-size="10.5" class="muted mono">expr/multiplication</text>
-<rect x="706.0" y="713.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="713.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="713.0" width="11.5" height="10.0" rx="2" class="cell-pass"/><rect x="717.5" y="713.0" width="167.4" height="10.0" class="cell-sem"/>
-<text x="980" y="718" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/35</text>
+<text x="506" y="738" dominant-baseline="central" font-size="10.5" class="muted mono">expr/multiplication</text>
+<rect x="706.0" y="733.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="733.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="733.0" width="11.5" height="10.0" rx="2" class="cell-pass"/><rect x="717.5" y="733.0" width="167.4" height="10.0" class="cell-sem"/>
+<text x="980" y="738" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/35</text>
 </g>
 <g><title>expressions/division: 2/38 (5.3%) — semantic: 32, parse: 4</title>
-<text x="506" y="738" dominant-baseline="central" font-size="10.5" class="muted mono">expr/division</text>
-<rect x="706.0" y="733.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="733.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="733.0" width="10.6" height="10.0" rx="2" class="cell-pass"/><rect x="716.6" y="733.0" width="170.1" height="10.0" class="cell-sem"/>
-<text x="980" y="738" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/38</text>
+<text x="506" y="758" dominant-baseline="central" font-size="10.5" class="muted mono">expr/division</text>
+<rect x="706.0" y="753.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="753.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="753.0" width="10.6" height="10.0" rx="2" class="cell-pass"/><rect x="716.6" y="753.0" width="170.1" height="10.0" class="cell-sem"/>
+<text x="980" y="758" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/38</text>
 </g>
 <g><title>expressions/call: 3/60 (5.0%) — semantic: 36, parse: 21</title>
-<text x="506" y="758" dominant-baseline="central" font-size="10.5" class="muted mono">expr/call</text>
-<rect x="706.0" y="753.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="753.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="753.0" width="10.1" height="10.0" rx="2" class="cell-pass"/><rect x="716.1" y="753.0" width="121.2" height="10.0" class="cell-sem"/>
-<text x="980" y="758" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">3/60</text>
+<text x="506" y="778" dominant-baseline="central" font-size="10.5" class="muted mono">expr/call</text>
+<rect x="706.0" y="773.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="773.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="773.0" width="10.1" height="10.0" rx="2" class="cell-pass"/><rect x="716.1" y="773.0" width="121.2" height="10.0" class="cell-sem"/>
+<text x="980" y="778" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">3/60</text>
 </g>
 <g><title>global-code: 1/24 (4.2%) — semantic: 20, parse: 3</title>
-<text x="506" y="778" dominant-baseline="central" font-size="10.5" class="muted mono">global-code</text>
-<rect x="706.0" y="773.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="773.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="773.0" width="8.4" height="10.0" rx="2" class="cell-pass"/><rect x="714.4" y="773.0" width="168.3" height="10.0" class="cell-sem"/>
-<text x="980" y="778" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/24</text>
+<text x="506" y="798" dominant-baseline="central" font-size="10.5" class="muted mono">global-code</text>
+<rect x="706.0" y="793.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="793.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="793.0" width="8.4" height="10.0" rx="2" class="cell-pass"/><rect x="714.4" y="793.0" width="168.3" height="10.0" class="cell-sem"/>
+<text x="980" y="798" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/24</text>
 </g>
 <g><title>expressions/modulus: 1/33 (3.0%) — semantic: 28, parse: 4</title>
-<text x="506" y="798" dominant-baseline="central" font-size="10.5" class="muted mono">expr/modulus</text>
-<rect x="706.0" y="793.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="793.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="793.0" width="6.1" height="10.0" rx="2" class="cell-pass"/><rect x="712.1" y="793.0" width="171.4" height="10.0" class="cell-sem"/>
-<text x="980" y="798" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/33</text>
+<text x="506" y="818" dominant-baseline="central" font-size="10.5" class="muted mono">expr/modulus</text>
+<rect x="706.0" y="813.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="813.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="813.0" width="6.1" height="10.0" rx="2" class="cell-pass"/><rect x="712.1" y="813.0" width="171.4" height="10.0" class="cell-sem"/>
+<text x="980" y="818" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/33</text>
 </g>
 <g><title>statements/try: 3/145 (2.1%) — semantic: 72, parse: 70</title>
-<text x="506" y="818" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/try</text>
-<rect x="706.0" y="813.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="813.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="813.0" width="4.2" height="10.0" rx="2" class="cell-pass"/><rect x="710.2" y="813.0" width="100.3" height="10.0" class="cell-sem"/>
-<text x="980" y="818" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">3/145</text>
+<text x="506" y="838" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/try</text>
+<rect x="706.0" y="833.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="833.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="833.0" width="4.2" height="10.0" rx="2" class="cell-pass"/><rect x="710.2" y="833.0" width="100.3" height="10.0" class="cell-sem"/>
+<text x="980" y="838" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">3/145</text>
 </g>
 <g><title>expressions/super: 1/73 (1.4%) — semantic: 60, parse: 12</title>
-<text x="506" y="838" dominant-baseline="central" font-size="10.5" class="muted mono">expr/super</text>
-<rect x="706.0" y="833.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="833.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="833.0" width="2.8" height="10.0" rx="2" class="cell-pass"/><rect x="708.8" y="833.0" width="166.0" height="10.0" class="cell-sem"/>
-<text x="980" y="838" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/73</text>
+<text x="506" y="858" dominant-baseline="central" font-size="10.5" class="muted mono">expr/super</text>
+<rect x="706.0" y="853.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="853.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="853.0" width="2.8" height="10.0" rx="2" class="cell-pass"/><rect x="708.8" y="853.0" width="166.0" height="10.0" class="cell-sem"/>
+<text x="980" y="858" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">1/73</text>
 </g>
 <g><title>statements/for-of: 5/400 (1.3%) — semantic: 51, parse: 344</title>
-<text x="506" y="858" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/for-of</text>
-<rect x="706.0" y="853.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="853.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="853.0" width="2.5" height="10.0" rx="2" class="cell-pass"/><rect x="708.5" y="853.0" width="25.8" height="10.0" class="cell-sem"/>
-<text x="980" y="858" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">5/400</text>
+<text x="506" y="878" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/for-of</text>
+<rect x="706.0" y="873.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="873.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="873.0" width="2.5" height="10.0" rx="2" class="cell-pass"/><rect x="708.5" y="873.0" width="25.8" height="10.0" class="cell-sem"/>
+<text x="980" y="878" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">5/400</text>
 </g>
 <g><title>expressions/assignment: 3/280 (1.1%) — semantic: 45, parse: 232</title>
-<text x="506" y="878" dominant-baseline="central" font-size="10.5" class="muted mono">expr/assignment</text>
-<rect x="706.0" y="873.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="873.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="873.0" width="2.2" height="10.0" rx="2" class="cell-pass"/><rect x="708.2" y="873.0" width="32.5" height="10.0" class="cell-sem"/>
-<text x="980" y="878" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">3/280</text>
+<text x="506" y="898" dominant-baseline="central" font-size="10.5" class="muted mono">expr/assignment</text>
+<rect x="706.0" y="893.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="893.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="893.0" width="2.2" height="10.0" rx="2" class="cell-pass"/><rect x="708.2" y="893.0" width="32.5" height="10.0" class="cell-sem"/>
+<text x="980" y="898" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">3/280</text>
 </g>
 <g><title>function-code: 2/217 (0.9%) — semantic: 210, parse: 5</title>
-<text x="506" y="898" dominant-baseline="central" font-size="10.5" class="muted mono">function-code</text>
-<rect x="706.0" y="893.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="893.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="893.0" width="1.9" height="10.0" rx="2" class="cell-pass"/><rect x="707.9" y="893.0" width="195.5" height="10.0" class="cell-sem"/>
-<text x="980" y="898" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/217</text>
+<text x="506" y="918" dominant-baseline="central" font-size="10.5" class="muted mono">function-code</text>
+<rect x="706.0" y="913.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="913.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="913.0" width="1.9" height="10.0" rx="2" class="cell-pass"/><rect x="707.9" y="913.0" width="195.5" height="10.0" class="cell-sem"/>
+<text x="980" y="918" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">2/217</text>
 </g>
 <g><title>expressions/class: 0/1099 (0.0%) — semantic: 20, parse: 1079</title>
-<text x="506" y="918" dominant-baseline="central" font-size="10.5" class="muted mono">expr/class</text>
-<rect x="706.0" y="913.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="913.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="913.0" width="3.7" height="10.0" class="cell-sem"/>
-<text x="980" y="918" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/1099</text>
+<text x="506" y="938" dominant-baseline="central" font-size="10.5" class="muted mono">expr/class</text>
+<rect x="706.0" y="933.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="933.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="933.0" width="3.7" height="10.0" class="cell-sem"/>
+<text x="980" y="938" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/1099</text>
 </g>
 <g><title>statements/for-in: 0/51 (0.0%) — semantic: 13, parse: 38</title>
-<text x="506" y="938" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/for-in</text>
-<rect x="706.0" y="933.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="933.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="933.0" width="51.5" height="10.0" class="cell-sem"/>
-<text x="980" y="938" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/51</text>
+<text x="506" y="958" dominant-baseline="central" font-size="10.5" class="muted mono">stmt/for-in</text>
+<rect x="706.0" y="953.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="953.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="953.0" width="51.5" height="10.0" class="cell-sem"/>
+<text x="980" y="958" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/51</text>
 </g>
 <g><title>expressions/instanceof: 0/42 (0.0%) — semantic: 9, parse: 33</title>
-<text x="506" y="958" dominant-baseline="central" font-size="10.5" class="muted mono">expr/instanceof</text>
-<rect x="706.0" y="953.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="953.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="953.0" width="43.3" height="10.0" class="cell-sem"/>
-<text x="980" y="958" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/42</text>
+<text x="506" y="978" dominant-baseline="central" font-size="10.5" class="muted mono">expr/instanceof</text>
+<rect x="706.0" y="973.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="973.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="973.0" width="43.3" height="10.0" class="cell-sem"/>
+<text x="980" y="978" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/42</text>
 </g>
 <g><title>expressions/addition: 0/40 (0.0%) — semantic: 36, parse: 4</title>
-<text x="506" y="978" dominant-baseline="central" font-size="10.5" class="muted mono">expr/addition</text>
-<rect x="706.0" y="973.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="973.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="973.0" width="181.8" height="10.0" class="cell-sem"/>
-<text x="980" y="978" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/40</text>
+<text x="506" y="998" dominant-baseline="central" font-size="10.5" class="muted mono">expr/addition</text>
+<rect x="706.0" y="993.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="993.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="993.0" width="181.8" height="10.0" class="cell-sem"/>
+<text x="980" y="998" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/40</text>
 </g>
 <g><title>expressions/left-shift: 0/38 (0.0%) — semantic: 34, parse: 4</title>
-<text x="506" y="998" dominant-baseline="central" font-size="10.5" class="muted mono">expr/left-shift</text>
-<rect x="706.0" y="993.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="993.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="993.0" width="180.7" height="10.0" class="cell-sem"/>
-<text x="980" y="998" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/38</text>
-</g>
-<g><title>expressions/new: 0/38 (0.0%) — semantic: 7, parse: 31</title>
-<text x="506" y="1018" dominant-baseline="central" font-size="10.5" class="muted mono">expr/new</text>
-<rect x="706.0" y="1013.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1013.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1013.0" width="37.2" height="10.0" class="cell-sem"/>
+<text x="506" y="1018" dominant-baseline="central" font-size="10.5" class="muted mono">expr/left-shift</text>
+<rect x="706.0" y="1013.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1013.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1013.0" width="180.7" height="10.0" class="cell-sem"/>
 <text x="980" y="1018" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/38</text>
 </g>
-<g><title>expressions/unsigned-right-shift: 0/38 (0.0%) — semantic: 33, parse: 5</title>
-<text x="506" y="1038" dominant-baseline="central" font-size="10.5" class="muted mono">expr/unsigned-right-shift</text>
-<rect x="706.0" y="1033.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1033.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1033.0" width="175.4" height="10.0" class="cell-sem"/>
+<g><title>expressions/new: 0/38 (0.0%) — semantic: 7, parse: 31</title>
+<text x="506" y="1038" dominant-baseline="central" font-size="10.5" class="muted mono">expr/new</text>
+<rect x="706.0" y="1033.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1033.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1033.0" width="37.2" height="10.0" class="cell-sem"/>
 <text x="980" y="1038" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/38</text>
 </g>
+<g><title>expressions/unsigned-right-shift: 0/38 (0.0%) — semantic: 33, parse: 5</title>
+<text x="506" y="1058" dominant-baseline="central" font-size="10.5" class="muted mono">expr/unsigned-right-shift</text>
+<rect x="706.0" y="1053.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1053.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1053.0" width="175.4" height="10.0" class="cell-sem"/>
+<text x="980" y="1058" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/38</text>
+</g>
 <g><title>expressions/subtraction: 0/32 (0.0%) — semantic: 28, parse: 4</title>
-<text x="506" y="1058" dominant-baseline="central" font-size="10.5" class="muted mono">expr/subtraction</text>
-<rect x="706.0" y="1053.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1053.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1053.0" width="176.8" height="10.0" class="cell-sem"/>
-<text x="980" y="1058" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/32</text>
+<text x="506" y="1078" dominant-baseline="central" font-size="10.5" class="muted mono">expr/subtraction</text>
+<rect x="706.0" y="1073.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1073.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1073.0" width="176.8" height="10.0" class="cell-sem"/>
+<text x="980" y="1078" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/32</text>
 </g>
 <g><title>expressions/array: 0/31 (0.0%) — semantic: 22, parse: 9</title>
-<text x="506" y="1078" dominant-baseline="central" font-size="10.5" class="muted mono">expr/array</text>
-<rect x="706.0" y="1073.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1073.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1073.0" width="143.4" height="10.0" class="cell-sem"/>
-<text x="980" y="1078" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/31</text>
-</g>
-<g><title>module-code/namespace: 0/31 (0.0%) — semantic: 0, parse: 31</title>
-<text x="506" y="1098" dominant-baseline="central" font-size="10.5" class="muted mono">mod/namespace</text>
-<rect x="706.0" y="1093.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1093.0" width="202.0" height="10.0" rx="2" class="cell-parse"/>
+<text x="506" y="1098" dominant-baseline="central" font-size="10.5" class="muted mono">expr/array</text>
+<rect x="706.0" y="1093.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1093.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1093.0" width="143.4" height="10.0" class="cell-sem"/>
 <text x="980" y="1098" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/31</text>
 </g>
+<g><title>module-code/namespace: 0/31 (0.0%) — semantic: 0, parse: 31</title>
+<text x="506" y="1118" dominant-baseline="central" font-size="10.5" class="muted mono">mod/namespace</text>
+<rect x="706.0" y="1113.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1113.0" width="202.0" height="10.0" rx="2" class="cell-parse"/>
+<text x="980" y="1118" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/31</text>
+</g>
 <g><title>expressions/right-shift: 0/30 (0.0%) — semantic: 26, parse: 4</title>
-<text x="506" y="1118" dominant-baseline="central" font-size="10.5" class="muted mono">expr/right-shift</text>
-<rect x="706.0" y="1113.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1113.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1113.0" width="175.1" height="10.0" class="cell-sem"/>
-<text x="980" y="1118" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/30</text>
+<text x="506" y="1138" dominant-baseline="central" font-size="10.5" class="muted mono">expr/right-shift</text>
+<rect x="706.0" y="1133.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1133.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1133.0" width="175.1" height="10.0" class="cell-sem"/>
+<text x="980" y="1138" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/30</text>
 </g>
 <g><title>expressions/bitwise-and: 0/23 (0.0%) — semantic: 19, parse: 4</title>
-<text x="506" y="1138" dominant-baseline="central" font-size="10.5" class="muted mono">expr/bitwise-and</text>
-<rect x="706.0" y="1133.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1133.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1133.0" width="166.9" height="10.0" class="cell-sem"/>
-<text x="980" y="1138" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/23</text>
-</g>
-<g><title>expressions/bitwise-or: 0/23 (0.0%) — semantic: 19, parse: 4</title>
-<text x="506" y="1158" dominant-baseline="central" font-size="10.5" class="muted mono">expr/bitwise-or</text>
+<text x="506" y="1158" dominant-baseline="central" font-size="10.5" class="muted mono">expr/bitwise-and</text>
 <rect x="706.0" y="1153.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1153.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1153.0" width="166.9" height="10.0" class="cell-sem"/>
 <text x="980" y="1158" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/23</text>
 </g>
-<g><title>expressions/bitwise-xor: 0/23 (0.0%) — semantic: 19, parse: 4</title>
-<text x="506" y="1178" dominant-baseline="central" font-size="10.5" class="muted mono">expr/bitwise-xor</text>
+<g><title>expressions/bitwise-or: 0/23 (0.0%) — semantic: 19, parse: 4</title>
+<text x="506" y="1178" dominant-baseline="central" font-size="10.5" class="muted mono">expr/bitwise-or</text>
 <rect x="706.0" y="1173.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1173.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1173.0" width="166.9" height="10.0" class="cell-sem"/>
 <text x="980" y="1178" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/23</text>
 </g>
-<g><title>expressions/optional-chaining: 0/21 (0.0%) — semantic: 1, parse: 20</title>
-<text x="506" y="1198" dominant-baseline="central" font-size="10.5" class="muted mono">expr/optional-chaining</text>
-<rect x="706.0" y="1193.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1193.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1193.0" width="9.6" height="10.0" class="cell-sem"/>
-<text x="980" y="1198" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/21</text>
+<g><title>expressions/bitwise-xor: 0/23 (0.0%) — semantic: 19, parse: 4</title>
+<text x="506" y="1198" dominant-baseline="central" font-size="10.5" class="muted mono">expr/bitwise-xor</text>
+<rect x="706.0" y="1193.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1193.0" width="202.0" height="10.0" rx="2" class="cell-parse"/><rect x="706.0" y="1193.0" width="166.9" height="10.0" class="cell-sem"/>
+<text x="980" y="1198" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/23</text>
 </g>
 <g><title>expressions/property-accessors: 0/20 (0.0%) — semantic: 17, parse: 3</title>
 <text x="506" y="1218" dominant-baseline="central" font-size="10.5" class="muted mono">expr/property-accessors</text>
@@ -1183,96 +1183,96 @@
 <rect x="706.0" y="1673.0" width="202.0" height="10.0" rx="2" class="bar-track"/><rect x="706.0" y="1673.0" width="202.0" height="10.0" class="cell-sem"/>
 <text x="980" y="1678" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">0/1</text>
 </g>
-<text x="0" y="1742" font-size="13" font-weight="600" class="fg">Top Core JS gaps (7382)</text>
-<g><title>Type mismatch: expected '&lt;A&gt;', got '&lt;B&gt;': 1399</title>
+<text x="0" y="1742" font-size="13" font-weight="600" class="fg">Top Core JS gaps (7378)</text>
+<g><title>Type mismatch: expected '&lt;A&gt;', got '&lt;B&gt;': 1406</title>
 <text x="0" y="1764" dominant-baseline="central" font-size="10.5" class="muted mono">Type mismatch: expected '&lt;A&gt;', got '&lt;B&gt;'</text>
 <rect x="360" y="1759" width="566" height="10" rx="2" class="bar-track"/>
 <rect x="360" y="1759" width="566.0" height="10" rx="2" class="bar-gap"/>
-<text x="980" y="1764" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">1399</text>
+<text x="980" y="1764" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">1406</text>
 </g>
-<g><title>Unexpected token '&lt;tok&gt;': 1244</title>
+<g><title>Unexpected token '&lt;tok&gt;': 1226</title>
 <text x="0" y="1785" dominant-baseline="central" font-size="10.5" class="muted mono">Unexpected token '&lt;tok&gt;'</text>
 <rect x="360" y="1780" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1780" width="503.3" height="10" rx="2" class="bar-gap"/>
-<text x="980" y="1785" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">1244</text>
+<rect x="360" y="1780" width="493.5" height="10" rx="2" class="bar-gap"/>
+<text x="980" y="1785" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">1226</text>
 </g>
-<g><title>Variable '&lt;X&gt;' is not declared: 782</title>
+<g><title>Variable '&lt;X&gt;' is not declared: 783</title>
 <text x="0" y="1806" dominant-baseline="central" font-size="10.5" class="muted mono">Variable '&lt;X&gt;' is not declared</text>
 <rect x="360" y="1801" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1801" width="316.4" height="10" rx="2" class="bar-gap"/>
-<text x="980" y="1806" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">782</text>
+<rect x="360" y="1801" width="315.2" height="10" rx="2" class="bar-gap"/>
+<text x="980" y="1806" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">783</text>
 </g>
 <g><title>Function '&lt;X&gt;' is not declared: 467</title>
 <text x="0" y="1827" dominant-baseline="central" font-size="10.5" class="muted mono">Function '&lt;X&gt;' is not declared</text>
 <rect x="360" y="1822" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1822" width="188.9" height="10" rx="2" class="bar-gap"/>
+<rect x="360" y="1822" width="188.0" height="10" rx="2" class="bar-gap"/>
 <text x="980" y="1827" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">467</text>
 </g>
-<g><title>'this' is only allowed inside a class: 246</title>
+<g><title>'this' is only allowed inside a class: 248</title>
 <text x="0" y="1848" dominant-baseline="central" font-size="10.5" class="muted mono">'this' is only allowed inside a class</text>
 <rect x="360" y="1843" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1843" width="99.5" height="10" rx="2" class="bar-gap"/>
-<text x="980" y="1848" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">246</text>
+<rect x="360" y="1843" width="99.8" height="10" rx="2" class="bar-gap"/>
+<text x="980" y="1848" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">248</text>
 </g>
 <g><title>Unexpected character '&lt;ch&gt;': 228</title>
 <text x="0" y="1869" dominant-baseline="central" font-size="10.5" class="muted mono">Unexpected character '&lt;ch&gt;'</text>
 <rect x="360" y="1864" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1864" width="92.2" height="10" rx="2" class="bar-gap"/>
+<rect x="360" y="1864" width="91.8" height="10" rx="2" class="bar-gap"/>
 <text x="980" y="1869" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">228</text>
 </g>
 <g><title>Expected ')' after expression: 213</title>
 <text x="0" y="1890" dominant-baseline="central" font-size="10.5" class="muted mono">Expected ')' after expression</text>
 <rect x="360" y="1885" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1885" width="86.2" height="10" rx="2" class="bar-gap"/>
+<rect x="360" y="1885" width="85.7" height="10" rx="2" class="bar-gap"/>
 <text x="980" y="1890" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">213</text>
 </g>
 <g><title>Expected ';' after 'for' initializer: 202</title>
 <text x="0" y="1911" dominant-baseline="central" font-size="10.5" class="muted mono">Expected ';' after 'for' initializer</text>
 <rect x="360" y="1906" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1906" width="81.7" height="10" rx="2" class="bar-gap"/>
+<rect x="360" y="1906" width="81.3" height="10" rx="2" class="bar-gap"/>
 <text x="980" y="1911" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">202</text>
 </g>
-<g><title>Missing property on object: 185</title>
+<g><title>Missing property on object: 187</title>
 <text x="0" y="1932" dominant-baseline="central" font-size="10.5" class="muted mono">Missing property on object</text>
 <rect x="360" y="1927" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1927" width="74.8" height="10" rx="2" class="bar-gap"/>
-<text x="980" y="1932" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">185</text>
+<rect x="360" y="1927" width="75.3" height="10" rx="2" class="bar-gap"/>
+<text x="980" y="1932" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">187</text>
 </g>
 <g><title>Class '&lt;X&gt;' is not declared: 184</title>
 <text x="0" y="1953" dominant-baseline="central" font-size="10.5" class="muted mono">Class '&lt;X&gt;' is not declared</text>
 <rect x="360" y="1948" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1948" width="74.4" height="10" rx="2" class="bar-gap"/>
+<rect x="360" y="1948" width="74.1" height="10" rx="2" class="bar-gap"/>
 <text x="980" y="1953" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">184</text>
 </g>
 <g><title>Expected member name in class body: 177</title>
 <text x="0" y="1974" dominant-baseline="central" font-size="10.5" class="muted mono">Expected member name in class body</text>
 <rect x="360" y="1969" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1969" width="71.6" height="10" rx="2" class="bar-gap"/>
+<rect x="360" y="1969" width="71.3" height="10" rx="2" class="bar-gap"/>
 <text x="980" y="1974" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">177</text>
 </g>
 <g><title>Function arity mismatch (indirect call): 142</title>
 <text x="0" y="1995" dominant-baseline="central" font-size="10.5" class="muted mono">Function arity mismatch (indirect call)</text>
 <rect x="360" y="1990" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="1990" width="57.4" height="10" rx="2" class="bar-gap"/>
+<rect x="360" y="1990" width="57.2" height="10" rx="2" class="bar-gap"/>
 <text x="980" y="1995" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">142</text>
 </g>
 <g><title>Invalid assignment target: 137</title>
 <text x="0" y="2016" dominant-baseline="central" font-size="10.5" class="muted mono">Invalid assignment target</text>
 <rect x="360" y="2011" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="2011" width="55.4" height="10" rx="2" class="bar-gap"/>
+<rect x="360" y="2011" width="55.2" height="10" rx="2" class="bar-gap"/>
 <text x="980" y="2016" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">137</text>
 </g>
 <g><title>Expected '}' after object destructuring pattern: 128</title>
 <text x="0" y="2037" dominant-baseline="central" font-size="10.5" class="muted mono">Expected '}' after object destructuring pattern</text>
 <rect x="360" y="2032" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="2032" width="51.8" height="10" rx="2" class="bar-gap"/>
+<rect x="360" y="2032" width="51.5" height="10" rx="2" class="bar-gap"/>
 <text x="980" y="2037" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">128</text>
 </g>
 <g><title>Expected identifier in array destructuring: 108</title>
 <text x="0" y="2058" dominant-baseline="central" font-size="10.5" class="muted mono">Expected identifier in array destructuring</text>
 <rect x="360" y="2053" width="566" height="10" rx="2" class="bar-track"/>
-<rect x="360" y="2053" width="43.7" height="10" rx="2" class="bar-gap"/>
+<rect x="360" y="2053" width="43.5" height="10" rx="2" class="bar-gap"/>
 <text x="980" y="2058" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">108</text>
 </g>
-<text x="980" y="2093" text-anchor="end" font-size="9.5" class="muted mono">test/language · raw 1079/17070 · out-of-scope 10414 · skipped 6917 · updated 2026-12-20</text>
+<text x="980" y="2093" text-anchor="end" font-size="9.5" class="muted mono">test/language · raw 1083/17070 · out-of-scope 10414 · skipped 6917 · updated 2026-12-20</text>
 </svg>

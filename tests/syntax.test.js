@@ -255,4 +255,46 @@ describe("syntax & control flow", () => {
             console.log([o1, o2].includes(oRef), [o1, o2].indexOf(o2));
         `);
     });
+
+    test("optional chaining (?. ?.[ ] ?.()) with short-circuiting", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            let evals = 0;
+            function side() {
+                evals++;
+                return 0;
+            }
+
+            console.log(null?.foo, undefined?.bar, null?.[side()], null?.(side()), evals);
+
+            const t = true ? .5 : 1.5;
+            console.log("ternary float:", t);
+
+            let user = null;
+            console.log("null user:", user?.name, user?.name ?? "anon", typeof user?.name);
+            user = { name: "Ada", scores: [10, 20] };
+            console.log("set user:", user?.name, user?.scores[1], user?.name ?? "anon");
+
+            class Box {
+                constructor(v) { this.v = v; }
+                getVal() { return this.v * 2; }
+            }
+            let box = null;
+            console.log("null box:", box?.getVal());
+            box = new Box(21);
+            console.log("set box:", box?.v, box?.getVal());
+
+            const direct = { a: { b: 99 } };
+            console.log("direct:", direct?.a.b);
+
+            let fn = null;
+            console.log("null fn:", fn?.(side()), evals);
+            fn = (x) => x + 10;
+            console.log("set fn:", fn?.(side()), evals);
+
+            let arr = null;
+            console.log("null arr:", arr?.[0], arr?.length);
+            arr = [7, 8, 9];
+            console.log("set arr:", arr?.[1], arr?.length);
+        `);
+    });
 });

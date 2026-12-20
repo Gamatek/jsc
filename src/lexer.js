@@ -108,6 +108,7 @@ export const TokenType = Object.freeze({
     DOT_DOT_DOT: "DOT_DOT_DOT",         // ...
     SEMICOLON: "SEMICOLON",             // ;
     QUESTION: "QUESTION",               // ?
+    QUESTION_DOT: "QUESTION_DOT",       // ?.
     COLON: "COLON",                     // :
     ARROW: "ARROW",                     // =>
 
@@ -674,6 +675,11 @@ export function tokenize(source) {
         if (ch === "*" && peek(1) === "*" && peek(2) === "=") {
             advance(); advance(); advance();
             tokens.push({ type: TokenType.STAR_STAR_ASSIGN, value: "**=", line: startLine, col: startCol });
+            continue;
+        }
+        if (ch === "?" && peek(1) === "." && !isDigit(peek(2))) {
+            advance(); advance();
+            tokens.push({ type: TokenType.QUESTION_DOT, value: "?.", line: startLine, col: startCol });
             continue;
         }
         if (ch === "=" && peek(1) === "=" && peek(2) === "=") {

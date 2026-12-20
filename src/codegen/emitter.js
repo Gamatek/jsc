@@ -2151,6 +2151,68 @@ export function createFunctionEmitter(
                 return expr.prefix ? newVal : oldVal;
             }
 
+            case "OptionalChainExpr": {
+                if (expr.alwaysUndefined) {
+                    return "2";
+                }
+                const ops = expr.ops ?? [];
+                const resType = expr.inferredType;
+                const isVoidRes = resType === PrimitiveType.VOID;
+                const needsResultSlot = expr.mayShortCircuit;
+                const resPtr = needsResultSlot ? emitAlloca(freshName("opt_res"), resType) : null;
+                const nullLabel = needsResultSlot ? freshLabel("opt_short") : null;
+                const doneLabel = needsResultSlot ? freshLabel("opt_done") : null;
+
+                let curVal = emitExpression(expr.base);
+                let curType = expr.base.inferredType;
+
+                for (const op of ops) {
+                    const sym = op.recvSym;
+                    const symPtr = emitAlloca(sym.uniqueName, sym.type);
+
+                    if (op.checkNull && isNullableType(curType)) {
+                        const tag = emitExtractTag(curVal, curType);
+                        const isPresent = freshTemp("opt_ok");
+                        const contLabel = freshLabel("opt_cont");
+                        emit(`${isPresent} = icmp eq i8 ${tag}, 1`);
+                        emit(`br i1 ${isPresent}, label %${contLabel}, label %${nullLabel}`);
+                        emitLabel(contLabel);
+                        if (sym.type !== PrimitiveType.VOID) {
+                            const innerVal = freshTemp("opt_iv");
+                            emit(`${innerVal} = extractvalue ${toLlvmType(curType)} ${curVal}, 1`);
+                            emit(`store ${toLlvmType(sym.type)} ${innerVal}, ptr ${symPtr}, align ${alignOf(sym.type)}`);
+                        }
+                    } else if (sym.type !== PrimitiveType.VOID) {
+                        emit(`store ${toLlvmType(sym.type)} ${curVal}, ptr ${symPtr}, align ${alignOf(sym.type)}`);
+                    }
+
+                    curVal = emitExpression(op.stepExpr);
+                    curType = op.stepExpr.inferredType;
+                }
+
+                if (!needsResultSlot) {
+                    return isVoidRes ? null : curVal;
+                }
+
+                const coerced = emitCoerceValue(curVal, curType, resType);
+                emit(`store ${toLlvmType(resType)} ${coerced}, ptr ${resPtr}, align ${alignOf(resType)}`);
+                emit(`br label %${doneLabel}`);
+
+                emitLabel(nullLabel);
+                const undefVal = resType === PrimitiveType.UNDEFINED
+                    ? "2"
+                    : isNullableType(resType)
+                        ? emitCoerceValue("2", PrimitiveType.UNDEFINED, resType)
+                        : zeroValueOf(resType);
+                emit(`store ${toLlvmType(resType)} ${undefVal}, ptr ${resPtr}, align ${alignOf(resType)}`);
+                emit(`br label %${doneLabel}`);
+
+                emitLabel(doneLabel);
+                const out = freshTemp("opt_out");
+                emit(`${out} = load ${toLlvmType(resType)}, ptr ${resPtr}, align ${alignOf(resType)}`);
+                return out;
+            }
+
             case "TernaryExpr": {
                 const isVoid = expr.inferredType === PrimitiveType.VOID;
                 const resPtr = isVoid ? null : emitAlloca(freshName("tern_res"), expr.inferredType);
