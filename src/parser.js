@@ -269,8 +269,19 @@ export function parse(tokens) {
             do {
                 if (check(TokenType.RPAREN)) break; // trailing comma
                 if (match(TokenType.DOT_DOT_DOT)) {
-                    const restTok = expect(TokenType.IDENT, "Expected rest parameter name");
-                    restParam = restTok.value;
+                    const pat = parseBindingPattern();
+                    if (pat.type === "IdentPattern") {
+                        restParam = pat.name;
+                    } else {
+                        const tmpName = `__param_${nextDestrId++}`;
+                        restParam = tmpName;
+                        desugarBinding(
+                            pat,
+                            { type: "Identifier", name: tmpName, line: pat.line, col: pat.col },
+                            "const",
+                            prelude
+                        );
+                    }
                     break;
                 }
                 const pat = parseBindingPattern();
@@ -1163,6 +1174,7 @@ export function parse(tokens) {
                 name: null,
                 params: [paramTok.value],
                 paramDefaults: [null],
+                restParam: null,
                 body,
                 isArrow: true,
                 isAsync,
@@ -1191,12 +1203,19 @@ export function parse(tokens) {
                 do {
                     if (check(TokenType.RPAREN)) break;
                     if (match(TokenType.DOT_DOT_DOT)) {
-                        if (!check(TokenType.IDENT)) {
-                            pos = savedPos;
-                            nextDestrId = savedDestrId;
-                            return null;
+                        const pat = parseBindingPattern();
+                        if (pat.type === "IdentPattern") {
+                            restParam = pat.name;
+                        } else {
+                            const tmpName = `__param_${nextDestrId++}`;
+                            restParam = tmpName;
+                            desugarBinding(
+                                pat,
+                                { type: "Identifier", name: tmpName, line: pat.line, col: pat.col },
+                                "const",
+                                prelude
+                            );
                         }
-                        restParam = advance().value;
                         break;
                     }
                     const pat = parseBindingPattern();

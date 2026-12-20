@@ -86,6 +86,16 @@ describe("functions & closures", () => {
             console.log(sum("total", 1, 2, 3, 4, 5));
             console.log(sum("empty"));
             console.log(joinAll("a", "b", "c"));
+
+            function pairFromRest(prefix, ...[a, b]) {
+                return \`\${prefix}:\${a + b}\`;
+            }
+            const headArrow = (...[first, ...tail]) => \`\${first}|\${tail.length}\`;
+            const lenFromRest = (...{ length }) => length;
+            console.log(pairFromRest("p", 10, 32));
+            console.log(headArrow(1, 2, 3, 4));
+            console.log(lenFromRest("a", "b", "c"));
+            console.log(((...nums) => nums.length)(10, 20, 30, 40));
         `);
     });
 

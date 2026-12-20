@@ -814,8 +814,13 @@ export function createExpressionAnalyzer(ctx) {
                 }
 
                 const defaultArgNodes = [];
-                if (expr.callee.type === "Identifier" && expr.callee.symbol?.directFnInfo) {
-                    const directFn = expr.callee.symbol.directFnInfo;
+                const directFn =
+                    expr.callee.type === "Identifier" && expr.callee.symbol?.directFnInfo
+                        ? expr.callee.symbol.directFnInfo
+                        : expr.callee.type === "FunctionExpr"
+                            ? expr.callee.fnInfo
+                            : null;
+                if (directFn) {
                     const fixedCount = directFn.fixedParamCount ?? directFn.params.length;
                     if (directFn.restParam) {
                         const fixedTypes = argTypes.slice(0, Math.min(argTypes.length, fixedCount));
