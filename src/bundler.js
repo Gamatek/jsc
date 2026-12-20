@@ -212,6 +212,9 @@ function renameNode(node, renameMap, shadowed) {
             };
         }
 
+        case "LabeledStmt":
+            return { ...node, body: renameNode(node.body, renameMap, shadowed) };
+
         case "ThrowStmt":
         case "ReturnStmt":
             return { ...node, argument: renameNode(node.argument, renameMap, shadowed) };

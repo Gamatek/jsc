@@ -1,9 +1,11 @@
 import {
     PrimitiveType,
     SemanticError,
+    T_UNDEFINED,
     T_VOID,
     finalizeType,
     formatType,
+    lookupClassGetter,
     lookupClassMethod,
     resolve,
     unify,
@@ -148,6 +150,16 @@ export function finalizeAnalysis(ctx) {
         );
     }
 
+    // Default uninitialized let/var bindings with no inferred value type to undefined
+    for (const sym of trackedSymbols) {
+        if (sym.isUninitializedVarDecl) {
+            const r = resolve(sym.rawType);
+            if (r.kind === "TypeVar") {
+                r.instance = T_UNDEFINED;
+            }
+        }
+    }
+
     // Validate deferred constraints
     for (const c of constraints) {
         if (c.kind === "DeferredMethodCall") continue;
@@ -276,6 +288,7 @@ export function finalizeAnalysis(ctx) {
     }
 
     // Keep IndexExpr / IndexAssignExpr types strictly in sync with their finalized array element type
+    // and redirect deferred object-field reads on class instances to getters when applicable
     for (const node of trackedNodes) {
         if (
             (node.type === "IndexExpr" || node.type === "IndexAssignExpr") &&
@@ -284,6 +297,18 @@ export function finalizeAnalysis(ctx) {
             node.object.inferredType.kind === "Array"
         ) {
             node.inferredType = node.object.inferredType.elem;
+        }
+        if (
+            node.type === "MemberExpr" &&
+            node.isObjectField &&
+            node.object.inferredType &&
+            node.object.inferredType.kind === "Class"
+        ) {
+            const getter = lookupClassGetter(node.object.inferredType.classInfo, node.property);
+            if (getter) {
+                node.getterMethodInfo = getter;
+                node.isObjectField = false;
+            }
         }
     }
 }

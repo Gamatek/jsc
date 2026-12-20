@@ -34,6 +34,8 @@ export function createFunctionEmitter(
     const bodyLines = [];
     const breakTargets = [];
     const continueTargets = [];
+    const labelTargets = new Map();
+    let pendingLabels = [];
 
     function freshTemp(prefix = "t") {
         return `%${prefix}${nextTemp++}`;
@@ -110,14 +112,55 @@ export function createFunctionEmitter(
 
         switch (stmt.type) {
             case "EmptyStmt":
+            case "DebuggerStmt":
             case "ClassDecl":
             case "FunctionDecl":
                 return;
+
+            case "LabeledStmt": {
+                const bodyType = stmt.body.type;
+                const isTargetable =
+                    bodyType === "ForStmt" ||
+                    bodyType === "ForOfStmt" ||
+                    bodyType === "WhileStmt" ||
+                    bodyType === "DoWhileStmt" ||
+                    bodyType === "SwitchStmt";
+
+                if (isTargetable) {
+                    pendingLabels.push(stmt.label);
+                    emitStatement(stmt.body);
+                    return;
+                }
+
+                const labels = [...pendingLabels, stmt.label];
+                pendingLabels = [];
+                const endLabel = freshLabel("lbl_end");
+                for (const lbl of labels) {
+                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: null });
+                }
+                emitStatement(stmt.body);
+                for (const lbl of labels) {
+                    labelTargets.delete(lbl);
+                }
+                if (!blockTerminated) emit(`br label %${endLabel}`);
+                emitLabel(endLabel);
+                return;
+            }
 
             case "VarDecl": {
                 const sym = stmt.symbol;
                 const llvmType = toLlvmType(sym.type);
                 const align = alignOf(sym.type);
+
+                if (stmt.isRedeclaration) {
+                    if (stmt.init !== null) {
+                        const rawInit = emitExpression(stmt.init);
+                        const initVal = emitCoerceValue(rawInit, stmt.init.inferredType, sym.type);
+                        const ptr = emitSymPtr(sym);
+                        emit(`store ${llvmType} ${initVal}, ptr ${ptr}, align ${align}`);
+                    }
+                    return;
+                }
 
                 if (!sym.isGlobal && sym.isCaptured) {
                     emitAlloca(`${sym.uniqueName}_cellslot`, PrimitiveType.STRING);
@@ -423,6 +466,11 @@ export function createFunctionEmitter(
                 const cond = emitExpression(stmt.test);
                 emit(`br i1 ${cond}, label %${bodyLabel}, label %${endLabel}`);
 
+                const loopLabels = pendingLabels;
+                pendingLabels = [];
+                for (const lbl of loopLabels) {
+                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: condLabel });
+                }
                 breakTargets.push(endLabel);
                 continueTargets.push(condLabel);
                 emitLabel(bodyLabel);
@@ -430,6 +478,9 @@ export function createFunctionEmitter(
                 if (!blockTerminated) emit(`br label %${condLabel}`);
                 breakTargets.pop();
                 continueTargets.pop();
+                for (const lbl of loopLabels) {
+                    labelTargets.delete(lbl);
+                }
 
                 emitLabel(endLabel);
                 return;
@@ -442,6 +493,11 @@ export function createFunctionEmitter(
 
                 emit(`br label %${bodyLabel}`);
 
+                const loopLabels = pendingLabels;
+                pendingLabels = [];
+                for (const lbl of loopLabels) {
+                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: condLabel });
+                }
                 breakTargets.push(endLabel);
                 continueTargets.push(condLabel);
                 emitLabel(bodyLabel);
@@ -449,6 +505,9 @@ export function createFunctionEmitter(
                 if (!blockTerminated) emit(`br label %${condLabel}`);
                 breakTargets.pop();
                 continueTargets.pop();
+                for (const lbl of loopLabels) {
+                    labelTargets.delete(lbl);
+                }
 
                 emitLabel(condLabel);
                 const cond = emitExpression(stmt.test);
@@ -489,6 +548,11 @@ export function createFunctionEmitter(
                 emit(`${hasMore} = icmp slt i64 ${curIdx}, ${len}`);
                 emit(`br i1 ${hasMore}, label %${bodyLabel}, label %${endLabel}`);
 
+                const loopLabels = pendingLabels;
+                pendingLabels = [];
+                for (const lbl of loopLabels) {
+                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: nextLabel });
+                }
                 breakTargets.push(endLabel);
                 continueTargets.push(nextLabel);
                 emitLabel(bodyLabel);
@@ -510,6 +574,9 @@ export function createFunctionEmitter(
                 if (!blockTerminated) emit(`br label %${nextLabel}`);
                 breakTargets.pop();
                 continueTargets.pop();
+                for (const lbl of loopLabels) {
+                    labelTargets.delete(lbl);
+                }
 
                 emitLabel(nextLabel);
                 const curIdx2 = freshTemp("fi2");
@@ -547,6 +614,11 @@ export function createFunctionEmitter(
                     emit(`br label %${bodyLabel}`);
                 }
 
+                const loopLabels = pendingLabels;
+                pendingLabels = [];
+                for (const lbl of loopLabels) {
+                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: updateLabel });
+                }
                 breakTargets.push(endLabel);
                 continueTargets.push(updateLabel);
                 emitLabel(bodyLabel);
@@ -554,6 +626,9 @@ export function createFunctionEmitter(
                 if (!blockTerminated) emit(`br label %${updateLabel}`);
                 breakTargets.pop();
                 continueTargets.pop();
+                for (const lbl of loopLabels) {
+                    labelTargets.delete(lbl);
+                }
 
                 emitLabel(updateLabel);
                 if (stmt.update !== null) emitExpression(stmt.update);
@@ -564,6 +639,8 @@ export function createFunctionEmitter(
             }
 
             case "SwitchStmt": {
+                const switchLabels = pendingLabels;
+                pendingLabels = [];
                 const disc = emitExpression(stmt.discriminant);
                 const discType = stmt.discriminant.inferredType;
                 const endLabel = freshLabel("switch_end");
@@ -609,6 +686,9 @@ export function createFunctionEmitter(
                     }
                 }
 
+                for (const lbl of switchLabels) {
+                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: null });
+                }
                 breakTargets.push(endLabel);
                 for (let i = 0; i < stmt.cases.length; i++) {
                     emitLabel(bodyLabels[i]);
@@ -622,19 +702,28 @@ export function createFunctionEmitter(
                     }
                 }
                 breakTargets.pop();
+                for (const lbl of switchLabels) {
+                    labelTargets.delete(lbl);
+                }
 
                 emitLabel(endLabel);
                 return;
             }
 
             case "BreakStmt": {
-                emit(`br label %${breakTargets[breakTargets.length - 1]}`);
+                const target = stmt.label != null
+                    ? labelTargets.get(stmt.label).breakLabel
+                    : breakTargets[breakTargets.length - 1];
+                emit(`br label %${target}`);
                 blockTerminated = true;
                 return;
             }
 
             case "ContinueStmt": {
-                emit(`br label %${continueTargets[continueTargets.length - 1]}`);
+                const target = stmt.label != null
+                    ? labelTargets.get(stmt.label).continueLabel
+                    : continueTargets[continueTargets.length - 1];
+                emit(`br label %${target}`);
                 blockTerminated = true;
                 return;
             }
@@ -1081,7 +1170,12 @@ export function createFunctionEmitter(
                 if (expr.isBuiltinError) {
                     const msgVal = expr.args.length === 1 ? emitExpression(expr.args[0]) : internString("");
                     const tmp = freshTemp("err");
-                    emit(`${tmp} = call ptr @js_error_new(ptr ${msgVal})`);
+                    if (expr.builtinErrorName && expr.builtinErrorName !== "Error") {
+                        const nameVal = internString(expr.builtinErrorName);
+                        emit(`${tmp} = call ptr @js_error_new_named(ptr ${nameVal}, ptr ${msgVal})`);
+                    } else {
+                        emit(`${tmp} = call ptr @js_error_new(ptr ${msgVal})`);
+                    }
                     return tmp;
                 }
                 if (expr.isBuiltinMap) {
@@ -1220,6 +1314,7 @@ export function createFunctionEmitter(
 
             case "UnaryExpr": {
                 if (expr.operator === "typeof") {
+                    if (expr.typeofConst) return internString(expr.typeofConst);
                     if (expr.typeofUndeclared) return internString("undefined");
                     const argVal = emitExpression(expr.argument);
                     const argType = expr.argument.inferredType;

@@ -86,6 +86,23 @@ export function parse(tokens) {
         if (check(TokenType.CONTINUE)) return parseContinueStmt();
         if (check(TokenType.TRY)) return parseTryStmt();
         if (check(TokenType.THROW)) return parseThrowStmt();
+        if (match(TokenType.DEBUGGER)) {
+            const tok = previous();
+            consumeOptionalSemicolon();
+            return { type: "DebuggerStmt", line: tok.line, col: tok.col };
+        }
+        if (check(TokenType.IDENT) && peek(1).type === TokenType.COLON) {
+            const labelTok = advance();
+            advance(); // ":"
+            const body = parseStatement();
+            return {
+                type: "LabeledStmt",
+                label: labelTok.value,
+                body,
+                line: labelTok.line,
+                col: labelTok.col,
+            };
+        }
         return parseExprStmt();
     }
 
@@ -1007,14 +1024,22 @@ export function parse(tokens) {
 
     function parseBreakStmt() {
         const tok = expect(TokenType.BREAK, "Expected 'break'");
+        let label = null;
+        if (check(TokenType.IDENT) && peek().line === tok.line) {
+            label = advance().value;
+        }
         consumeOptionalSemicolon();
-        return { type: "BreakStmt", line: tok.line, col: tok.col };
+        return { type: "BreakStmt", label, line: tok.line, col: tok.col };
     }
 
     function parseContinueStmt() {
         const tok = expect(TokenType.CONTINUE, "Expected 'continue'");
+        let label = null;
+        if (check(TokenType.IDENT) && peek().line === tok.line) {
+            label = advance().value;
+        }
         consumeOptionalSemicolon();
-        return { type: "ContinueStmt", line: tok.line, col: tok.col };
+        return { type: "ContinueStmt", label, line: tok.line, col: tok.col };
     }
 
     function parseThrowStmt() {

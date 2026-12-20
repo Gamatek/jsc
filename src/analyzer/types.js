@@ -244,7 +244,8 @@ export function unify(a, b, node) {
 
     if (t1.kind === "Object" && t1.open && t2.kind === "Class") {
         for (const [k, v1] of t1.fields.entries()) {
-            const fieldType = lookupClassField(t2.classInfo, k);
+            const getter = lookupClassGetter(t2.classInfo, k);
+            const fieldType = getter ? getter.rawReturnType : lookupClassField(t2.classInfo, k);
             if (!fieldType) {
                 throw new SemanticError(
                     `Property '${k}' does not exist on class '${t2.classInfo.name}'`,
@@ -260,7 +261,8 @@ export function unify(a, b, node) {
 
     if (t2.kind === "Object" && t2.open && t1.kind === "Class") {
         for (const [k, v2] of t2.fields.entries()) {
-            const fieldType = lookupClassField(t1.classInfo, k);
+            const getter = lookupClassGetter(t1.classInfo, k);
+            const fieldType = getter ? getter.rawReturnType : lookupClassField(t1.classInfo, k);
             if (!fieldType) {
                 throw new SemanticError(
                     `Property '${k}' does not exist on class '${t1.classInfo.name}'`,

@@ -37,6 +37,7 @@ export function analyze(ast) {
         inConstructor: false,
         loopDepth: 0,
         switchDepth: 0,
+        activeLabels: [],
 
         freshTypeVar() {
             return { kind: "TypeVar", id: ctx.nextTypeVarId++, instance: null };

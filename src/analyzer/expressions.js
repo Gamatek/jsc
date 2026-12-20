@@ -1,4 +1,5 @@
 import {
+    MATH_UNARY_METHODS,
     PrimitiveType,
     SemanticError,
     T_BOOLEAN,
@@ -561,6 +562,21 @@ export function createExpressionAnalyzer(ctx) {
 
             case "UnaryExpr": {
                 if (expr.operator === "typeof") {
+                    if (
+                        expr.argument.type === "MemberExpr" &&
+                        expr.argument.object.type === "Identifier" &&
+                        expr.argument.object.name === "Math" &&
+                        !scope.lookup("Math") &&
+                        (MATH_UNARY_METHODS.has(expr.argument.property) ||
+                            expr.argument.property === "pow" ||
+                            expr.argument.property === "min" ||
+                            expr.argument.property === "max" ||
+                            expr.argument.property === "random")
+                    ) {
+                        expr.typeofUndeclared = true;
+                        expr.typeofConst = "function";
+                        return ctx.setNodeType(expr, T_STRING);
+                    }
                     if (
                         expr.argument.type === "Identifier" &&
                         !scope.lookup(expr.argument.name) &&

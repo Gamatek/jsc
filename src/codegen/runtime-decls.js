@@ -77,6 +77,7 @@ export const RUNTIME_DECLS = Object.freeze([
     "declare void @js_map_clear(ptr)",
     "declare double @js_map_size(ptr)",
     "declare ptr @js_error_new(ptr)",
+    "declare ptr @js_error_new_named(ptr, ptr)",
     "declare void @js_throw(ptr)",
     "declare void @js_rethrow()",
     "declare ptr @js_get_exception()",

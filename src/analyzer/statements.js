@@ -40,10 +40,12 @@ export function createStatementAnalyzer(ctx) {
 
         const prevReturnTarget = ctx.returnTargetFunction;
         const prevTryReturnState = ctx.currentTryReturnState;
+        const prevActiveLabels = ctx.activeLabels;
         functionStack.push(fnInfo);
         ctx.currentFunction = fnInfo;
         ctx.returnTargetFunction = fnInfo;
         ctx.currentTryReturnState = null;
+        ctx.activeLabels = [];
 
         for (let i = 0; i < fnInfo.params.length; i++) {
             const paramName = fnInfo.params[i];
@@ -60,6 +62,7 @@ export function createStatementAnalyzer(ctx) {
         ctx.currentFunction = prevFunction;
         ctx.returnTargetFunction = prevReturnTarget;
         ctx.currentTryReturnState = prevTryReturnState;
+        ctx.activeLabels = prevActiveLabels;
         ctx.loopDepth = prevLoopDepth;
         ctx.switchDepth = prevSwitchDepth;
     }
@@ -177,6 +180,24 @@ export function createStatementAnalyzer(ctx) {
             }
 
             case "VarDecl": {
+                const existing = stmt.kind === "var" ? scope.variables.get(stmt.name) : null;
+                if (existing && existing.kind === "var") {
+                    if (stmt.init !== null) {
+                        const initType = ctx.analyzeExpression(stmt.init, scope);
+                        constraints.push({
+                            kind: "NonVoid",
+                            type: initType,
+                            message: `Cannot assign 'void' to variable '${stmt.name}'`,
+                            node: stmt,
+                        });
+                        unify(existing.rawType, initType, stmt);
+                    }
+                    stmt.symbol = existing;
+                    stmt.isRedeclaration = true;
+                    ctx.setNodeType(stmt, existing.rawType);
+                    return;
+                }
+
                 let varType;
                 if (stmt.init !== null) {
                     const initType = ctx.analyzeExpression(stmt.init, scope);
@@ -197,6 +218,9 @@ export function createStatementAnalyzer(ctx) {
                 }
 
                 const sym = ctx.createSymbol(stmt.name, stmt.kind, varType, scope);
+                if (stmt.init === null) {
+                    sym.isUninitializedVarDecl = true;
+                }
                 if (stmt.kind === "const" && stmt.init !== null && stmt.init.type === "FunctionExpr") {
                     sym.directFnInfo = stmt.init.fnInfo;
                 }
@@ -311,7 +335,31 @@ export function createStatementAnalyzer(ctx) {
                 return;
             }
 
+            case "DebuggerStmt":
+                return;
+
+            case "LabeledStmt": {
+                if (ctx.activeLabels.some((entry) => entry.label === stmt.label)) {
+                    throw new SemanticError(`Label '${stmt.label}' has already been declared`, stmt.line, stmt.col);
+                }
+                const isLoop =
+                    stmt.body.type === "ForStmt" ||
+                    stmt.body.type === "ForOfStmt" ||
+                    stmt.body.type === "WhileStmt" ||
+                    stmt.body.type === "DoWhileStmt";
+                ctx.activeLabels.push({ label: stmt.label, isLoop });
+                analyzeStatement(stmt.body, scope);
+                ctx.activeLabels.pop();
+                return;
+            }
+
             case "BreakStmt": {
+                if (stmt.label != null) {
+                    if (!ctx.activeLabels.some((entry) => entry.label === stmt.label)) {
+                        throw new SemanticError(`Undefined label '${stmt.label}'`, stmt.line, stmt.col);
+                    }
+                    return;
+                }
                 if (ctx.loopDepth === 0 && ctx.switchDepth === 0) {
                     throw new SemanticError(
                         "'break' statement is only allowed inside a loop or switch",
@@ -323,6 +371,13 @@ export function createStatementAnalyzer(ctx) {
             }
 
             case "ContinueStmt": {
+                if (stmt.label != null) {
+                    const found = ctx.activeLabels.find((entry) => entry.label === stmt.label);
+                    if (!found || !found.isLoop) {
+                        throw new SemanticError(`Undefined loop label '${stmt.label}'`, stmt.line, stmt.col);
+                    }
+                    return;
+                }
                 if (ctx.loopDepth === 0) {
                     throw new SemanticError(
                         "'continue' statement is only allowed inside a loop",
@@ -382,6 +437,7 @@ export function createStatementAnalyzer(ctx) {
                     const prevLoop = ctx.loopDepth;
                     const prevSwitch = ctx.switchDepth;
                     const prevTryRet = ctx.currentTryReturnState;
+                    const prevLabels = ctx.activeLabels;
 
                     const innerScope = new Scope(scope);
                     functionStack.push(fnInfo);
@@ -389,6 +445,7 @@ export function createStatementAnalyzer(ctx) {
                     ctx.loopDepth = 0;
                     ctx.switchDepth = 0;
                     ctx.currentTryReturnState = tryRetState;
+                    ctx.activeLabels = [];
 
                     if (extraScopeSetup) extraScopeSetup(innerScope);
                     for (const innerStmt of blockNode.body) {
@@ -400,6 +457,7 @@ export function createStatementAnalyzer(ctx) {
                     ctx.loopDepth = prevLoop;
                     ctx.switchDepth = prevSwitch;
                     ctx.currentTryReturnState = prevTryRet;
+                    ctx.activeLabels = prevLabels;
                     return fnInfo;
                 }
 

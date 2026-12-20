@@ -78,14 +78,24 @@ export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
         return ctx.setNodeType(expr, promType);
     }
 
-    if (expr.className === "Error" && !classes.has("Error")) {
+    if (
+        (expr.className === "Error" ||
+            expr.className === "TypeError" ||
+            expr.className === "ReferenceError" ||
+            expr.className === "SyntaxError" ||
+            expr.className === "RangeError" ||
+            expr.className === "EvalError" ||
+            expr.className === "URIError") &&
+        !classes.has(expr.className)
+    ) {
         if (expr.args.length > 1) {
-            throw new SemanticError(`new Error() expects 0..1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            throw new SemanticError(`new ${expr.className}() expects 0..1 argument, got ${expr.args.length}`, expr.line, expr.col);
         }
         if (expr.args.length === 1) {
             unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
         }
         expr.isBuiltinError = true;
+        expr.builtinErrorName = expr.className;
         return ctx.setNodeType(expr, createErrorType());
     }
 

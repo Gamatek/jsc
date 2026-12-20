@@ -42,6 +42,7 @@ export const TokenType = Object.freeze({
     AWAIT: "AWAIT",
     NULL: "NULL",
     TYPEOF: "TYPEOF",
+    DEBUGGER: "DEBUGGER",
 
     // Arithmetic operators
     PLUS: "PLUS",                       // +
@@ -143,6 +144,7 @@ const KEYWORDS = new Map([
     ["await", TokenType.AWAIT],
     ["null", TokenType.NULL],
     ["typeof", TokenType.TYPEOF],
+    ["debugger", TokenType.DEBUGGER],
 ]);
 
 export class LexerError extends Error {
@@ -187,9 +189,29 @@ export function tokenize(source) {
         return pos + offset < source.length ? source[pos + offset] : "\0";
     }
 
+    function isLineTerminator(ch) {
+        return ch === "\n" || ch === "\r" || ch === "\u2028" || ch === "\u2029";
+    }
+
+    function isWhitespace(ch) {
+        return (
+            ch === " " ||
+            ch === "\t" ||
+            ch === "\v" ||
+            ch === "\f" ||
+            ch === "\u00a0" ||
+            ch === "\ufeff" ||
+            /\p{Zs}/u.test(ch)
+        );
+    }
+
     function advance() {
         const ch = source[pos++];
-        if (ch === "\n") {
+        if (ch === "\r") {
+            if (source[pos] === "\n") pos++;
+            line++;
+            col = 1;
+        } else if (ch === "\n" || ch === "\u2028" || ch === "\u2029") {
             line++;
             col = 1;
         } else {
@@ -202,15 +224,15 @@ export function tokenize(source) {
         while (pos < source.length) {
             const ch = peek();
 
-            // Whitespace
-            if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
+            // Whitespace & line terminators
+            if (isWhitespace(ch) || isLineTerminator(ch)) {
                 advance();
                 continue;
             }
 
             // Single-line comment: // ...
             if (ch === "/" && peek(1) === "/") {
-                while (pos < source.length && peek() !== "\n") {
+                while (pos < source.length && !isLineTerminator(peek())) {
                     advance();
                 }
                 continue;
@@ -292,7 +314,7 @@ export function tokenize(source) {
             if (c !== "_") raw += c;
         }
 
-        if (peek() === "." && (isDigit(peek(1)) || peek(1) === "e" || peek(1) === "E")) {
+        if (peek() === ".") {
             raw += advance(); // "."
             while (isDigit(peek()) || peek() === "_") {
                 const c = advance();
@@ -325,6 +347,69 @@ export function tokenize(source) {
         };
     }
 
+    function readEscapeSequence(startLine, startCol, isTemplate = false) {
+        advance(); // "\\"
+        if (pos >= source.length) {
+            throw new LexerError(
+                isTemplate ? "Unterminated template literal" : "Unterminated string literal",
+                startLine,
+                startCol
+            );
+        }
+        const esc = advance();
+        switch (esc) {
+            case "n": return "\n";
+            case "t": return "\t";
+            case "r": return "\r";
+            case "b": return "\b";
+            case "f": return "\f";
+            case "v": return "\v";
+            case "0": return "\0";
+            case "\\": return "\\";
+            case "\"": return "\"";
+            case "'": return "'";
+            case "`": return "`";
+            case "$": return "$";
+            case "\n":
+            case "\r":
+            case "\u2028":
+            case "\u2029":
+                return ""; // LineContinuation (advance() already consumed \r\n)
+            case "x": {
+                if (pos + 2 <= source.length && /^[0-9a-fA-F]{2}$/.test(source.slice(pos, pos + 2))) {
+                    const hex = advance() + advance();
+                    return String.fromCharCode(parseInt(hex, 16));
+                }
+                throw new LexerError("Invalid hex escape sequence", startLine, startCol);
+            }
+            case "u": {
+                if (peek() === "{") {
+                    advance(); // "{"
+                    let hex = "";
+                    while (pos < source.length && peek() !== "}") {
+                        hex += advance();
+                    }
+                    if (peek() !== "}" || !/^[0-9a-fA-F]+$/.test(hex)) {
+                        throw new LexerError("Invalid unicode escape sequence", startLine, startCol);
+                    }
+                    advance(); // "}"
+                    const cp = parseInt(hex, 16);
+                    if (cp > 0x10ffff) {
+                        throw new LexerError("Unicode code point out of range", startLine, startCol);
+                    }
+                    return String.fromCodePoint(cp);
+                }
+                if (pos + 4 <= source.length && /^[0-9a-fA-F]{4}$/.test(source.slice(pos, pos + 4))) {
+                    const hex = advance() + advance() + advance() + advance();
+                    return String.fromCharCode(parseInt(hex, 16));
+                }
+                throw new LexerError("Invalid unicode escape sequence", startLine, startCol);
+            }
+            default:
+                return esc;
+        }
+    }
+
     function readString() {
         const startLine = line;
         const startCol = col;
@@ -339,29 +424,7 @@ export function tokenize(source) {
             }
 
             if (ch === "\\") {
-                advance(); // "\\"
-                if (pos >= source.length) {
-                    throw new LexerError("Unterminated string literal", startLine, startCol);
-                }
-                const esc = advance();
-                switch (esc) {
-                    case "n": value += "\n"; break;
-                    case "t": value += "\t"; break;
-                    case "r": value += "\r"; break;
-                    case "\\": value += "\\"; break;
-                    case "\"": value += "\""; break;
-                    case "'": value += "'"; break;
-                    case "x": {
-                        if (pos + 2 <= source.length && /^[0-9a-fA-F]{2}$/.test(source.slice(pos, pos + 2))) {
-                            const hex = advance() + advance();
-                            value += String.fromCharCode(parseInt(hex, 16));
-                        } else {
-                            throw new LexerError("Invalid hex escape sequence", startLine, startCol);
-                        }
-                        break;
-                    }
-                    default: value += esc; break;
-                }
+                value += readEscapeSequence(startLine, startCol, false);
             } else {
                 value += advance();
             }
@@ -417,38 +480,13 @@ export function tokenize(source) {
             }
 
             if (ch === "\r") {
-                advance();
-                if (peek() === "\n") advance();
+                advance(); // already consumes \r\n
                 value += "\n";
                 continue;
             }
 
             if (ch === "\\") {
-                advance();
-                if (pos >= source.length) {
-                    throw new LexerError("Unterminated template literal", startLine, startCol);
-                }
-                const esc = advance();
-                switch (esc) {
-                    case "n": value += "\n"; break;
-                    case "t": value += "\t"; break;
-                    case "r": value += "\r"; break;
-                    case "\\": value += "\\"; break;
-                    case "`": value += "`"; break;
-                    case "$": value += "$"; break;
-                    case "\"": value += "\""; break;
-                    case "'": value += "'"; break;
-                    case "x": {
-                        if (pos + 2 <= source.length && /^[0-9a-fA-F]{2}$/.test(source.slice(pos, pos + 2))) {
-                            const hex = advance() + advance();
-                            value += String.fromCharCode(parseInt(hex, 16));
-                        } else {
-                            throw new LexerError("Invalid hex escape sequence", startLine, startCol);
-                        }
-                        break;
-                    }
-                    default: value += esc; break;
-                }
+                value += readEscapeSequence(startLine, startCol, true);
             } else {
                 value += advance();
             }
@@ -457,17 +495,58 @@ export function tokenize(source) {
         throw new LexerError("Unterminated template literal", startLine, startCol);
     }
 
+    function readIdentUnicodeEscape(startLine, startCol) {
+        advance(); // "\\"
+        advance(); // "u"
+        if (peek() === "{") {
+            advance(); // "{"
+            let hex = "";
+            while (pos < source.length && peek() !== "}") {
+                hex += advance();
+            }
+            if (peek() !== "}" || !/^[0-9a-fA-F]+$/.test(hex)) {
+                throw new LexerError("Invalid unicode escape sequence in identifier", startLine, startCol);
+            }
+            advance(); // "}"
+            const cp = parseInt(hex, 16);
+            if (cp > 0x10ffff) {
+                throw new LexerError("Unicode code point out of range", startLine, startCol);
+            }
+            return String.fromCodePoint(cp);
+        }
+        if (pos + 4 <= source.length && /^[0-9a-fA-F]{4}$/.test(source.slice(pos, pos + 4))) {
+            const hex = advance() + advance() + advance() + advance();
+            return String.fromCharCode(parseInt(hex, 16));
+        }
+        throw new LexerError("Invalid unicode escape sequence in identifier", startLine, startCol);
+    }
+
     function readIdentifierOrKeyword() {
         const startLine = line;
         const startCol = col;
         let raw = "";
+        let hasEscape = false;
 
-        while (isIdentPart(peek())) {
-            raw += advance();
+        while (true) {
+            if (isIdentPart(peek())) {
+                raw += advance();
+            } else if (peek() === "\\" && peek(1) === "u") {
+                hasEscape = true;
+                const decoded = readIdentUnicodeEscape(startLine, startCol);
+                if (raw.length === 0 && isDigit(decoded)) {
+                    throw new LexerError(`Invalid unicode escape character '${decoded}' in identifier`, startLine, startCol);
+                }
+                raw += decoded;
+            } else {
+                break;
+            }
         }
 
         const keywordType = KEYWORDS.get(raw);
         if (keywordType) {
+            if (hasEscape) {
+                throw new LexerError(`Keyword '${raw}' must not contain escaped characters`, startLine, startCol);
+            }
             return {
                 type: keywordType,
                 value: raw === "true" ? true : raw === "false" ? false : raw,
@@ -500,7 +579,7 @@ export function tokenize(source) {
         const ch = peek();
 
         // Numbers
-        if (isDigit(ch)) {
+        if (isDigit(ch) || (ch === "." && isDigit(peek(1)))) {
             tokens.push(readNumber());
             continue;
         }
@@ -541,7 +620,7 @@ export function tokenize(source) {
         }
 
         // Identifiers & Keywords
-        if (isIdentStart(ch)) {
+        if (isIdentStart(ch) || (ch === "\\" && peek(1) === "u")) {
             tokens.push(readIdentifierOrKeyword());
             continue;
         }

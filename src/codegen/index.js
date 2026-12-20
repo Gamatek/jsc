@@ -32,8 +32,11 @@ export function generateLLVM(analyzed) {
     const modCtx = { internString, promises };
 
     // Mark direct top-level VarDecls (and DestructureDecls) as LLVM globals
+    const emittedGlobals = new Set();
     function registerTopLevelVar(stmt) {
         const sym = stmt.symbol;
+        if (emittedGlobals.has(sym.uniqueName)) return;
+        emittedGlobals.add(sym.uniqueName);
         sym.isGlobal = true;
         const llvmType = toLlvmType(sym.type);
         const zero = zeroValueOf(sym.type);

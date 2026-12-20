@@ -81,6 +81,7 @@ double js_map_size(JSMap *m);
 
 // async.c
 JSError *js_error_new(const char *message);
+JSError *js_error_new_named(const char *name, const char *message);
 void js_throw(JSError *err);
 void js_rethrow(void);
 JSError *js_get_exception(void);

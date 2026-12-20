@@ -24,11 +24,15 @@ typedef struct JSTryFrame {
 static JSTryFrame *js_try_top = NULL;
 static JSError *js_current_error = NULL;
 
-JSError *js_error_new(const char *message) {
+JSError *js_error_new_named(const char *name, const char *message) {
     JSError *err = (JSError *)js_alloc((int64_t)sizeof(JSError));
     err->message = message != NULL ? message : "";
-    err->name = "Error";
+    err->name = name != NULL ? name : "Error";
     return err;
+}
+
+JSError *js_error_new(const char *message) {
+    return js_error_new_named("Error", message);
 }
 
 void js_throw(JSError *err) {
