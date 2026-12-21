@@ -4,6 +4,7 @@ import { createModuleParsers } from "./parser/modules.js";
 import { createStatementParsers } from "./parser/statements.js";
 import { createAssignExprParsers } from "./parser/expressions-assign.js";
 import { createPrimaryExprParsers } from "./parser/expressions-primary.js";
+import { lowerArgumentsObjects } from "./parser/arguments.js";
 
 export class ParseError extends Error {
     constructor(message, line, col) {
@@ -218,6 +219,8 @@ export function parse(tokens) {
     while (!isAtEnd()) {
         body.push(p.parseStatement());
     }
+
+    lowerArgumentsObjects(body);
 
     return {
         type: "Program",

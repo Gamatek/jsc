@@ -3,7 +3,6 @@
 export const OUT_OF_SCOPE_DIRS = [
     "language/eval-code",
     "language/statements/with",
-    "language/arguments-object",
     "language/expressions/dynamic-import",
     "language/import/import-defer",
     "language/import/import-bytes",
@@ -160,7 +159,6 @@ function stripCommentsAndStrings(src) {
 
 const OUT_OF_SCOPE_PATTERNS = [
     ["construct:eval", /(?<![.\w$])eval\b(?!\s*:)/],
-    ["construct:arguments", /(?<![.\w$])arguments\b(?!\s*:)/],
     ["construct:with", /(?:^|[;{}\n])\s*with\s*\(/],
     ["construct:Function-ctor", /(?<![.\w$])Function\s*\(/],
     ["construct:generator", /\bfunction\s*\*/],

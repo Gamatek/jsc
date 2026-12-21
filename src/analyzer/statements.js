@@ -120,6 +120,7 @@ export function createStatementAnalyzer(ctx) {
                 params: allParamNames,
                 fixedParamCount: stmt.params.length,
                 restParam: stmt.restParam ?? null,
+                isSyntheticArgsRest: Boolean(stmt.isSyntheticArgsRest),
                 restElemType,
                 paramDefaults: allDefaults,
                 rawParamTypes: paramTypes,

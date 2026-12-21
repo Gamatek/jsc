@@ -361,6 +361,7 @@ export function hoistTopLevel(ctx, ast) {
                 params: allParamNames,
                 fixedParamCount: stmt.params.length,
                 restParam: stmt.restParam ?? null,
+                isSyntheticArgsRest: Boolean(stmt.isSyntheticArgsRest),
                 restElemType,
                 paramDefaults: allDefaults,
                 rawParamTypes: paramTypes,

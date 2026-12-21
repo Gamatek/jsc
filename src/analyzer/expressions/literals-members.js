@@ -627,6 +627,7 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                     params: allParamNames,
                     fixedParamCount: expr.params.length,
                     restParam: expr.restParam ?? null,
+                    isSyntheticArgsRest: Boolean(expr.isSyntheticArgsRest),
                     restElemType,
                     paramDefaults: allDefaults,
                     rawParamTypes: paramTypes,

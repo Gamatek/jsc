@@ -286,6 +286,16 @@ export function finalizeAnalysis(ctx) {
         }
     }
 
+    // 7. Default unconstrained synthetic arguments rest-element types to undefined
+    for (const fnInfo of allFunctions) {
+        if (fnInfo.isSyntheticArgsRest && fnInfo.restElemType) {
+            const r = resolve(fnInfo.restElemType);
+            if (r.kind === "TypeVar") {
+                r.instance = T_UNDEFINED;
+            }
+        }
+    }
+
     // Validate deferred constraints
     for (const c of constraints) {
         if (
