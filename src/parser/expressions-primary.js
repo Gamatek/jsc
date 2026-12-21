@@ -459,6 +459,10 @@ export function createPrimaryExprParsers(p) {
             return { type: "NumberLiteral", value: tok.value, line: tok.line, col: tok.col };
         }
 
+        if (match(TokenType.BIGINT)) {
+            return { type: "BigIntLiteral", value: tok.value, line: tok.line, col: tok.col };
+        }
+
         if (match(TokenType.STRING)) {
             return { type: "StringLiteral", value: tok.value, line: tok.line, col: tok.col };
         }

@@ -111,4 +111,28 @@ JSError *js_promise_reason(JSPromise *p);
 void js_promise_add_reaction(JSPromise *p, JSTryBodyFn fn, void *env, JSPromise *reject_target);
 void *js_promise_await(JSPromise *p);
 
+// bigint.c
+typedef struct JSBigInt JSBigInt;
+JSBigInt *js_bigint_from_str(const char *str);
+JSBigInt *js_bigint_from_double(double d);
+JSBigInt *js_bigint_from_bool(uint8_t b);
+char *js_bigint_to_string(const JSBigInt *a);
+void js_print_bigint(const JSBigInt *a);
+bool js_bigint_to_bool(const JSBigInt *a);
+int32_t js_bigint_cmp(const JSBigInt *a, const JSBigInt *b);
+bool js_bigint_eq(const JSBigInt *a, const JSBigInt *b);
+JSBigInt *js_bigint_neg(const JSBigInt *a);
+JSBigInt *js_bigint_add(const JSBigInt *a, const JSBigInt *b);
+JSBigInt *js_bigint_sub(const JSBigInt *a, const JSBigInt *b);
+JSBigInt *js_bigint_mul(const JSBigInt *a, const JSBigInt *b);
+JSBigInt *js_bigint_div(const JSBigInt *a, const JSBigInt *b);
+JSBigInt *js_bigint_mod(const JSBigInt *a, const JSBigInt *b);
+JSBigInt *js_bigint_pow(const JSBigInt *base, const JSBigInt *exp);
+JSBigInt *js_bigint_not(const JSBigInt *a);
+JSBigInt *js_bigint_and(const JSBigInt *a, const JSBigInt *b);
+JSBigInt *js_bigint_or(const JSBigInt *a, const JSBigInt *b);
+JSBigInt *js_bigint_xor(const JSBigInt *a, const JSBigInt *b);
+JSBigInt *js_bigint_shl(const JSBigInt *a, const JSBigInt *shift);
+JSBigInt *js_bigint_shr(const JSBigInt *a, const JSBigInt *shift);
+
 #endif

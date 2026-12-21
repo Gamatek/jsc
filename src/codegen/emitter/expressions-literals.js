@@ -78,6 +78,13 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             case "NumberLiteral":
                 return formatDouble(expr.value);
 
+            case "BigIntLiteral": {
+                const strRef = internString(expr.value);
+                const tmp = freshTemp("bi");
+                emit(`${tmp} = call ptr @js_bigint_from_str(ptr ${strRef})`);
+                return tmp;
+            }
+
             case "BooleanLiteral":
                 return expr.value ? "true" : "false";
 

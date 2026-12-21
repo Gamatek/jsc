@@ -2,6 +2,7 @@ import { evalConstPropertyKey } from "../../parser.js";
 import {
     PrimitiveType,
     SemanticError,
+    T_BIGINT,
     T_BOOLEAN,
     T_NULL,
     T_NUMBER,
@@ -30,6 +31,9 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
     switch (expr.type) {
             case "NumberLiteral":
                 return ctx.setNodeType(expr, T_NUMBER);
+
+            case "BigIntLiteral":
+                return ctx.setNodeType(expr, T_BIGINT);
 
             case "StringLiteral":
                 return ctx.setNodeType(expr, T_STRING);

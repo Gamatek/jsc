@@ -1,5 +1,6 @@
 export const PrimitiveType = Object.freeze({
     NUMBER: "number",
+    BIGINT: "bigint",
     BOOLEAN: "boolean",
     STRING: "string",
     VOID: "void",
@@ -17,6 +18,7 @@ export class SemanticError extends Error {
 }
 
 export const T_NUMBER = Object.freeze({ kind: "Concrete", name: PrimitiveType.NUMBER });
+export const T_BIGINT = Object.freeze({ kind: "Concrete", name: PrimitiveType.BIGINT });
 export const T_BOOLEAN = Object.freeze({ kind: "Concrete", name: PrimitiveType.BOOLEAN });
 export const T_STRING = Object.freeze({ kind: "Concrete", name: PrimitiveType.STRING });
 export const T_VOID = Object.freeze({ kind: "Concrete", name: PrimitiveType.VOID });

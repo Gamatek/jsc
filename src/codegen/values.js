@@ -224,6 +224,9 @@ export function createValueHelpers(fn) {
             case PrimitiveType.NUMBER:
                 emit(`call void @js_print_number(double ${val})`);
                 break;
+            case PrimitiveType.BIGINT:
+                emit(`call void @js_print_bigint(ptr ${val})`);
+                break;
             case PrimitiveType.BOOLEAN:
                 emit(`call void @js_print_bool(i1 ${val})`);
                 break;
@@ -241,6 +244,11 @@ export function createValueHelpers(fn) {
         if (type === PrimitiveType.NUMBER) {
             const tmp = freshTemp();
             emit(`${tmp} = fcmp oeq double ${lhs}, ${rhs}`);
+            return tmp;
+        }
+        if (type === PrimitiveType.BIGINT) {
+            const tmp = freshTemp();
+            emit(`${tmp} = call i1 @js_bigint_eq(ptr ${lhs}, ptr ${rhs})`);
             return tmp;
         }
         if (type === PrimitiveType.BOOLEAN) {
@@ -463,6 +471,10 @@ export function createValueHelpers(fn) {
         const tmp = freshTemp();
         if (type === PrimitiveType.NUMBER) {
             emit(`${tmp} = call ptr @js_number_to_string(double ${val})`);
+            return tmp;
+        }
+        if (type === PrimitiveType.BIGINT) {
+            emit(`${tmp} = call ptr @js_bigint_to_string(ptr ${val})`);
             return tmp;
         }
         if (type === PrimitiveType.BOOLEAN) {

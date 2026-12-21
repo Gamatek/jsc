@@ -26,6 +26,8 @@ export function evalConstKeyValue(node) {
         case "NumberLiteral":
         case "BooleanLiteral":
             return { ok: true, value: node.value };
+        case "BigIntLiteral":
+            return { ok: true, value: BigInt(node.value) };
         case "NullLiteral":
             return { ok: true, value: null };
         case "Identifier":

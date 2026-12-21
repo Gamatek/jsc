@@ -226,6 +226,12 @@ export function emitOperatorExpr(ctx, expr) {
                     return "2";
                 }
                 if (expr.operator === "~") {
+                    if (expr.argument.inferredType === PrimitiveType.BIGINT) {
+                        const arg = emitExpression(expr.argument);
+                        const tmp = freshTemp("binot");
+                        emit(`${tmp} = call ptr @js_bigint_not(ptr ${arg})`);
+                        return tmp;
+                    }
                     const i32Val = values.emitExprAsInt32(expr.argument);
                     const notVal = freshTemp();
                     const f64Val = freshTemp();
@@ -236,6 +242,11 @@ export function emitOperatorExpr(ctx, expr) {
                 const arg = emitExpression(expr.argument);
                 if (expr.operator === "+") return arg;
                 if (expr.operator === "-") {
+                    if (expr.argument.inferredType === PrimitiveType.BIGINT) {
+                        const tmp = freshTemp("bineg");
+                        emit(`${tmp} = call ptr @js_bigint_neg(ptr ${arg})`);
+                        return tmp;
+                    }
                     const tmp = freshTemp();
                     emit(`${tmp} = fneg double ${arg}`);
                     return tmp;
@@ -399,6 +410,49 @@ export function emitOperatorExpr(ctx, expr) {
                     }
 
                     return emitInnerCheck(lhsVal, lhsType);
+                }
+
+                if (!expr.isNullishEq && expr.left.inferredType === PrimitiveType.BIGINT && expr.right.inferredType === PrimitiveType.BIGINT) {
+                    const lhsBi = emitExpression(expr.left);
+                    const rhsBi = emitExpression(expr.right);
+                    const biBin = {
+                        "+": "js_bigint_add",
+                        "-": "js_bigint_sub",
+                        "*": "js_bigint_mul",
+                        "/": "js_bigint_div",
+                        "%": "js_bigint_mod",
+                        "**": "js_bigint_pow",
+                        "&": "js_bigint_and",
+                        "|": "js_bigint_or",
+                        "^": "js_bigint_xor",
+                        "<<": "js_bigint_shl",
+                        ">>": "js_bigint_shr",
+                    };
+                    if (biBin[op]) {
+                        const tmp = freshTemp("bi");
+                        emit(`${tmp} = call ptr @${biBin[op]}(ptr ${lhsBi}, ptr ${rhsBi})`);
+                        return tmp;
+                    }
+                    if (op === "==" || op === "===") {
+                        const tmp = freshTemp("bieq");
+                        emit(`${tmp} = call i1 @js_bigint_eq(ptr ${lhsBi}, ptr ${rhsBi})`);
+                        return tmp;
+                    }
+                    if (op === "!=" || op === "!==") {
+                        const eq = freshTemp("bieq");
+                        const ne = freshTemp("bine");
+                        emit(`${eq} = call i1 @js_bigint_eq(ptr ${lhsBi}, ptr ${rhsBi})`);
+                        emit(`${ne} = xor i1 ${eq}, true`);
+                        return ne;
+                    }
+                    if (op === "<" || op === "<=" || op === ">" || op === ">=") {
+                        const c = freshTemp("bicmp");
+                        const res = freshTemp("bicres");
+                        emit(`${c} = call i32 @js_bigint_cmp(ptr ${lhsBi}, ptr ${rhsBi})`);
+                        const pred = op === "<" ? "slt" : op === "<=" ? "sle" : op === ">" ? "sgt" : "sge";
+                        emit(`${res} = icmp ${pred} i32 ${c}, 0`);
+                        return res;
+                    }
                 }
 
                 if (op === "&" || op === "|" || op === "^" || op === "<<" || op === ">>" || op === ">>>") {

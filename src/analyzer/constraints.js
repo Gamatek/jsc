@@ -400,7 +400,7 @@ export function finalizeAnalysis(ctx) {
         }
 
         if (c.kind === "Addable") {
-            if (resolved.kind !== "Concrete" || (resolved.name !== PrimitiveType.NUMBER && resolved.name !== PrimitiveType.STRING)) {
+            if (resolved.kind !== "Concrete" || (resolved.name !== PrimitiveType.NUMBER && resolved.name !== PrimitiveType.STRING && resolved.name !== PrimitiveType.BIGINT)) {
                 throw new SemanticError(
                     `Operator '+' cannot be applied to type '${formatType(resolved)}'`,
                     c.node.line,

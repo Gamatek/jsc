@@ -2,6 +2,7 @@ import {
     MATH_UNARY_METHODS,
     PrimitiveType,
     SemanticError,
+    T_BIGINT,
     T_BOOLEAN,
     T_NUMBER,
     T_STRING,
@@ -441,7 +442,7 @@ export function tryAnalyzeGlobalBuiltinCall(ctx, expr, scope) {
     const bname = expr.callee.name;
     if (functions.has(bname) || scope.lookup(bname)) return null;
 
-    if (bname === "String" || bname === "Number" || bname === "Boolean") {
+    if (bname === "String" || bname === "Number" || bname === "Boolean" || bname === "BigInt") {
         if (expr.args.length !== 1) {
             throw new SemanticError(
                 `Builtin '${bname}' expects 1 argument, got ${expr.args.length}`,
@@ -454,6 +455,7 @@ export function tryAnalyzeGlobalBuiltinCall(ctx, expr, scope) {
         expr.builtinConversion = bname;
         if (bname === "String") return ctx.setNodeType(expr, T_STRING);
         if (bname === "Number") return ctx.setNodeType(expr, T_NUMBER);
+        if (bname === "BigInt") return ctx.setNodeType(expr, T_BIGINT);
         return ctx.setNodeType(expr, T_BOOLEAN);
     }
 

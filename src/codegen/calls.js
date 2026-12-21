@@ -169,11 +169,29 @@ export function emitCallExpr(fn, expr) {
             emit(`${tmp} = call double @js_string_to_number(ptr ${val})`);
             return tmp;
         }
+        if (expr.builtinConversion === "BigInt") {
+            if (fromType === PrimitiveType.BIGINT) return val;
+            const tmp = freshTemp("bi");
+            if (fromType === PrimitiveType.NUMBER) {
+                emit(`${tmp} = call ptr @js_bigint_from_double(double ${val})`);
+                return tmp;
+            }
+            if (fromType === PrimitiveType.BOOLEAN) {
+                emit(`${tmp} = call ptr @js_bigint_from_bool(i1 ${val})`);
+                return tmp;
+            }
+            emit(`${tmp} = call ptr @js_bigint_from_str(ptr ${val})`);
+            return tmp;
+        }
         if (expr.builtinConversion === "Boolean") {
             if (fromType === PrimitiveType.BOOLEAN) return val;
             const tmp = freshTemp();
             if (fromType === PrimitiveType.NUMBER) {
                 emit(`${tmp} = fcmp one double ${val}, 0.0`);
+                return tmp;
+            }
+            if (fromType === PrimitiveType.BIGINT) {
+                emit(`${tmp} = call i1 @js_bigint_to_bool(ptr ${val})`);
                 return tmp;
             }
             emit(`${tmp} = call i1 @js_string_to_bool(ptr ${val})`);

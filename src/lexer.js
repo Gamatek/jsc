@@ -1,6 +1,7 @@
 export const TokenType = Object.freeze({
     // Literals & Identifiers
     NUMBER: "NUMBER",
+    BIGINT: "BIGINT",
     STRING: "STRING",
     IDENT: "IDENT",
     ESCAPED_KEYWORD: "ESCAPED_KEYWORD",   // e.g. def\u{61}ult (IdentifierName only)
@@ -428,6 +429,10 @@ export function tokenize(source) {
             if (digits.length === 0) {
                 throw new LexerError("Invalid hexadecimal literal", startLine, startCol);
             }
+            if (peek() === "n") {
+                advance();
+                return { type: TokenType.BIGINT, value: `0x${digits}`, line: startLine, col: startCol };
+            }
             return { type: TokenType.NUMBER, value: parseInt(digits, 16), line: startLine, col: startCol };
         }
         if (peek() === "0" && (peek(1) === "b" || peek(1) === "B")) {
@@ -435,6 +440,10 @@ export function tokenize(source) {
             const digits = readDigitsWithSep((c) => c === "0" || c === "1", "binary literal");
             if (digits.length === 0) {
                 throw new LexerError("Invalid binary literal", startLine, startCol);
+            }
+            if (peek() === "n") {
+                advance();
+                return { type: TokenType.BIGINT, value: `0b${digits}`, line: startLine, col: startCol };
             }
             return { type: TokenType.NUMBER, value: parseInt(digits, 2), line: startLine, col: startCol };
         }
@@ -444,10 +453,22 @@ export function tokenize(source) {
             if (digits.length === 0) {
                 throw new LexerError("Invalid octal literal", startLine, startCol);
             }
+            if (peek() === "n") {
+                advance();
+                return { type: TokenType.BIGINT, value: `0o${digits}`, line: startLine, col: startCol };
+            }
             return { type: TokenType.NUMBER, value: parseInt(digits, 8), line: startLine, col: startCol };
         }
 
         raw += readDigitsWithSep(isDigit, "numeric literal");
+
+        if (peek() === "n") {
+            if (raw.length > 1 && raw[0] === "0") {
+                throw new LexerError("Legacy octal BigInt literal is not allowed", startLine, startCol);
+            }
+            advance();
+            return { type: TokenType.BIGINT, value: raw, line: startLine, col: startCol };
+        }
 
         if (peek() === ".") {
             raw += advance(); // "."

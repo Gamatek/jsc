@@ -2,6 +2,7 @@ import {
     MATH_UNARY_METHODS,
     PrimitiveType,
     SemanticError,
+    T_BIGINT,
     T_BOOLEAN,
     T_NULL,
     T_NUMBER,
@@ -30,6 +31,7 @@ const BUILTIN_TYPEOF = new Map([
     ["Object", "function"],
     ["Array", "function"],
     ["Number", "function"],
+    ["BigInt", "function"],
     ["String", "function"],
     ["Boolean", "function"],
     ["Function", "function"],
@@ -326,6 +328,13 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 }
                 const argType = analyzeExpression(expr.argument, scope);
                 if (expr.operator === "-" || expr.operator === "+" || expr.operator === "~") {
+                    const ra = resolve(argType);
+                    if (ra.kind === "Concrete" && ra.name === PrimitiveType.BIGINT) {
+                        if (expr.operator === "+") {
+                            throw new SemanticError("Cannot convert a BigInt value to a number with unary '+'", expr.line, expr.col);
+                        }
+                        return ctx.setNodeType(expr, T_BIGINT);
+                    }
                     unify(T_NUMBER, argType, expr.argument);
                     return ctx.setNodeType(expr, T_NUMBER);
                 }
@@ -389,12 +398,35 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                     op === "-" || op === "*" || op === "/" || op === "%" || op === "**" ||
                     op === "&" || op === "|" || op === "^" || op === "<<" || op === ">>" || op === ">>>"
                 ) {
+                    const rl = resolve(leftType);
+                    const rr = resolve(rightType);
+                    if (
+                        (rl.kind === "Concrete" && rl.name === PrimitiveType.BIGINT) ||
+                        (rr.kind === "Concrete" && rr.name === PrimitiveType.BIGINT)
+                    ) {
+                        if (op === ">>>") {
+                            throw new SemanticError("BigInts have no unsigned right shift, use >> instead", expr.line, expr.col);
+                        }
+                        unify(T_BIGINT, leftType, expr.left);
+                        unify(T_BIGINT, rightType, expr.right);
+                        return ctx.setNodeType(expr, T_BIGINT);
+                    }
                     unify(T_NUMBER, leftType, expr.left);
                     unify(T_NUMBER, rightType, expr.right);
                     return ctx.setNodeType(expr, T_NUMBER);
                 }
 
                 if (op === "<" || op === "<=" || op === ">" || op === ">=") {
+                    const rl = resolve(leftType);
+                    const rr = resolve(rightType);
+                    if (
+                        (rl.kind === "Concrete" && rl.name === PrimitiveType.BIGINT) ||
+                        (rr.kind === "Concrete" && rr.name === PrimitiveType.BIGINT)
+                    ) {
+                        unify(T_BIGINT, leftType, expr.left);
+                        unify(T_BIGINT, rightType, expr.right);
+                        return ctx.setNodeType(expr, T_BOOLEAN);
+                    }
                     unify(T_NUMBER, leftType, expr.left);
                     unify(T_NUMBER, rightType, expr.right);
                     return ctx.setNodeType(expr, T_BOOLEAN);
