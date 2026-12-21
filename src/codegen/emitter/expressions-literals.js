@@ -197,6 +197,9 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 const cur = freshTemp();
                 emit(`${cur} = load ${llvmType}, ptr ${elemPtr}, align ${align}, !tbaa !4`);
 
+                if (op === "??=") {
+                    return emitNullishAssignSlot(elemPtr, elemType, llvmType, align, cur, expr.value);
+                }
                 if (op === "&&=" || op === "||=") {
                     const rhsLabel = freshLabel("la_rhs");
                     const doneLabel = freshLabel("la_done");

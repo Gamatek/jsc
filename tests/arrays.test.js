@@ -153,6 +153,10 @@ describe("arrays", () => {
 
             const mixed = [1, , 3];
             console.log("mixed:", mixed.length, mixed[0], mixed[1] === undefined, mixed[2]);
+
+            mixed[1] ??= 99;
+            mixed[0] ??= 88;
+            console.log("nullish assign:", mixed[0], mixed[1], mixed[2]);
         `);
     });
 });
