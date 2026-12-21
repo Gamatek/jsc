@@ -3,6 +3,7 @@ export const TokenType = Object.freeze({
     NUMBER: "NUMBER",
     STRING: "STRING",
     IDENT: "IDENT",
+    ESCAPED_KEYWORD: "ESCAPED_KEYWORD",   // e.g. def\u{61}ult (IdentifierName only)
     HASH_IDENT: "HASH_IDENT",             // #private
     TEMPLATE_NO_SUB: "TEMPLATE_NO_SUB",   // `plain`
     TEMPLATE_HEAD: "TEMPLATE_HEAD",       // `head ${
@@ -673,7 +674,12 @@ export function tokenize(source) {
         const keywordType = KEYWORDS.get(raw);
         if (keywordType) {
             if (hasEscape) {
-                throw new LexerError(`Keyword '${raw}' must not contain escaped characters`, startLine, startCol);
+                return {
+                    type: TokenType.ESCAPED_KEYWORD,
+                    value: raw,
+                    line: startLine,
+                    col: startCol,
+                };
             }
             return {
                 type: keywordType,

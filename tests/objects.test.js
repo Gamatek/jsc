@@ -165,4 +165,14 @@ describe("objects", () => {
             console.log(o["1.2"], o["1e+55"], o[0], o[Infinity], o[-Infinity], o[NaN], o.xy, o["tpl"]);
         `);
     });
+
+    test("unicode-escaped keywords and reserved names as property keys", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const src = { def\\u{61}ult: 42, cl\\u0061ss: "ok" };
+            const { default: d, cl\\u0061ss: c } = src;
+            let a = 0;
+            ({ def\\u{61}ult: a } = src);
+            console.log(src.def\\u{61}ult, src.class, d, c, a);
+        `);
+    });
 });

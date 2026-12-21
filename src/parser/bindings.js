@@ -49,7 +49,18 @@ export function createBindingParsers(p) {
             const properties = [];
             while (!check(TokenType.RBRACE) && !isAtEnd()) {
                 const keyTok = peek();
-                if (!check(TokenType.IDENT) && !check(TokenType.STRING) && !check(TokenType.NUMBER)) {
+                const isKwPropName =
+                    keyTok.type !== TokenType.EOF &&
+                    keyTok.type !== TokenType.TEMPLATE_NO_SUB &&
+                    keyTok.type !== TokenType.TEMPLATE_HEAD &&
+                    (typeof keyTok.value === "string" || typeof keyTok.value === "boolean") &&
+                    /^[a-zA-Z_$]/.test(String(keyTok.value));
+                if (
+                    !check(TokenType.IDENT) &&
+                    !check(TokenType.STRING) &&
+                    !check(TokenType.NUMBER) &&
+                    !isKwPropName
+                ) {
                     throw new ParseError("Expected property name in object destructuring", keyTok.line, keyTok.col);
                 }
                 advance();
