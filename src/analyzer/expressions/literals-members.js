@@ -462,6 +462,9 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                 const sym = scope.lookup(expr.name);
                 if (sym) {
                     ctx.captureVariable(sym);
+                    if (sym.isHoistedVar && sym.isUninitializedVarDecl) {
+                        sym.readBeforeInit = true;
+                    }
                     expr.symbol = sym;
                     return ctx.setNodeType(expr, sym.rawType);
                 }

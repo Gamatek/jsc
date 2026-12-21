@@ -322,4 +322,21 @@ describe("syntax & control flow", () => {
         assert.throws(() => compileAndRun("const x = -2 ** 3;"));
         assert.throws(() => compileAndRun("throw\nnew Error('no');"));
     });
+
+    test("var hoisting in top-level and function scopes", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            console.log("before top:", hoistedTop === undefined);
+            var hoistedTop = 42;
+            console.log("after top:", hoistedTop);
+
+            function check() {
+                const seenBefore = inner === undefined;
+                if (true) {
+                    var inner = "ok";
+                }
+                console.log("fn:", seenBefore, inner);
+            }
+            check();
+        `);
+    });
 });

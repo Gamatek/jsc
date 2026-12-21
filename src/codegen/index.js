@@ -11,7 +11,7 @@ import { collectConstInts, findInt32Symbols, findInt64Functions } from "./opt-an
  * @returns {string}
  */
 export function generateLLVM(analyzed) {
-    const { ast, classes = new Map(), classMethods = [], lambdas = [] } = analyzed;
+    const { ast, classes = new Map(), classMethods = [], lambdas = [], hoistedGlobalVars = [] } = analyzed;
 
     const stringPool = new Map();
     const stringDecls = [];
@@ -122,6 +122,13 @@ export function generateLLVM(analyzed) {
     const promises = createPromiseHelperEmitter(helperDefs);
     const modCtx = { internString, promises, ensureSortTrampoline, ensureBoundMethodTrampoline, ensureMathMethodTrampoline, constInts, i32Symbols, int64Fns };
 
+    const hoistedInitValueOf = (sym) => {
+        if (sym.readBeforeInit && sym.type && typeof sym.type === "object" && sym.type.kind === "Nullable") {
+            return `{ i8 2, ${toLlvmType(sym.type.inner)} ${zeroValueOf(sym.type.inner)} }`;
+        }
+        return zeroValueOf(sym.type);
+    };
+
     // Mark direct top-level VarDecls (and DestructureDecls) as LLVM globals
     const emittedGlobals = new Set();
     function registerTopLevelVar(stmt) {
@@ -133,9 +140,9 @@ export function generateLLVM(analyzed) {
             globalDecls.push(`@${sym.uniqueName} = internal global i32 0, align 4`);
         } else {
             const llvmType = toLlvmType(sym.type);
-            const zero = zeroValueOf(sym.type);
+            const init = hoistedInitValueOf(sym);
             const align = alignOf(sym.type);
-            globalDecls.push(`@${sym.uniqueName} = internal global ${llvmType} ${zero}, align ${align}`);
+            globalDecls.push(`@${sym.uniqueName} = internal global ${llvmType} ${init}, align ${align}`);
         }
     }
     for (const rawStmt of ast.body) {
@@ -146,6 +153,20 @@ export function generateLLVM(analyzed) {
             for (const inner of stmt.statements) {
                 if (inner.type === "VarDecl") registerTopLevelVar(inner);
             }
+        }
+    }
+
+    for (const sym of hoistedGlobalVars) {
+        if (emittedGlobals.has(sym.uniqueName) || !sym.type || sym.type === PrimitiveType.VOID) continue;
+        emittedGlobals.add(sym.uniqueName);
+        sym.isGlobal = true;
+        if (i32Symbols.has(sym)) {
+            globalDecls.push(`@${sym.uniqueName} = internal global i32 0, align 4`);
+        } else {
+            const llvmType = toLlvmType(sym.type);
+            const init = hoistedInitValueOf(sym);
+            const align = alignOf(sym.type);
+            globalDecls.push(`@${sym.uniqueName} = internal global ${llvmType} ${init}, align ${align}`);
         }
     }
 
@@ -308,6 +329,17 @@ export function generateLLVM(analyzed) {
         }
 
         emitter.emitHoistedNestedFns(bodyStmts);
+        for (const hsym of fnInfo.hoistedVars ?? []) {
+            if (hsym.isGlobal || !hsym.type || hsym.type === PrimitiveType.VOID) continue;
+            if (hsym.isCaptured) {
+                emitter.emitAlloca(`${hsym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                emitter.emit(`%hcell_${hsym.uniqueName} = call ptr @js_alloc(i64 ${sizeOf(hsym.type)})`);
+                emitter.emit(`store ptr %hcell_${hsym.uniqueName}, ptr %${hsym.uniqueName}_cellslot, align 8`);
+            } else {
+                const ptr = emitter.emitAlloca(hsym.uniqueName, hsym.type);
+                emitter.emit(`store ${toLlvmType(hsym.type)} ${hoistedInitValueOf(hsym)}, ptr ${ptr}, align ${alignOf(hsym.type)}`);
+            }
+        }
         for (const bodyStmt of bodyStmts) {
             emitter.emitStatement(bodyStmt);
         }

@@ -15,6 +15,66 @@ import { registerClass } from "./hoist.js";
 export function createStatementAnalyzer(ctx) {
     const { globalScope, functions, classes, lambdas, trackedPromises, constraints, functionStack } = ctx;
 
+    function hoistVarDecls(stmts, scope) {
+        const visit = (node) => {
+            if (!node) return;
+            switch (node.type) {
+                case "VarDecl":
+                    if (node.kind === "var" && !scope.variables.has(node.name)) {
+                        const sym = ctx.createSymbol(node.name, "var", ctx.freshTypeVar(), scope);
+                        sym.isUninitializedVarDecl = true;
+                        sym.isHoistedVar = true;
+                        scope.define(node.name, sym, node.line, node.col);
+                        if (scope === globalScope && ctx.hoistedGlobalVars) {
+                            ctx.hoistedGlobalVars.push(sym);
+                        } else if (ctx.currentFunction) {
+                            if (!ctx.currentFunction.hoistedVars) ctx.currentFunction.hoistedVars = [];
+                            ctx.currentFunction.hoistedVars.push(sym);
+                        }
+                    }
+                    return;
+                case "DestructureDecl":
+                    for (const inner of node.statements) visit(inner);
+                    return;
+                case "ExportDecl":
+                    visit(node.declaration);
+                    return;
+                case "BlockStmt":
+                    for (const s of node.body) visit(s);
+                    return;
+                case "IfStmt":
+                    visit(node.consequent);
+                    visit(node.alternate);
+                    return;
+                case "WhileStmt":
+                case "DoWhileStmt":
+                case "ForOfStmt":
+                case "LabeledStmt":
+                    visit(node.body);
+                    return;
+                case "ForStmt":
+                    visit(node.init);
+                    visit(node.body);
+                    return;
+                case "SwitchStmt":
+                    for (const c of node.cases) {
+                        for (const s of c.consequent) visit(s);
+                    }
+                    return;
+                case "TryStmt":
+                    visit(node.block);
+                    visit(node.handler);
+                    visit(node.finalizer);
+                    return;
+                default:
+                    return;
+            }
+        };
+        for (const s of stmts) visit(s);
+    }
+
+    ctx.hoistVarDecls = hoistVarDecls;
+
     function hoistNestedFunctions(stmts, scope) {
         for (const stmt of stmts) {
             if (stmt.type !== "FunctionDecl") continue;
@@ -127,6 +187,7 @@ export function createStatementAnalyzer(ctx) {
         }
 
         hoistNestedFunctions(bodyBlock.body, fnScope);
+        hoistVarDecls(bodyBlock.body, fnScope);
         for (const bodyStmt of bodyBlock.body) {
             analyzeStatement(bodyStmt, fnScope);
         }
@@ -350,9 +411,11 @@ export function createStatementAnalyzer(ctx) {
             }
 
             case "VarDecl": {
-                const existing = stmt.kind === "var" ? scope.variables.get(stmt.name) : null;
-                if (existing && existing.kind === "var") {
+                const lookedUp = stmt.kind === "var" ? scope.lookup(stmt.name) : null;
+                const existing = lookedUp && lookedUp.kind === "var" && lookedUp.ownerFunction === ctx.currentFunction ? lookedUp : null;
+                if (existing) {
                     if (stmt.init !== null) {
+                        existing.isUninitializedVarDecl = false;
                         const initType = ctx.analyzeExpression(stmt.init, scope);
                         constraints.push({
                             kind: "NonVoid",
@@ -360,7 +423,16 @@ export function createStatementAnalyzer(ctx) {
                             message: `Cannot assign 'void' to variable '${stmt.name}'`,
                             node: stmt,
                         });
-                        unify(existing.rawType, initType, stmt);
+                        if (existing.readBeforeInit) {
+                            const r = resolve(existing.rawType);
+                            if (r.kind === "TypeVar") {
+                                unify(existing.rawType, { kind: "Nullable", inner: initType }, stmt);
+                            } else {
+                                unify(existing.rawType, initType, stmt);
+                            }
+                        } else {
+                            unify(existing.rawType, initType, stmt);
+                        }
                     }
                     stmt.symbol = existing;
                     stmt.isRedeclaration = true;

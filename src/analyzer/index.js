@@ -29,6 +29,7 @@ export function analyze(ast) {
         constraints: [],
         trackedNodes: [],
         trackedSymbols: [],
+        hoistedGlobalVars: [],
 
         functionStack: [],
         currentFunction: null,
@@ -100,8 +101,9 @@ export function analyze(ast) {
     ctx.analyzeClass = analyzeClass;
     ctx.analyzeExpression = analyzeExpression;
 
-    // Pass 1: Hoist top-level classes & functions
+    // Pass 1: Hoist top-level classes, functions & var declarations
     hoistTopLevel(ctx, ast);
+    ctx.hoistVarDecls(ast.body, globalScope);
 
     // Pass 2: Analyze statements & expressions
     for (const stmt of ast.body) {
@@ -117,5 +119,6 @@ export function analyze(ast) {
         classes: ctx.classes,
         classMethods: ctx.classMethods,
         lambdas: ctx.lambdas,
+        hoistedGlobalVars: ctx.hoistedGlobalVars,
     };
 }
