@@ -166,4 +166,14 @@ Line 2\`);
             console.log("after sort:", caught);
         `);
     });
+
+    test("Math methods as first-class function values", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            function applyUnary(f, x) { return f(x); }
+            function applyBinary(f, a, b) { return f(a, b); }
+            console.log(applyUnary(Math.abs, -7), applyUnary(Math.sqrt, 81), applyBinary(Math.pow, 2, 5));
+            const vals = [1, 4, 9, 16];
+            console.log(vals.map(Math.sqrt));
+        `);
+    });
 });

@@ -26,6 +26,7 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
         internString,
         promises,
         ensureBoundMethodTrampoline,
+        ensureMathMethodTrampoline,
         emitSymPtr,
         emitLoadArrayLen,
         emitLoadArrayData,
@@ -276,6 +277,10 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     const tmp = freshTemp("get");
                     emit(`${tmp} = call ${toLlvmType(gInfo.returnType)} @${gInfo.llvmName}(ptr null, ptr ${recvVal})`);
                     return tmp;
+                }
+                if (expr.mathMethodRef) {
+                    const tramp = ensureMathMethodTrampoline(expr.mathMethodRef);
+                    return `{ ptr ${tramp}, ptr null }`;
                 }
                 if (expr.mathConstantValue !== undefined) {
                     return formatDouble(expr.mathConstantValue);

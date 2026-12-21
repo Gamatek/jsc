@@ -1,6 +1,7 @@
 import {
     ARRAY_METHODS,
     MATH_CONSTANTS,
+    MATH_UNARY_METHODS,
     NUMBER_CONSTANTS,
     PrimitiveType,
     STRING_METHODS,
@@ -637,11 +638,23 @@ export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
 
     const objName = expr.object.name;
     if (objName === "Math") {
-        if (!MATH_CONSTANTS.has(expr.property)) {
-            throw new SemanticError(`Unsupported Math constant 'Math.${expr.property}'`, expr.line, expr.col);
+        if (MATH_CONSTANTS.has(expr.property)) {
+            expr.mathConstantValue = MATH_CONSTANTS.get(expr.property);
+            return ctx.setNodeType(expr, T_NUMBER);
         }
-        expr.mathConstantValue = MATH_CONSTANTS.get(expr.property);
-        return ctx.setNodeType(expr, T_NUMBER);
+        if (MATH_UNARY_METHODS.has(expr.property)) {
+            expr.mathMethodRef = expr.property;
+            return ctx.setNodeType(expr, { kind: "Fn", params: [T_NUMBER], ret: T_NUMBER });
+        }
+        if (expr.property === "pow") {
+            expr.mathMethodRef = "pow";
+            return ctx.setNodeType(expr, { kind: "Fn", params: [T_NUMBER, T_NUMBER], ret: T_NUMBER });
+        }
+        if (expr.property === "random") {
+            expr.mathMethodRef = "random";
+            return ctx.setNodeType(expr, { kind: "Fn", params: [], ret: T_NUMBER });
+        }
+        throw new SemanticError(`Unsupported Math constant 'Math.${expr.property}'`, expr.line, expr.col);
     }
 
     if (classes.has(objName)) {

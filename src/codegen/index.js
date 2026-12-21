@@ -82,11 +82,45 @@ export function generateLLVM(analyzed) {
         return ref;
     }
 
+    const mathTrampolines = new Map();
+    function ensureMathMethodTrampoline(methodName) {
+        if (mathTrampolines.has(methodName)) return mathTrampolines.get(methodName);
+        const fnName = `js_math_fn_${methodName}`;
+        let sig = "ptr %env, double %x";
+        let callLine;
+        if (methodName === "random") {
+            sig = "ptr %env";
+            callLine = "    %res = call double @js_math_random()";
+        } else if (methodName === "pow") {
+            sig = "ptr %env, double %x, double %y";
+            callLine = "    %res = call double @js_pow(double %x, double %y)";
+        } else {
+            const target =
+                methodName === "sqrt" ? "@llvm.sqrt.f64"
+                    : methodName === "abs" ? "@llvm.fabs.f64"
+                        : methodName === "floor" ? "@llvm.floor.f64"
+                            : methodName === "ceil" ? "@llvm.ceil.f64"
+                                : methodName === "trunc" ? "@llvm.trunc.f64"
+                                    : `@js_math_${methodName}`;
+            callLine = `    %res = call double ${target}(double %x)`;
+        }
+        helperDefs.push([
+            `define internal double @${fnName}(${sig}) nounwind willreturn {`,
+            "entry:",
+            callLine,
+            "    ret double %res",
+            "}",
+        ].join("\n"));
+        const ref = `@${fnName}`;
+        mathTrampolines.set(methodName, ref);
+        return ref;
+    }
+
     const constInts = collectConstInts(ast);
     const i32Symbols = findInt32Symbols(ast);
     const int64Fns = findInt64Functions(ast, constInts);
     const promises = createPromiseHelperEmitter(helperDefs);
-    const modCtx = { internString, promises, ensureSortTrampoline, ensureBoundMethodTrampoline, constInts, i32Symbols, int64Fns };
+    const modCtx = { internString, promises, ensureSortTrampoline, ensureBoundMethodTrampoline, ensureMathMethodTrampoline, constInts, i32Symbols, int64Fns };
 
     // Mark direct top-level VarDecls (and DestructureDecls) as LLVM globals
     const emittedGlobals = new Set();
