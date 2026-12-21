@@ -135,4 +135,21 @@ JSBigInt *js_bigint_xor(const JSBigInt *a, const JSBigInt *b);
 JSBigInt *js_bigint_shl(const JSBigInt *a, const JSBigInt *shift);
 JSBigInt *js_bigint_shr(const JSBigInt *a, const JSBigInt *shift);
 
+// regexp.c
+typedef struct JSRegExp JSRegExp;
+JSRegExp *js_regexp_new(const char *pattern, const char *flags_in);
+const char *js_regexp_source(JSRegExp *re);
+const char *js_regexp_flags(JSRegExp *re);
+bool js_regexp_has_flag(JSRegExp *re, uint8_t bit);
+double js_regexp_get_last_index(JSRegExp *re);
+void js_regexp_set_last_index(JSRegExp *re, double idx);
+char *js_regexp_to_string(JSRegExp *re);
+void js_print_regexp(JSRegExp *re);
+bool js_regexp_test(JSRegExp *re, const char *str);
+JSArray *js_regexp_exec(JSRegExp *re, const char *str);
+double js_string_search_regex(const char *str, JSRegExp *re);
+JSArray *js_string_match_regex(const char *str, JSRegExp *re);
+char *js_string_replace_regex(const char *str, JSRegExp *re, const char *repl, uint8_t force_all);
+JSArray *js_string_split_regex(const char *str, JSRegExp *re);
+
 #endif

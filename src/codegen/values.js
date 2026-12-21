@@ -227,6 +227,9 @@ export function createValueHelpers(fn) {
             case PrimitiveType.BIGINT:
                 emit(`call void @js_print_bigint(ptr ${val})`);
                 break;
+            case PrimitiveType.REGEXP:
+                emit(`call void @js_print_regexp(ptr ${val})`);
+                break;
             case PrimitiveType.BOOLEAN:
                 emit(`call void @js_print_bool(i1 ${val})`);
                 break;
@@ -293,7 +296,7 @@ export function createValueHelpers(fn) {
             emit(`${out} = load i1, ptr ${resPtr}, align 1`);
             return out;
         }
-        if (isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) {
+        if (type === PrimitiveType.REGEXP || isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) {
             const tmp = freshTemp();
             emit(`${tmp} = icmp eq ptr ${lhs}, ${rhs}`);
             return tmp;
@@ -319,6 +322,36 @@ export function createValueHelpers(fn) {
     }
 
     function emitJsonStringify(val, type) {
+        if (isNullableType(type)) {
+            const tag = emitExtractTag(val, type);
+            const resPtr = emitAlloca(freshName("jopt_res"), PrimitiveType.STRING);
+            const presentLabel = freshLabel("jopt_some");
+            const nullLabel = freshLabel("jopt_null");
+            const doneLabel = freshLabel("jopt_done");
+            const isPresent = freshTemp("jopt_p");
+            emit(`${isPresent} = icmp eq i8 ${tag}, 1`);
+            emit(`br i1 ${isPresent}, label %${presentLabel}, label %${nullLabel}`);
+
+            emitLabel(nullLabel);
+            emit(`store ptr ${internString("null")}, ptr ${resPtr}, align 8`);
+            emit(`br label %${doneLabel}`);
+
+            emitLabel(presentLabel);
+            if (type.inner !== PrimitiveType.VOID) {
+                const innerVal = freshTemp("jopt_v");
+                emit(`${innerVal} = extractvalue ${toLlvmType(type)} ${val}, 1`);
+                const innerStr = emitJsonStringify(innerVal, type.inner);
+                emit(`store ptr ${innerStr}, ptr ${resPtr}, align 8`);
+            } else {
+                emit(`store ptr ${internString("null")}, ptr ${resPtr}, align 8`);
+            }
+            emit(`br label %${doneLabel}`);
+
+            emitLabel(doneLabel);
+            const out = freshTemp("jopt_out");
+            emit(`${out} = load ptr, ptr ${resPtr}, align 8`);
+            return out;
+        }
         if (type === PrimitiveType.NUMBER) {
             const tmp = freshTemp("jnum");
             emit(`${tmp} = call ptr @js_json_number(double ${val})`);
@@ -475,6 +508,10 @@ export function createValueHelpers(fn) {
         }
         if (type === PrimitiveType.BIGINT) {
             emit(`${tmp} = call ptr @js_bigint_to_string(ptr ${val})`);
+            return tmp;
+        }
+        if (type === PrimitiveType.REGEXP) {
+            emit(`${tmp} = call ptr @js_regexp_to_string(ptr ${val})`);
             return tmp;
         }
         if (type === PrimitiveType.BOOLEAN) {

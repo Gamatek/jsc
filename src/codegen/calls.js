@@ -10,6 +10,7 @@ export function emitCallExpr(fn, expr) {
         emit,
         emitAlloca,
         freshTemp,
+        internString,
         emitSymPtr,
         emitLoadArrayData,
         emitUncheckedElemPtr,
@@ -59,7 +60,7 @@ export function emitCallExpr(fn, expr) {
     const objGlobalRes = emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget);
     if (objGlobalRes !== OBJECT_GLOBALS_UNHANDLED) return objGlobalRes;
 
-    if (expr.stringMethod) {
+    if (expr.stringMethod || expr.regExpMethod) {
         return emitBuiltinStringCall(fn, expr);
     }
 
@@ -148,6 +149,14 @@ export function emitCallExpr(fn, expr) {
         }
         const tmp = freshTemp();
         emit(`${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`);
+        return tmp;
+    }
+
+    if (expr.isBuiltinRegExp) {
+        const pat = expr.args.length >= 1 ? emitExpression(expr.args[0]) : internString("");
+        const fl = expr.args.length === 2 ? emitExpression(expr.args[1]) : internString("");
+        const tmp = freshTemp("re");
+        emit(`${tmp} = call ptr @js_regexp_new(ptr ${pat}, ptr ${fl})`);
         return tmp;
     }
 

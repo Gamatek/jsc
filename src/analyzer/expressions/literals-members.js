@@ -6,6 +6,7 @@ import {
     T_BOOLEAN,
     T_NULL,
     T_NUMBER,
+    T_REGEXP,
     T_STRING,
     T_UNDEFINED,
     T_VOID,
@@ -34,6 +35,9 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
 
             case "BigIntLiteral":
                 return ctx.setNodeType(expr, T_BIGINT);
+
+            case "RegExpLiteral":
+                return ctx.setNodeType(expr, T_REGEXP);
 
             case "StringLiteral":
                 return ctx.setNodeType(expr, T_STRING);
@@ -220,6 +224,15 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                         expr.line,
                         expr.col
                     );
+                }
+                if (resolvedObj.kind === "Concrete" && resolvedObj.name === PrimitiveType.REGEXP && expr.property === "lastIndex") {
+                    const valueType = analyzeExpression(expr.value, scope);
+                    unify(T_NUMBER, valueType, expr.value);
+                    if ((expr.operator ?? "=") !== "=") {
+                        throw new SemanticError(`Compound assignment '${expr.operator}' is not supported on RegExp.lastIndex`, expr.line, expr.col);
+                    }
+                    expr.isRegExpLastIndexAssign = true;
+                    return ctx.setNodeType(expr, T_NUMBER);
                 }
                 let fieldType;
 

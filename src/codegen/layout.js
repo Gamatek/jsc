@@ -68,6 +68,7 @@ export function toLlvmType(type) {
     switch (type) {
         case PrimitiveType.NUMBER: return "double";
         case PrimitiveType.BIGINT: return "ptr";
+        case PrimitiveType.REGEXP: return "ptr";
         case PrimitiveType.BOOLEAN: return "i1";
         case PrimitiveType.STRING: return "ptr";
         case PrimitiveType.VOID: return "void";
@@ -103,6 +104,7 @@ export function zeroValueOf(type) {
     switch (type) {
         case PrimitiveType.NUMBER: return "0.0";
         case PrimitiveType.BIGINT: return "null";
+        case PrimitiveType.REGEXP: return "null";
         case PrimitiveType.BOOLEAN: return "false";
         case PrimitiveType.STRING: return "null";
         case PrimitiveType.NULL: return "0";

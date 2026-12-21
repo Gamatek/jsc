@@ -85,6 +85,14 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 return tmp;
             }
 
+            case "RegExpLiteral": {
+                const patRef = internString(expr.pattern);
+                const flRef = internString(expr.flags);
+                const tmp = freshTemp("re");
+                emit(`${tmp} = call ptr @js_regexp_new(ptr ${patRef}, ptr ${flRef})`);
+                return tmp;
+            }
+
             case "BooleanLiteral":
                 return expr.value ? "true" : "false";
 
@@ -347,6 +355,19 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     emit(`${tmp} = call double @js_map_size(ptr ${colPtr})`);
                     return tmp;
                 }
+                if (expr.regExpProp) {
+                    const rePtr = emitExpression(expr.object);
+                    const p = expr.regExpProp;
+                    const tmp = freshTemp("rep");
+                    if (p === "source") emit(`${tmp} = call ptr @js_regexp_source(ptr ${rePtr})`);
+                    else if (p === "flags") emit(`${tmp} = call ptr @js_regexp_flags(ptr ${rePtr})`);
+                    else if (p === "lastIndex") emit(`${tmp} = call double @js_regexp_get_last_index(ptr ${rePtr})`);
+                    else {
+                        const bitMap = { global: 1, ignoreCase: 2, multiline: 4, dotAll: 8, unicode: 16, sticky: 32, hasIndices: 64 };
+                        emit(`${tmp} = call i1 @js_regexp_has_flag(ptr ${rePtr}, i8 ${bitMap[p]})`);
+                    }
+                    return tmp;
+                }
                 if (expr.isStringLength) {
                     const strPtr = emitExpression(expr.object);
                     const tmp = freshTemp("slen");
@@ -395,6 +416,12 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             }
 
             case "MemberAssignExpr": {
+                if (expr.isRegExpLastIndexAssign) {
+                    const rePtr = emitExpression(expr.object);
+                    const val = emitExpression(expr.value);
+                    emit(`call void @js_regexp_set_last_index(ptr ${rePtr}, double ${val})`);
+                    return val;
+                }
                 if (expr.staticSetterInfo) {
                     const sInfo = expr.staticSetterInfo;
                     const rawVal = emitExpression(expr.value);
@@ -716,6 +743,13 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     const setType = expr.inferredType;
                     const tmp = freshTemp("set");
                     emit(`${tmp} = call ptr @js_map_new(i64 ${mapKeyKind(setType.elem)}, i64 0)`);
+                    return tmp;
+                }
+                if (expr.isBuiltinRegExp) {
+                    const pat = expr.args.length >= 1 ? emitExpression(expr.args[0]) : internString("");
+                    const fl = expr.args.length === 2 ? emitExpression(expr.args[1]) : internString("");
+                    const tmp = freshTemp("re");
+                    emit(`${tmp} = call ptr @js_regexp_new(ptr ${pat}, ptr ${fl})`);
                     return tmp;
                 }
 

@@ -3,6 +3,7 @@ export const PrimitiveType = Object.freeze({
     BIGINT: "bigint",
     BOOLEAN: "boolean",
     STRING: "string",
+    REGEXP: "regexp",
     VOID: "void",
     NULL: "null",
     UNDEFINED: "undefined",
@@ -21,6 +22,7 @@ export const T_NUMBER = Object.freeze({ kind: "Concrete", name: PrimitiveType.NU
 export const T_BIGINT = Object.freeze({ kind: "Concrete", name: PrimitiveType.BIGINT });
 export const T_BOOLEAN = Object.freeze({ kind: "Concrete", name: PrimitiveType.BOOLEAN });
 export const T_STRING = Object.freeze({ kind: "Concrete", name: PrimitiveType.STRING });
+export const T_REGEXP = Object.freeze({ kind: "Concrete", name: PrimitiveType.REGEXP });
 export const T_VOID = Object.freeze({ kind: "Concrete", name: PrimitiveType.VOID });
 export const T_NULL = Object.freeze({ kind: "Concrete", name: PrimitiveType.NULL });
 export const T_UNDEFINED = Object.freeze({ kind: "Concrete", name: PrimitiveType.UNDEFINED });
@@ -34,6 +36,7 @@ export const ARRAY_METHODS = new Set([
 export const STRING_ONLY_METHODS = new Set([
     "substring", "startsWith", "endsWith", "trim", "toUpperCase", "toLowerCase",
     "repeat", "split", "replace", "replaceAll", "charCodeAt", "charAt",
+    "search", "match",
 ]);
 
 export const STRING_METHODS = new Set([

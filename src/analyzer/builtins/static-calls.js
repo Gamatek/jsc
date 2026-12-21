@@ -5,6 +5,7 @@ import {
     T_BIGINT,
     T_BOOLEAN,
     T_NUMBER,
+    T_REGEXP,
     T_STRING,
     T_UNDEFINED,
     T_VOID,
@@ -113,6 +114,20 @@ export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
         constraints.push({ kind: "Equatable", type: elemType, node: expr });
         expr.isBuiltinSet = true;
         return ctx.setNodeType(expr, { kind: "Set", elem: elemType });
+    }
+
+    if (expr.className === "RegExp" && !classes.has("RegExp")) {
+        if (expr.args.length > 2) {
+            throw new SemanticError(`new RegExp() expects 0..2 arguments, got ${expr.args.length}`, expr.line, expr.col);
+        }
+        if (expr.args.length >= 1) {
+            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+        }
+        if (expr.args.length === 2) {
+            unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+        }
+        expr.isBuiltinRegExp = true;
+        return ctx.setNodeType(expr, T_REGEXP);
     }
 
     return null;
@@ -441,6 +456,20 @@ export function tryAnalyzeGlobalBuiltinCall(ctx, expr, scope) {
     if (expr.callee.type !== "Identifier") return null;
     const bname = expr.callee.name;
     if (functions.has(bname) || scope.lookup(bname)) return null;
+
+    if (bname === "RegExp") {
+        if (expr.args.length > 2) {
+            throw new SemanticError(`RegExp() expects 0..2 arguments, got ${expr.args.length}`, expr.line, expr.col);
+        }
+        if (expr.args.length >= 1) {
+            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+        }
+        if (expr.args.length === 2) {
+            unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+        }
+        expr.isBuiltinRegExp = true;
+        return ctx.setNodeType(expr, T_REGEXP);
+    }
 
     if (bname === "String" || bname === "Number" || bname === "Boolean" || bname === "BigInt") {
         if (expr.args.length !== 1) {

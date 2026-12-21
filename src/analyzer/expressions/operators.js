@@ -6,6 +6,7 @@ import {
     T_BOOLEAN,
     T_NULL,
     T_NUMBER,
+    T_REGEXP,
     T_STRING,
     T_UNDEFINED,
     T_VOID,
@@ -32,6 +33,7 @@ const BUILTIN_TYPEOF = new Map([
     ["Array", "function"],
     ["Number", "function"],
     ["BigInt", "function"],
+    ["RegExp", "function"],
     ["String", "function"],
     ["Boolean", "function"],
     ["Function", "function"],
@@ -371,6 +373,7 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                         rhsName === "Set" ||
                         rhsName === "Promise" ||
                         rhsName === "Function" ||
+                        rhsName === "RegExp" ||
                         ERROR_NAMES.has(rhsName);
                     const targetCls = rhsSymCls ?? classes.get(rhsName) ?? null;
                     if (!targetCls && !isBuiltinCtor) {
@@ -624,6 +627,22 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 if (expr.property === "size" && (resolvedObj.kind === "Map" || resolvedObj.kind === "Set")) {
                     expr.isCollectionSize = true;
                     return ctx.setNodeType(expr, T_NUMBER);
+                }
+
+                if (resolvedObj.kind === "Concrete" && resolvedObj.name === PrimitiveType.REGEXP) {
+                    const prop = expr.property;
+                    if (prop === "source" || prop === "flags") {
+                        expr.regExpProp = prop;
+                        return ctx.setNodeType(expr, T_STRING);
+                    }
+                    if (prop === "global" || prop === "ignoreCase" || prop === "multiline" || prop === "dotAll" || prop === "unicode" || prop === "sticky" || prop === "hasIndices") {
+                        expr.regExpProp = prop;
+                        return ctx.setNodeType(expr, T_BOOLEAN);
+                    }
+                    if (prop === "lastIndex") {
+                        expr.regExpProp = "lastIndex";
+                        return ctx.setNodeType(expr, T_NUMBER);
+                    }
                 }
 
                 if (expr.property === "length" && resolvedObj.kind === "Concrete" && resolvedObj.name === PrimitiveType.STRING) {

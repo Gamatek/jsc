@@ -2,6 +2,7 @@ export const TokenType = Object.freeze({
     // Literals & Identifiers
     NUMBER: "NUMBER",
     BIGINT: "BIGINT",
+    REGEXP: "REGEXP",
     STRING: "STRING",
     IDENT: "IDENT",
     ESCAPED_KEYWORD: "ESCAPED_KEYWORD",   // e.g. def\u{61}ult (IdentifierName only)
@@ -384,6 +385,78 @@ export function tokenize(source) {
                     throw new LexerError("Unterminated multi-line comment", startLine, startCol);
                 }
                 continue;
+            }
+
+            // RegExp literal: /pattern/flags (when '/' cannot be division)
+            if (ch === "/") {
+                const prev = tokens.length > 0 ? tokens[tokens.length - 1] : null;
+                const prevEndsValue = prev !== null && (
+                    prev.type === TokenType.IDENT ||
+                    prev.type === TokenType.ESCAPED_KEYWORD ||
+                    prev.type === TokenType.HASH_IDENT ||
+                    prev.type === TokenType.NUMBER ||
+                    prev.type === TokenType.BIGINT ||
+                    prev.type === TokenType.STRING ||
+                    prev.type === TokenType.REGEXP ||
+                    prev.type === TokenType.TEMPLATE_NO_SUB ||
+                    prev.type === TokenType.TEMPLATE_TAIL ||
+                    prev.type === TokenType.TRUE ||
+                    prev.type === TokenType.FALSE ||
+                    prev.type === TokenType.NULL ||
+                    prev.type === TokenType.THIS ||
+                    prev.type === TokenType.SUPER ||
+                    prev.type === TokenType.RPAREN ||
+                    prev.type === TokenType.RBRACKET ||
+                    prev.type === TokenType.RBRACE ||
+                    prev.type === TokenType.PLUS_PLUS ||
+                    prev.type === TokenType.MINUS_MINUS
+                );
+                if (!prevEndsValue) {
+                    const startLine = line;
+                    const startCol = col;
+                    advance(); // opening '/'
+                    let pattern = "";
+                    let inClass = false;
+                    let closed = false;
+                    while (pos < source.length) {
+                        const rc = peek();
+                        if (isLineTerminator(rc)) {
+                            throw new LexerError("Unterminated regular expression literal", startLine, startCol);
+                        }
+                        if (rc === "\\") {
+                            pattern += advance();
+                            if (pos >= source.length || isLineTerminator(peek())) {
+                                throw new LexerError("Unterminated regular expression literal", startLine, startCol);
+                            }
+                            pattern += advance();
+                            continue;
+                        }
+                        if (rc === "[") inClass = true;
+                        else if (rc === "]") inClass = false;
+                        else if (rc === "/" && !inClass) {
+                            advance();
+                            closed = true;
+                            break;
+                        }
+                        pattern += advance();
+                    }
+                    if (!closed) {
+                        throw new LexerError("Unterminated regular expression literal", startLine, startCol);
+                    }
+                    let flags = "";
+                    while (pos < source.length && /[a-zA-Z0-9_$]/.test(peek())) {
+                        flags += advance();
+                    }
+                    const seenFlags = new Set();
+                    for (const f of flags) {
+                        if (!"dgimsuy".includes(f) || seenFlags.has(f)) {
+                            throw new LexerError(`Invalid regular expression flags '${flags}'`, startLine, startCol);
+                        }
+                        seenFlags.add(f);
+                    }
+                    tokens.push({ type: TokenType.REGEXP, value: { pattern, flags }, line: startLine, col: startCol });
+                    continue;
+                }
             }
 
             break;

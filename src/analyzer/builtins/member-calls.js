@@ -9,6 +9,7 @@ import {
     SemanticError,
     T_BOOLEAN,
     T_NUMBER,
+    T_REGEXP,
     T_STRING,
     T_UNDEFINED,
     T_VOID,
@@ -399,17 +400,64 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             if (expr.args.length !== 1) {
                 throw new SemanticError(`String.split() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            const sepType = resolve(ctx.analyzeExpression(expr.args[0], scope));
+            if (sepType.kind === "Concrete" && sepType.name === PrimitiveType.REGEXP) {
+                expr.stringRegexArg = true;
+            } else {
+                unify(T_STRING, sepType, expr.args[0]);
+            }
             return ctx.setNodeType(expr, { kind: "Array", elem: T_STRING });
+        }
+        if (prop === "search") {
+            if (expr.args.length !== 1) {
+                throw new SemanticError(`String.search() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            unify(T_REGEXP, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            expr.stringRegexArg = true;
+            return ctx.setNodeType(expr, T_NUMBER);
+        }
+        if (prop === "match") {
+            if (expr.args.length !== 1) {
+                throw new SemanticError(`String.match() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            unify(T_REGEXP, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            expr.stringRegexArg = true;
+            return ctx.setNodeType(expr, { kind: "Nullable", inner: { kind: "Array", elem: T_STRING } });
         }
         if (prop === "replace" || prop === "replaceAll") {
             if (expr.args.length !== 2) {
                 throw new SemanticError(`String.${prop}() expects 2 arguments, got ${expr.args.length}`, expr.line, expr.col);
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            const patType = resolve(ctx.analyzeExpression(expr.args[0], scope));
+            if (patType.kind === "Concrete" && patType.name === PrimitiveType.REGEXP) {
+                expr.stringRegexArg = true;
+            } else {
+                unify(T_STRING, patType, expr.args[0]);
+            }
             unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
             return ctx.setNodeType(expr, T_STRING);
         }
+    }
+
+    // RegExp instance methods: test, exec
+    if (resolvedObj.kind === "Concrete" && resolvedObj.name === PrimitiveType.REGEXP) {
+        expr.regExpMethod = prop;
+        expr.regExpObject = expr.callee.object;
+        if (prop === "test") {
+            if (expr.args.length !== 1) {
+                throw new SemanticError(`RegExp.test() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            return ctx.setNodeType(expr, T_BOOLEAN);
+        }
+        if (prop === "exec") {
+            if (expr.args.length !== 1) {
+                throw new SemanticError(`RegExp.exec() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            return ctx.setNodeType(expr, { kind: "Nullable", inner: { kind: "Array", elem: T_STRING } });
+        }
+        throw new SemanticError(`Unsupported RegExp method '.${prop}()'`, expr.line, expr.col);
     }
 
     // Array instance methods

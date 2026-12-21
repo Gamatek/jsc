@@ -13,7 +13,6 @@ export const OUT_OF_SCOPE_DIRS = [
     "language/expressions/import.meta",
     "language/expressions/delete",
     "language/expressions/in",
-    "language/literals/regexp",
     "language/expressions/async-generator",
     "language/statements/async-generator",
     "language/expressions/generators",
@@ -162,7 +161,6 @@ function stripCommentsAndStrings(src) {
 const OUT_OF_SCOPE_PATTERNS = [
     ["construct:eval", /(?<![.\w$])eval\b(?!\s*:)/],
     ["construct:arguments", /(?<![.\w$])arguments\b(?!\s*:)/],
-    ["construct:RegExp", /(?<![.\w$])RegExp\b(?!\s*:)/],
     ["construct:with", /(?:^|[;{}\n])\s*with\s*\(/],
     ["construct:Function-ctor", /(?<![.\w$])Function\s*\(/],
     ["construct:generator", /\bfunction\s*\*/],

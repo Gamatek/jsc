@@ -356,6 +356,10 @@ export function finalizeAnalysis(ctx) {
                 expr.instanceofConst = inner.kind === "Fn" || inner.kind === "ClassCtor";
                 continue;
             }
+            if (targetName === "RegExp") {
+                expr.instanceofConst = inner.kind === "Concrete" && inner.name === PrimitiveType.REGEXP;
+                continue;
+            }
 
             if (ERROR_NAMES.has(targetName)) {
                 if (inner.kind === "Object" && inner.fields.has("name")) {
