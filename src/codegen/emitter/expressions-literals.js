@@ -75,6 +75,16 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 emit(`${arrPtr} = call ptr @js_array_new(i64 ${sizeOf(elemType)}, i64 ${initCap})`);
 
                 for (const elem of expr.elements) {
+                    if (elem === null) {
+                        const slot = emitInlinePushSlot(arrPtr, elemType);
+                        const holeVal = isNullableType(elemType)
+                            ? `{ i8 2, ${toLlvmType(elemType.inner)} ${zeroValueOf(elemType.inner)} }`
+                            : elemType === PrimitiveType.UNDEFINED
+                                ? "2"
+                                : zeroValueOf(elemType);
+                        emit(`store ${elemLlvm} ${holeVal}, ptr ${slot}, align ${elemAlign}, !tbaa !4`);
+                        continue;
+                    }
                     if (elem.type === "SpreadElement") {
                         const srcArr = emitExpression(elem.argument);
                         const len = emitLoadArrayLen(srcArr);

@@ -145,4 +145,14 @@ describe("arrays", () => {
             console.log(wrapOne("only"));
         `);
     });
+
+    test("sparse array literals with holes", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const onlyHole = [,];
+            console.log("len:", onlyHole.length, "undef:", onlyHole[0] === undefined);
+
+            const mixed = [1, , 3];
+            console.log("mixed:", mixed.length, mixed[0], mixed[1] === undefined, mixed[2]);
+        `);
+    });
 });

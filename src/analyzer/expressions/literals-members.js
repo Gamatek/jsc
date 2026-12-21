@@ -56,12 +56,16 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
             }
 
             case "ArrayLiteral": {
+                const hasHole = expr.elements.some((e) => e === null);
                 const elemType = ctx.freshTypeVar();
+                let hasNonNullish = false;
+                let hasSpread = false;
                 for (const elem of expr.elements) {
                     if (elem === null) {
-                        throw new SemanticError("Sparse array holes are not supported in array literals", expr.line, expr.col);
+                        continue;
                     }
                     if (elem.type === "SpreadElement") {
+                        hasSpread = true;
                         const spreadType = analyzeExpression(elem.argument, scope);
                         unify(spreadType, { kind: "Array", elem: elemType }, elem.argument);
                     } else {
@@ -72,8 +76,22 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                             message: "Array elements cannot have type 'void'",
                             node: elem,
                         });
+                        if (hasHole && isNullishType(resolve(t))) {
+                            continue;
+                        }
+                        hasNonNullish = true;
                         unify(elemType, t, elem);
                     }
+                }
+                if (hasHole && !hasSpread) {
+                    if (!hasNonNullish) {
+                        return ctx.setNodeType(expr, { kind: "Array", elem: T_UNDEFINED });
+                    }
+                    const resolvedElem = resolve(elemType);
+                    if (resolvedElem.kind === "Nullable" || isNullishType(resolvedElem)) {
+                        return ctx.setNodeType(expr, { kind: "Array", elem: elemType });
+                    }
+                    return ctx.setNodeType(expr, { kind: "Array", elem: { kind: "Nullable", inner: elemType } });
                 }
                 return ctx.setNodeType(expr, { kind: "Array", elem: elemType });
             }
