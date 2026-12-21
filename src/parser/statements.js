@@ -399,10 +399,28 @@ export function createStatementParsers(p) {
         const forTok = expect(TokenType.FOR, "Expected 'for'");
         expect(TokenType.LPAREN, "Expected '(' after 'for'");
 
-        // Check for: for (var/let/const <pattern> of iterable)
+        const wrapForInIterable = (rawIterable, isForIn) => (
+            isForIn
+                ? {
+                    type: "CallExpr",
+                    callee: {
+                        type: "MemberExpr",
+                        object: { type: "Identifier", name: "Object", line: forTok.line, col: forTok.col },
+                        property: "keys",
+                        line: forTok.line,
+                        col: forTok.col,
+                    },
+                    args: [rawIterable],
+                    line: forTok.line,
+                    col: forTok.col,
+                }
+                : rawIterable
+        );
+
+        // Check for: for (var/let/const <pattern> of/in iterable)
         if (
             (check(TokenType.VAR) || check(TokenType.LET) || check(TokenType.CONST)) &&
-            (peek(1).type === TokenType.IDENT || peek(1).type === TokenType.LBRACKET || peek(1).type === TokenType.LBRACE)
+            (peek(1).type === TokenType.IDENT || peek(1).type === TokenType.LBRACKET || peek(1).type === TokenType.LBRACE || peek(1).type === TokenType.AWAIT)
         ) {
             const savedPos = state.pos;
             const savedDestrId = state.nextDestrId;
@@ -417,23 +435,8 @@ export function createStatementParsers(p) {
             }
             if (pat !== null && check(TokenType.IDENT) && (peek().value === "of" || peek().value === "in")) {
                 const isForIn = advance().value === "in";
-                const rawIterable = parseExpression();
+                const iterable = wrapForInIterable(parseExpression(), isForIn);
                 expect(TokenType.RPAREN, `Expected ')' after 'for...${isForIn ? "in" : "of"}' clause`);
-                const iterable = isForIn
-                    ? {
-                        type: "CallExpr",
-                        callee: {
-                            type: "MemberExpr",
-                            object: { type: "Identifier", name: "Object", line: forTok.line, col: forTok.col },
-                            property: "keys",
-                            line: forTok.line,
-                            col: forTok.col,
-                        },
-                        args: [rawIterable],
-                        line: forTok.line,
-                        col: forTok.col,
-                    }
-                    : rawIterable;
                 const rawBody = parseStatement();
                 if (pat.type === "IdentPattern") {
                     return {
@@ -457,6 +460,57 @@ export function createStatementParsers(p) {
                 const body = rawBody.type === "BlockStmt"
                     ? { ...rawBody, body: [...prelude, ...rawBody.body] }
                     : { type: "BlockStmt", body: [...prelude, rawBody], line: rawBody.line, col: rawBody.col };
+                return {
+                    type: "ForOfStmt",
+                    kind: "const",
+                    name: tmpName,
+                    iterable,
+                    body,
+                    line: forTok.line,
+                    col: forTok.col,
+                };
+            }
+            state.pos = savedPos;
+            state.nextDestrId = savedDestrId;
+        }
+
+        // Check for: for (<lhs> of/in iterable) with existing variable/member/index/destructuring target
+        if (!check(TokenType.SEMICOLON) && !check(TokenType.VAR) && !check(TokenType.LET) && !check(TokenType.CONST)) {
+            const savedPos = state.pos;
+            const savedDestrId = state.nextDestrId;
+            let lhsExpr = null;
+            try {
+                lhsExpr = p.parseTernary();
+            } catch {
+                state.pos = savedPos;
+                state.nextDestrId = savedDestrId;
+                lhsExpr = null;
+            }
+            if (lhsExpr !== null && check(TokenType.IDENT) && (peek().value === "of" || peek().value === "in")) {
+                const isForIn = advance().value === "in";
+                const iterable = wrapForInIterable(parseExpression(), isForIn);
+                expect(TokenType.RPAREN, `Expected ')' after 'for...${isForIn ? "in" : "of"}' clause`);
+                const rawBody = parseStatement();
+                const tmpName = `__forof_${state.nextDestrId++}`;
+                const tmpIdent = { type: "Identifier", name: tmpName, line: lhsExpr.line, col: lhsExpr.col };
+                let assignExpr;
+                if (lhsExpr.type === "Identifier") {
+                    assignExpr = { type: "AssignExpr", operator: "=", name: lhsExpr.name, value: tmpIdent, line: lhsExpr.line, col: lhsExpr.col };
+                } else if (lhsExpr.type === "MemberExpr") {
+                    assignExpr = { type: "MemberAssignExpr", operator: "=", object: lhsExpr.object, property: lhsExpr.property, value: tmpIdent, line: lhsExpr.line, col: lhsExpr.col };
+                } else if (lhsExpr.type === "IndexExpr") {
+                    assignExpr = { type: "IndexAssignExpr", operator: "=", object: lhsExpr.object, index: lhsExpr.index, value: tmpIdent, line: lhsExpr.line, col: lhsExpr.col };
+                } else {
+                    const target = p.toAssignmentTarget(lhsExpr);
+                    if (!target || target.type === "DefaultTarget") {
+                        throw new ParseError("Invalid left-hand side in for-loop", lhsExpr.line, lhsExpr.col);
+                    }
+                    assignExpr = { type: "DestructureAssignExpr", pattern: target, value: tmpIdent, line: lhsExpr.line, col: lhsExpr.col };
+                }
+                const assignStmt = { type: "ExprStmt", expression: assignExpr, line: lhsExpr.line, col: lhsExpr.col };
+                const body = rawBody.type === "BlockStmt"
+                    ? { ...rawBody, body: [assignStmt, ...rawBody.body] }
+                    : { type: "BlockStmt", body: [assignStmt, rawBody], line: rawBody.line, col: rawBody.col };
                 return {
                     type: "ForOfStmt",
                     kind: "const",

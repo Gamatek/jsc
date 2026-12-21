@@ -400,4 +400,24 @@ describe("syntax & control flow", () => {
             console.log("label hits:", hits);
         `);
     });
+
+    test("for...of and for...in with existing variable, member, and destructuring targets", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            let item = 0;
+            let sum = 0;
+            for (item of [10, 20, 30]) sum += item;
+            console.log("of:", sum, item);
+
+            const box = { last: "" };
+            const obj = { a: 1, b: 2 };
+            const keys = [];
+            for (box.last in obj) keys.push(box.last);
+            console.log("in:", keys, box.last);
+
+            let x = 0, y = 0;
+            for ([x, y] of [[1, 2], [3, 4]]) {
+                console.log("pair:", x, y);
+            }
+        `);
+    });
 });

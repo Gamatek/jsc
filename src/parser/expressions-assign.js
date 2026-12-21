@@ -345,5 +345,5 @@ export function createAssignExprParsers(p) {
     }
 
 
-    return { parseExpression, parseAssignment };
+    return { parseExpression, parseAssignment, toAssignmentTarget };
 }
