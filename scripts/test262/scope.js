@@ -47,7 +47,139 @@ export const OUT_OF_SCOPE_FEATURES = new Set([
     "globalThis",
 ]);
 
-export function isOutOfScope(relFile, meta) {
+function stripCommentsAndStrings(src) {
+    let out = "";
+    let i = 0;
+    const len = src.length;
+    const tmplBraces = [];
+    let lastSig = "";
+
+    const canStartRegex = () => (
+        lastSig === "" || "=(,[!&|?:;{}~^+-*%<>".includes(lastSig)
+    );
+
+    while (i < len) {
+        const ch = src[i];
+        const next = src[i + 1];
+
+        if (ch === "/" && next === "/") {
+            i += 2;
+            while (i < len && src[i] !== "\n" && src[i] !== "\r" && src[i] !== "\u2028" && src[i] !== "\u2029") i++;
+            out += " ";
+            continue;
+        }
+        if (ch === "/" && next === "*") {
+            i += 2;
+            while (i < len && !(src[i] === "*" && src[i + 1] === "/")) i++;
+            i += 2;
+            out += " ";
+            continue;
+        }
+        if (ch === "'" || ch === "\"") {
+            const q = ch;
+            i++;
+            while (i < len && src[i] !== q) {
+                if (src[i] === "\\") i++;
+                i++;
+            }
+            i++;
+            out += " \"\" ";
+            lastSig = "\"";
+            continue;
+        }
+        if (ch === "`") {
+            i++;
+            while (i < len && src[i] !== "`") {
+                if (src[i] === "\\") { i += 2; continue; }
+                if (src[i] === "$" && src[i + 1] === "{") {
+                    i += 2;
+                    tmplBraces.push(1);
+                    out += " ( ";
+                    lastSig = "(";
+                    break;
+                }
+                i++;
+            }
+            if (tmplBraces.length === 0 || src[i] === "`") {
+                i++;
+                out += " \"\" ";
+                lastSig = "\"";
+            }
+            continue;
+        }
+        if (ch === "/" && canStartRegex()) {
+            i++;
+            let inClass = false;
+            while (i < len) {
+                const rc = src[i];
+                if (rc === "\\") { i += 2; continue; }
+                if (rc === "[") inClass = true;
+                else if (rc === "]") inClass = false;
+                else if (rc === "/" && !inClass) break;
+                else if (rc === "\n" || rc === "\r") break;
+                i++;
+            }
+            if (src[i] === "/") {
+                i++;
+                while (i < len && /[a-z]/i.test(src[i])) i++;
+            }
+            out += " /x/ ";
+            lastSig = "x";
+            continue;
+        }
+        if (tmplBraces.length > 0) {
+            if (ch === "{") tmplBraces[tmplBraces.length - 1]++;
+            else if (ch === "}") {
+                tmplBraces[tmplBraces.length - 1]--;
+                if (tmplBraces[tmplBraces.length - 1] === 0) {
+                    tmplBraces.pop();
+                    i++;
+                    while (i < len && src[i] !== "`") {
+                        if (src[i] === "\\") { i += 2; continue; }
+                        if (src[i] === "$" && src[i + 1] === "{") {
+                            i += 2;
+                            tmplBraces.push(1);
+                            out += " , ";
+                            lastSig = ",";
+                            break;
+                        }
+                        i++;
+                    }
+                    if (src[i] === "`") {
+                        i++;
+                        out += " ) ";
+                        lastSig = ")";
+                    }
+                    continue;
+                }
+            }
+        }
+        out += ch;
+        if (!/\s/.test(ch)) lastSig = ch;
+        i++;
+    }
+    return out;
+}
+
+const OUT_OF_SCOPE_PATTERNS = [
+    ["construct:eval", /(?<![.\w$])eval\b(?!\s*:)/],
+    ["construct:arguments", /(?<![.\w$])arguments\b(?!\s*:)/],
+    ["construct:RegExp", /(?<![.\w$])RegExp\b(?!\s*:)/],
+    ["construct:with", /(?:^|[;{}\n])\s*with\s*\(/],
+    ["construct:Function-ctor", /(?<![.\w$])Function\s*\(/],
+    ["construct:generator", /\bfunction\s*\*/],
+    ["construct:dynamic-import", /(?<![.\w$])import\s*\(/],
+];
+
+export function detectOutOfScopeConstruct(rawSource) {
+    const code = stripCommentsAndStrings(rawSource);
+    for (const [reason, re] of OUT_OF_SCOPE_PATTERNS) {
+        if (re.test(code)) return reason;
+    }
+    return null;
+}
+
+export function isOutOfScope(relFile, meta, rawSource = null) {
     const posix = relFile.replace(/\\/g, "/").replace(/^test\//, "");
     for (const prefix of OUT_OF_SCOPE_DIRS) {
         if (posix === prefix || posix.startsWith(prefix + "/")) {
@@ -58,6 +190,10 @@ export function isOutOfScope(relFile, meta) {
         if (OUT_OF_SCOPE_FEATURES.has(feat)) {
             return `feature:${feat}`;
         }
+    }
+    if (rawSource) {
+        const construct = detectOutOfScopeConstruct(rawSource);
+        if (construct) return construct;
     }
     return null;
 }

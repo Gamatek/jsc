@@ -155,7 +155,7 @@ function main() {
             if (meta.includes.length > 0) { bumpSkip("requires harness includes", bucket); continue; }
             if (meta.flags.includes("raw")) { bumpSkip("raw flag", bucket); continue; }
 
-            const oosReason = isOutOfScope(rel, meta);
+            const oosReason = isOutOfScope(rel, meta, rawSource);
             if (oosReason) outOfScopeCount++;
             bucket.outOfScope = Boolean(oosReason);
 
