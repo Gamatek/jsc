@@ -68,7 +68,7 @@ export function createBindingParsers(p) {
                 let valuePattern;
                 if (match(TokenType.COLON)) {
                     valuePattern = parseBindingPattern();
-                } else if (keyTok.type === TokenType.IDENT) {
+                } else if (p.isIdentLike(keyTok)) {
                     valuePattern = { type: "IdentPattern", name: key, line: keyTok.line, col: keyTok.col };
                 } else {
                     const bad = peek();

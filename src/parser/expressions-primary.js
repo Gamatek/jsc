@@ -677,7 +677,7 @@ export function createPrimaryExprParsers(p) {
                     };
                 } else if (match(TokenType.COLON)) {
                     value = parseAssignment();
-                } else if (computedKey === null && keyTok.type === TokenType.IDENT && match(TokenType.ASSIGN)) {
+                } else if (computedKey === null && p.isIdentLike(keyTok) && match(TokenType.ASSIGN)) {
                     // CoverInitializedName for object destructuring assignment: ({ x = 1 } = obj)
                     hasCoverInit = true;
                     const defExpr = parseAssignment();
@@ -689,7 +689,7 @@ export function createPrimaryExprParsers(p) {
                         line: keyTok.line,
                         col: keyTok.col,
                     };
-                } else if (computedKey === null && keyTok.type === TokenType.IDENT) {
+                } else if (computedKey === null && p.isIdentLike(keyTok)) {
                     // Shorthand property: { x, y }
                     value = { type: "Identifier", name: key, line: keyTok.line, col: keyTok.col };
                 } else {
