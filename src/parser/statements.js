@@ -214,8 +214,10 @@ export function createStatementParsers(p) {
                 continue;
             }
 
-            const { params, paramDefaults, restParam, prelude } = parseParamList();
-            const body = prependPrelude(parseBlockStmt(), prelude);
+            const { params, paramDefaults, restParam, prelude, body } = p.withFnContext(isAsync, () => {
+                const parsed = parseParamList();
+                return { ...parsed, body: prependPrelude(parseBlockStmt(), parsed.prelude) };
+            });
 
             const methodNode = {
                 name: memberName,
@@ -274,9 +276,11 @@ export function createStatementParsers(p) {
     function parseFunctionDecl(isAsync = false) {
         const startTok = isAsync ? expect(TokenType.ASYNC, "Expected 'async'") : peek();
         const fnTok = expect(TokenType.FUNCTION, "Expected 'function'");
-        const nameTok = expect(TokenType.IDENT, "Expected function name");
-        const { params, paramDefaults, restParam, prelude } = parseParamList();
-        const body = prependPrelude(parseBlockStmt(), prelude);
+        const nameTok = p.expectIdentLike("Expected function name");
+        const { params, paramDefaults, restParam, body } = p.withFnContext(isAsync, () => {
+            const parsed = parseParamList();
+            return { ...parsed, body: prependPrelude(parseBlockStmt(), parsed.prelude) };
+        });
 
         return {
             type: "FunctionDecl",

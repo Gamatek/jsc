@@ -351,6 +351,10 @@ export function finalizeAnalysis(ctx) {
                 expr.instanceofConst = inner.kind === targetName;
                 continue;
             }
+            if (targetName === "Function") {
+                expr.instanceofConst = inner.kind === "Fn" || inner.kind === "ClassCtor";
+                continue;
+            }
 
             if (ERROR_NAMES.has(targetName)) {
                 if (inner.kind === "Object" && inner.fields.has("name")) {

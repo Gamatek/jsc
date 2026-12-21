@@ -268,8 +268,8 @@ export function createPrimaryExprParsers(p) {
             throw new ParseError("Invalid left-hand side expression in prefix operation", op.line, op.col);
         }
 
-        if (match(TokenType.AWAIT)) {
-            const op = previous();
+        if (check(TokenType.AWAIT) && p.canStartAwaitExpr()) {
+            const op = advance();
             const argument = parseUnary();
             return {
                 type: "AwaitExpr",
@@ -552,7 +552,7 @@ export function createPrimaryExprParsers(p) {
             };
         }
 
-        if (match(TokenType.IDENT)) {
+        if (match(TokenType.IDENT) || (!p.state.inAsync && match(TokenType.AWAIT))) {
             return { type: "Identifier", name: tok.value, line: tok.line, col: tok.col };
         }
 
@@ -658,8 +658,10 @@ export function createPrimaryExprParsers(p) {
                 let value;
                 if (check(TokenType.LPAREN)) {
                     // Method / getter / setter shorthand
-                    const { params, paramDefaults, restParam, prelude } = parseParamList();
-                    const body = prependPrelude(parseBlockStmt(), prelude);
+                    const { params, paramDefaults, restParam, body } = p.withFnContext(isAsyncMethod, () => {
+                        const parsed = parseParamList();
+                        return { ...parsed, body: prependPrelude(parseBlockStmt(), parsed.prelude) };
+                    });
                     value = {
                         type: "FunctionExpr",
                         name: key,
@@ -711,11 +713,13 @@ export function createPrimaryExprParsers(p) {
             const asyncTok = advance();
             advance(); // "function"
             let name = null;
-            if (check(TokenType.IDENT)) {
+            if (p.isIdentLike()) {
                 name = advance().value;
             }
-            const { params, paramDefaults, restParam, prelude } = parseParamList();
-            const body = prependPrelude(parseBlockStmt(), prelude);
+            const { params, paramDefaults, restParam, body } = p.withFnContext(true, () => {
+                const parsed = parseParamList();
+                return { ...parsed, body: prependPrelude(parseBlockStmt(), parsed.prelude) };
+            });
             return {
                 type: "FunctionExpr",
                 name,
@@ -737,11 +741,13 @@ export function createPrimaryExprParsers(p) {
         if (match(TokenType.FUNCTION)) {
             const fnTok = previous();
             let name = null;
-            if (check(TokenType.IDENT)) {
+            if (p.isIdentLike()) {
                 name = advance().value;
             }
-            const { params, paramDefaults, restParam, prelude } = parseParamList();
-            const body = prependPrelude(parseBlockStmt(), prelude);
+            const { params, paramDefaults, restParam, body } = p.withFnContext(false, () => {
+                const parsed = parseParamList();
+                return { ...parsed, body: prependPrelude(parseBlockStmt(), parsed.prelude) };
+            });
             return {
                 type: "FunctionExpr",
                 name,

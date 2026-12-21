@@ -328,6 +328,7 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                         rhsName === "Map" ||
                         rhsName === "Set" ||
                         rhsName === "Promise" ||
+                        rhsName === "Function" ||
                         ERROR_NAMES.has(rhsName);
                     const targetCls = rhsSymCls ?? classes.get(rhsName) ?? null;
                     if (!targetCls && !isBuiltinCtor) {

@@ -16,7 +16,7 @@ export function createBindingParsers(p) {
 
     function parseBindingPattern() {
         const tok = peek();
-        if (check(TokenType.IDENT)) {
+        if (p.isIdentLike(tok)) {
             advance();
             return { type: "IdentPattern", name: tok.value, line: tok.line, col: tok.col };
         }

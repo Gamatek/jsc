@@ -71,10 +71,10 @@ export function createAssignExprParsers(p) {
         }
 
         // Case 1: single identifier parameter: [async] x => ...
-        if (check(TokenType.IDENT) && peek(1).type === TokenType.ARROW && peek(1).line === peek().line) {
+        if ((check(TokenType.IDENT) || (!isAsync && check(TokenType.AWAIT))) && peek(1).type === TokenType.ARROW && peek(1).line === peek().line) {
             const paramTok = advance();
             const arrowTok = advance();
-            const body = parseArrowBody(arrowTok);
+            const body = p.withFnContext(isAsync, () => parseArrowBody(arrowTok));
             return {
                 type: "FunctionExpr",
                 name: null,
@@ -163,7 +163,7 @@ export function createAssignExprParsers(p) {
         }
 
         // Committed to arrow function: errors inside body should propagate
-        const body = prependPrelude(parseArrowBody(arrowTok), prelude);
+        const body = prependPrelude(p.withFnContext(isAsync, () => parseArrowBody(arrowTok)), prelude);
         return {
             type: "FunctionExpr",
             name: null,

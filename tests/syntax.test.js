@@ -339,4 +339,29 @@ describe("syntax & control flow", () => {
             check();
         `);
     });
+
+    test("contextual await outside async scopes and instanceof Function", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            var await = 10;
+            console.log("global await:", await);
+
+            function takeAwait(await) {
+                return await + 1;
+            }
+            console.log("param await:", takeAwait(41));
+
+            async function namedAwait() {
+                function inner() {
+                    await = 99;
+                }
+                inner();
+                return 7;
+            }
+            console.log("is fn:", namedAwait instanceof Function, (() => 1) instanceof Function, 42 instanceof Function);
+            namedAwait().then((v) => console.log("async:", v, await));
+        `);
+
+        // Ensure 'await' as a parameter inside an async arrow is still rejected
+        assert.throws(() => compileAndRun("const f = async await => await;"));
+    });
 });
