@@ -24,17 +24,48 @@ export function shortAreaName(name) {
         .replace(/^computed-property-names\//, "cpn/");
 }
 
-export function renderCellGrid(x, y, w, h, passed, semantic, parse) {
-    const total = passed + semantic + parse;
+function makeBarClipId(prefix, x, y, w, h) {
+    return `${prefix}_${Math.round(x * 10)}_${Math.round(y * 10)}_${Math.round(w * 10)}_${Math.round(h * 10)}`;
+}
+
+function renderClippedSegments(clipId, x, y, w, h, rx, segments) {
+    const total = segments.reduce((sum, s) => sum + s.value, 0);
+    if (total <= 0) return "";
+
+    const parts = [
+        `<clipPath id="${clipId}"><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}"/></clipPath>`,
+        `<g clip-path="url(#${clipId})">`,
+    ];
+
+    let acc = 0;
+    const active = segments.filter((s) => s.value > 0);
+    for (let i = 0; i < active.length; i++) {
+        const seg = active[i];
+        const segX = x + (acc / total) * w;
+        acc += seg.value;
+        const segEnd = i === active.length - 1 ? x + w : x + (acc / total) * w;
+        const segW = segEnd - segX;
+        if (segW > 0) {
+            parts.push(`<rect x="${segX.toFixed(2)}" y="${y.toFixed(1)}" width="${(segW + (i < active.length - 1 ? 0.3 : 0)).toFixed(2)}" height="${h.toFixed(1)}" class="${seg.cls}"/>`);
+        }
+    }
+    parts.push("</g>");
+    return parts.join("");
+}
+
+export function renderCellGrid(x, y, w, h, passed, semantic, parse, oos = 0, impossible = 0) {
+    const total = passed + semantic + parse + oos + impossible;
     if (total <= 0 || w < 3 || h < 3) return "";
 
     if (w < 18 || h < 14) {
-        const pw = (passed / total) * w;
-        const sw = (semantic / total) * w;
-        const parts = [`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1" class="cell-parse"/>`];
-        if (pw > 0.2) parts.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${pw.toFixed(1)}" height="${h.toFixed(1)}" rx="1" class="cell-pass"/>`);
-        if (sw > 0.2) parts.push(`<rect x="${(x + pw).toFixed(1)}" y="${y.toFixed(1)}" width="${sw.toFixed(1)}" height="${h.toFixed(1)}" class="cell-sem"/>`);
-        return parts.join("");
+        const clipId = makeBarClipId("tc", x, y, w, h);
+        return renderClippedSegments(clipId, x, y, w, h, 1, [
+            { cls: "cell-pass", value: passed },
+            { cls: "cell-sem", value: semantic },
+            { cls: "cell-parse", value: parse },
+            { cls: "cell-oos", value: oos },
+            { cls: "cell-imp", value: impossible },
+        ]);
     }
 
     const maxCells = Math.min(total, 169, Math.max(1, Math.floor((w * h) / 60)));
@@ -58,6 +89,12 @@ export function renderCellGrid(x, y, w, h, passed, semantic, parse) {
     const semCount = semantic > 0
         ? Math.min(slots - passCount, Math.max(1, Math.round((semantic / total) * slots)))
         : 0;
+    const parseCount = parse > 0
+        ? Math.min(slots - passCount - semCount, Math.max(1, Math.round((parse / total) * slots)))
+        : 0;
+    const oosCount = oos > 0
+        ? Math.min(slots - passCount - semCount - parseCount, Math.max(1, Math.round((oos / total) * slots)))
+        : 0;
 
     const out = [];
     for (let i = 0; i < slots; i++) {
@@ -67,23 +104,31 @@ export function renderCellGrid(x, y, w, h, passed, semantic, parse) {
         const cy = y + row * cellH + gap / 2;
         const cw = Math.max(0.8, cellW - gap);
         const ch = Math.max(0.8, cellH - gap);
-        const cls = i < passCount ? "cell-pass" : i < passCount + semCount ? "cell-sem" : "cell-parse";
+        const cls = i < passCount
+            ? "cell-pass"
+            : i < passCount + semCount
+                ? "cell-sem"
+                : i < passCount + semCount + parseCount
+                    ? "cell-parse"
+                    : i < passCount + semCount + parseCount + oosCount
+                        ? "cell-oos"
+                        : "cell-imp";
         out.push(`<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${cw.toFixed(1)}" height="${ch.toFixed(1)}" rx="1" class="${cls}"/>`);
     }
     return out.join("");
 }
 
-export function renderStackedBar(x, y, w, h, passed, semantic, parse, rx = 2) {
-    const total = passed + semantic + parse;
-    const parts = [`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" class="bar-track"/>`];
-    if (total <= 0) return parts.join("");
+export function renderStackedBar(x, y, w, h, passed, semantic, parse, oos = 0, impossible = 0, rx = 2) {
+    const total = passed + semantic + parse + oos + impossible;
+    const track = `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" class="bar-track"/>`;
+    if (total <= 0) return track;
 
-    const pw = (passed / total) * w;
-    const sw = (semantic / total) * w;
-    const rw = (parse / total) * w;
-
-    if (rw > 0.3) parts.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" class="cell-parse"/>`);
-    if (pw > 0.3) parts.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${pw.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}" class="cell-pass"/>`);
-    if (sw > 0.3) parts.push(`<rect x="${(x + pw).toFixed(1)}" y="${y.toFixed(1)}" width="${sw.toFixed(1)}" height="${h.toFixed(1)}" class="cell-sem"/>`);
-    return parts.join("");
+    const clipId = makeBarClipId("bc", x, y, w, h);
+    return track + renderClippedSegments(clipId, x, y, w, h, rx, [
+        { cls: "cell-pass", value: passed },
+        { cls: "cell-sem", value: semantic },
+        { cls: "cell-parse", value: parse },
+        { cls: "cell-oos", value: oos },
+        { cls: "cell-imp", value: impossible },
+    ]);
 }

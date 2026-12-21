@@ -15,17 +15,21 @@ const SVG_STYLE = `<style>
   .tile-bg { fill: #F2F5F3; stroke: #E4EBE6; stroke-width: 1; }
   .bar-track { fill: #E4EBE6; }
   .cell-pass { fill: #08872B; }
-  .cell-sem { fill: #C7A60B; }
-  .cell-parse { fill: #B6BFB8; }
+  .cell-sem { fill: #C79A0B; }
+  .cell-parse { fill: #D64545; }
+  .cell-oos { fill: #C2C8CE; }
+  .cell-imp { fill: #8250DF; }
   .bar-gap { fill: #DA7210; }
   @media (prefers-color-scheme: dark) {
     .fg { fill: #F2F5F3; }
     .muted { fill: #909692; }
     .tile-bg { fill: #232925; fill-opacity: 0.75; stroke: #B6BFB8; stroke-opacity: 0.2; }
     .bar-track { fill: #232925; }
-    .cell-pass { fill: #0FBF3E; }
-    .cell-sem { fill: #C7A60B; }
-    .cell-parse { fill: #909692; fill-opacity: 0.35; }
+    .cell-pass { fill: #1CC84C; }
+    .cell-sem { fill: #DBB01C; }
+    .cell-parse { fill: #E35D5D; }
+    .cell-oos { fill: #484F58; }
+    .cell-imp { fill: #A371F7; }
     .bar-gap { fill: #DA7210; }
   }
 </style>`;
@@ -46,32 +50,44 @@ export function generateTest262SVG({
     const corePct = coreExecuted > 0 ? (corePassed / coreExecuted) * 100 : 0;
     const dateStr = new Date().toISOString().slice(0, 10);
 
-    const coreFolders = [];
+    const allFolders = [];
     let totalSem = 0;
     let totalParse = 0;
+    let totalOos = 0;
+    let totalImp = 0;
 
     for (const [name, s] of bucketStats.entries()) {
-        const exec = s.corePassed + s.coreFailed;
-        if (exec === 0) continue;
+        const coreExec = s.corePassed + s.coreFailed;
+        const impFailed = s.impossibleFailed ?? 0;
+        const totalOosFailed = Math.max(0, s.failed - s.coreFailed);
+        const oosFailed = Math.max(0, totalOosFailed - impFailed);
+        const totalExec = coreExec + oosFailed + impFailed;
+        if (totalExec === 0) continue;
         const parseCount = s.coreParse + s.coreOther;
         totalSem += s.coreSemantic;
         totalParse += parseCount;
-        coreFolders.push({
+        totalOos += oosFailed;
+        totalImp += impFailed;
+        allFolders.push({
             name,
             label: shortAreaName(name),
-            value: exec,
+            value: totalExec,
             passed: s.corePassed,
             semantic: s.coreSemantic,
             parse: parseCount,
-            total: exec,
-            rate: s.corePassed / exec,
+            oos: oosFailed,
+            imp: impFailed,
+            coreTotal: coreExec,
+            total: totalExec,
+            rate: coreExec > 0 ? s.corePassed / coreExec : -1,
         });
     }
 
-    const sortedList = [...coreFolders].sort((a, b) => (
+    const sortedList = [...allFolders].sort((a, b) => (
         b.rate !== a.rate ? b.rate - a.rate
-            : b.total !== a.total ? b.total - a.total
-                : a.name.localeCompare(b.name)
+            : b.coreTotal !== a.coreTotal ? b.coreTotal - a.coreTotal
+                : b.total !== a.total ? b.total - a.total
+                    : a.name.localeCompare(b.name)
     ));
 
     const topGaps = [...corePatternCounts.entries()]
@@ -84,7 +100,7 @@ export function generateTest262SVG({
     const globalBarY = 26;
     const treemapY = 48;
     const treemapH = 380;
-    const rects = squarify(coreFolders, 0, treemapY, W, treemapH);
+    const rects = squarify(allFolders, 0, treemapY, W, treemapH);
 
     const foldersTitleY = treemapY + treemapH + 28;
     const foldersStartY = foldersTitleY + 18;
@@ -107,17 +123,19 @@ export function generateTest262SVG({
         { cls: "cell-pass", label: `pass (${corePassed})` },
         { cls: "cell-sem", label: `semantic (${totalSem})` },
         { cls: "cell-parse", label: `parse (${totalParse})` },
+        { cls: "cell-oos", label: `unimpl (${totalOos})` },
+        { cls: "cell-imp", label: `impossible (${totalImp})` },
     ];
     let cursorX = W;
     for (let i = legendItems.length - 1; i >= 0; i--) {
         const item = legendItems[i];
-        const swatchX = cursorX - item.label.length * 6.6 - 15;
-        parts.push(`<text x="${cursorX.toFixed(1)}" y="${headerCenterY}" text-anchor="end" dominant-baseline="central" font-size="11" class="muted mono">${escXml(item.label)}</text>`);
+        const swatchX = cursorX - item.label.length * 6.4 - 14;
+        parts.push(`<text x="${cursorX.toFixed(1)}" y="${headerCenterY}" text-anchor="end" dominant-baseline="central" font-size="10.5" class="muted mono">${escXml(item.label)}</text>`);
         parts.push(`<rect x="${swatchX.toFixed(1)}" y="${headerCenterY - 5}" width="10" height="10" rx="2" class="${item.cls}"/>`);
-        cursorX = swatchX - 18;
+        cursorX = swatchX - 15;
     }
 
-    parts.push(renderStackedBar(0, globalBarY, W, 10, corePassed, totalSem, totalParse, 3));
+    parts.push(renderStackedBar(0, globalBarY, W, 10, corePassed, totalSem, totalParse, totalOos, totalImp, 3));
 
     for (const r of rects) {
         const tx = r.x + 1;
@@ -126,8 +144,8 @@ export function generateTest262SVG({
         const th = Math.max(0, r.h - 2);
         if (tw < 2 || th < 2) continue;
 
-        const rate = ((r.passed / r.value) * 100).toFixed(1);
-        const tip = `${r.name}: ${r.passed}/${r.value} (${rate}%) \u2014 semantic: ${r.semantic}, parse: ${r.parse}`;
+        const rate = r.coreTotal > 0 ? `${((r.passed / r.coreTotal) * 100).toFixed(1)}%` : "n/a";
+        const tip = `${r.name}: ${r.passed}/${r.coreTotal} (${rate}) \u2014 semantic: ${r.semantic}, parse: ${r.parse}, unimpl: ${r.oos}, impossible: ${r.imp}`;
         parts.push(`<g><title>${escXml(tip)}</title>`);
         parts.push(`<rect x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" rx="2" class="tile-bg"/>`);
 
@@ -138,11 +156,11 @@ export function generateTest262SVG({
             if (label) parts.push(`<text x="${(tx + 3.5).toFixed(1)}" y="${(ty + 11).toFixed(1)}" font-size="9.5" font-weight="600" class="fg mono">${escXml(label)}</text>`);
         }
 
-        parts.push(renderCellGrid(tx + 2.5, ty + labelH + 2.5, Math.max(0, tw - 5), Math.max(0, th - labelH - 5), r.passed, r.semantic, r.parse));
+        parts.push(renderCellGrid(tx + 2.5, ty + labelH + 2.5, Math.max(0, tw - 5), Math.max(0, th - labelH - 5), r.passed, r.semantic, r.parse, r.oos, r.imp));
         parts.push(`</g>`);
     }
 
-    parts.push(`<text x="0" y="${foldersTitleY}" font-size="13" font-weight="600" class="fg">All Core JS subfolders (${sortedList.length})</text>`);
+    parts.push(`<text x="0" y="${foldersTitleY}" font-size="13" font-weight="600" class="fg">All subfolders (${sortedList.length})</text>`);
     const colGap = 32;
     const colW = (W - colGap) / 2;
     const labelW = 200;
@@ -153,13 +171,14 @@ export function generateTest262SVG({
         const f = sortedList[i];
         const bx = Math.floor(i / folderRowsPerCol) * (colW + colGap);
         const ry = foldersStartY + (i % folderRowsPerCol) * folderRowH;
-        const rate = (f.rate * 100).toFixed(1);
-        const tip = `${f.name}: ${f.passed}/${f.total} (${rate}%) \u2014 semantic: ${f.semantic}, parse: ${f.parse}`;
+        const rate = f.coreTotal > 0 ? `${(f.rate * 100).toFixed(1)}%` : "n/a";
+        const tip = `${f.name}: ${f.passed}/${f.coreTotal} (${rate}) \u2014 semantic: ${f.semantic}, parse: ${f.parse}, unimpl: ${f.oos}, impossible: ${f.imp}`;
+        const countLabel = f.coreTotal > 0 ? `${f.passed}/${f.coreTotal}` : "n/a";
 
         parts.push(`<g><title>${escXml(tip)}</title>`);
         parts.push(`<text x="${bx}" y="${ry + 4}" dominant-baseline="central" font-size="10.5" class="muted mono">${escXml(truncateLabel(f.label, labelW - 8, 6.2))}</text>`);
-        parts.push(renderStackedBar(bx + labelW, ry - 1, barW, 10, f.passed, f.semantic, f.parse, 2));
-        parts.push(`<text x="${bx + colW}" y="${ry + 4}" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">${f.passed}/${f.total}</text>`);
+        parts.push(renderStackedBar(bx + labelW, ry - 1, barW, 10, f.passed, f.semantic, f.parse, f.oos, f.imp, 2));
+        parts.push(`<text x="${bx + colW}" y="${ry + 4}" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">${countLabel}</text>`);
         parts.push(`</g>`);
     }
 

@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { compileSourceToIR, compileFile, detectToolchain } from "../src/compiler.js";
 import { generateTest262SVG } from "./test262/svg.js";
-import { isOutOfScope } from "./test262/scope.js";
+import { isImpossibleReason, isOutOfScope } from "./test262/scope.js";
 import { buildHarness, collectTestFiles, hasDoNotEvaluate, parseFrontmatter } from "./test262/harness.js";
 import {
     addSample,
@@ -111,6 +111,7 @@ function main() {
     const recordFailure = (rel, phase, reason, meta, bucket, oosReason) => {
         failed++;
         bucket.failed++;
+        if (isImpossibleReason(oosReason)) bucket.impossibleFailed++;
         phaseCounts.set(phase, (phaseCounts.get(phase) ?? 0) + 1);
         addSample(reasonCounts, reason, rel, phase);
         const gen = generalizeReason(reason);
@@ -146,7 +147,7 @@ function main() {
             const bucketKey = getBucket(rel, opts.subpath);
             let bucket = bucketStats.get(bucketKey);
             if (!bucket) {
-                bucket = { passed: 0, failed: 0, skipped: 0, parse: 0, semantic: 0, other: 0, corePassed: 0, coreFailed: 0, coreParse: 0, coreSemantic: 0, coreOther: 0 };
+                bucket = { passed: 0, failed: 0, skipped: 0, parse: 0, semantic: 0, other: 0, corePassed: 0, coreFailed: 0, coreParse: 0, coreSemantic: 0, coreOther: 0, impossibleFailed: 0 };
                 bucketStats.set(bucketKey, bucket);
             }
 

@@ -179,6 +179,18 @@ export function detectOutOfScopeConstruct(rawSource) {
     return null;
 }
 
+const IMPOSSIBLE_REASONS = new Set([
+    "dir:language/eval-code",
+    "dir:language/statements/with",
+    "construct:eval",
+    "construct:with",
+    "construct:Function-ctor",
+]);
+
+export function isImpossibleReason(oosReason) {
+    return oosReason !== null && IMPOSSIBLE_REASONS.has(oosReason);
+}
+
 export function isOutOfScope(relFile, meta, rawSource = null) {
     const posix = relFile.replace(/\\/g, "/").replace(/^test\//, "");
     for (const prefix of OUT_OF_SCOPE_DIRS) {
