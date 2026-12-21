@@ -179,8 +179,26 @@ export function getObjectLayout(objType) {
         offset += sz;
     }
 
+    const setterMap = new Map();
+    if (objType.setters && objType.setters.size > 0) {
+        for (const key of [...objType.setters.keys()].sort()) {
+            const type = objType.setters.get(key);
+            const sz = sizeOf(type);
+            setterMap.set(key, {
+                key,
+                type,
+                offset,
+                size: sz,
+                llvmType: toLlvmType(type),
+                align: alignOf(type),
+            });
+            offset += sz;
+        }
+    }
+
     const layout = {
         fieldMap,
+        setterMap,
         totalSize: offset > 0 ? offset : 8,
     };
     objectLayoutCache.set(objType, layout);

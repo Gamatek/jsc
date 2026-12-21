@@ -100,6 +100,7 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
             case "ObjectLiteral": {
                 const fields = new Map();
                 const getterKeys = new Set();
+                const setters = new Map();
                 for (const prop of expr.properties) {
                     if (prop.spread) {
                         const srcType = resolve(analyzeExpression(prop.argument, scope));
@@ -116,6 +117,9 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                         if (srcType.getterKeys) {
                             for (const gk of srcType.getterKeys) getterKeys.add(gk);
                         }
+                        if (srcType.setters) {
+                            for (const [sk, sv] of srcType.setters.entries()) setters.set(sk, sv);
+                        }
                         continue;
                     }
                     if (prop.computedKey) {
@@ -128,7 +132,12 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                         continue;
                     }
                     if (prop.kind === "set") {
-                        analyzeExpression(prop.value, scope);
+                        const fnType = analyzeExpression(prop.value, scope);
+                        const prev = setters.get(prop.key);
+                        if (prev && prev.kind === "Fn" && fnType.kind === "Fn" && prev.params.length === 1 && fnType.params.length === 1) {
+                            unify(prev.params[0], fnType.params[0], prop.value);
+                        }
+                        setters.set(prop.key, fnType);
                         continue;
                     }
                     const valType = analyzeExpression(prop.value, scope);
@@ -144,6 +153,7 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                     kind: "Object",
                     fields,
                     getterKeys,
+                    setters,
                     open: false,
                     redirect: null,
                 });
@@ -237,6 +247,14 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                     } else if (curResolved.kind === "TypeVar" && expr.value.type === "Identifier" && expr.value.name === "undefined") {
                         unify(fieldType, { kind: "Nullable", inner: ctx.freshTypeVar() }, expr);
                     }
+                } else if (resolvedObj.kind === "Object" && resolvedObj.setters?.has(expr.property) && (expr.operator ?? "=") === "=") {
+                    const setterFnType = resolvedObj.setters.get(expr.property);
+                    const valueType = analyzeExpression(expr.value, scope);
+                    if (setterFnType.kind === "Fn" && setterFnType.params.length === 1) {
+                        unify(setterFnType.params[0], valueType, expr.value);
+                    }
+                    expr.isObjectSetter = true;
+                    return ctx.setNodeType(expr, valueType);
                 } else {
                     fieldType = ctx.freshTypeVar();
                     const reqObj = {

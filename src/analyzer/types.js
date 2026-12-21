@@ -473,7 +473,15 @@ export function finalizeType(raw, node, errMsg) {
         for (const [k, v] of t.fields.entries()) {
             fields.set(k, finalizeType(v, node, errMsg));
         }
-        return { kind: "Object", fields, getterKeys: t.getterKeys ?? new Set() };
+        const res = { kind: "Object", fields, getterKeys: t.getterKeys ?? new Set() };
+        if (t.setters && t.setters.size > 0) {
+            const setters = new Map();
+            for (const [k, v] of t.setters.entries()) {
+                setters.set(k, finalizeType(v, node, errMsg));
+            }
+            res.setters = setters;
+        }
+        return res;
     }
     if (t.kind === "Fn") {
         return {

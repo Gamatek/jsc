@@ -261,7 +261,14 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 const objPtr = emitInlineAlloc(layout.totalSize);
 
                 for (const prop of expr.properties) {
-                    if (prop.kind === "set") continue;
+                    if (prop.kind === "set") {
+                        const rawVal = emitExpression(prop.value);
+                        const sInfo = layout.setterMap.get(prop.key);
+                        const fptr = freshTemp("sfptr");
+                        emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${sInfo.offset}`);
+                        emit(`store ${sInfo.llvmType} ${rawVal}, ptr ${fptr}, align ${sInfo.align}`);
+                        continue;
+                    }
                     if (prop.spread) {
                         const srcPtr = emitExpression(prop.argument);
                         const srcLayout = getObjectLayout(prop.argument.inferredType);
@@ -438,6 +445,24 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     else if (op === "**=") emit(`${next} = call double @js_pow(double ${cur}, double ${rhs})`);
                     emit(`store ${llvmType} ${next}, ptr @${sf.uniqueName}, align ${align}`);
                     return next;
+                }
+                if (expr.isObjectSetter) {
+                    const objPtr = emitExpression(expr.object);
+                    const layout = getObjectLayout(expr.object.inferredType);
+                    const sInfo = layout.setterMap.get(expr.property);
+                    const rawVal = emitExpression(expr.value);
+                    const targetType = sInfo.type.params[0];
+                    const val = emitCoerceValue(rawVal, expr.value.inferredType, targetType);
+                    const fptr = freshTemp("sfptr");
+                    const clsVal = freshTemp("scls");
+                    const fnPtr = freshTemp("sfn");
+                    const envPtr = freshTemp("senv");
+                    emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${sInfo.offset}`);
+                    emit(`${clsVal} = load { ptr, ptr }, ptr ${fptr}, align 8`);
+                    emit(`${fnPtr} = extractvalue { ptr, ptr } ${clsVal}, 0`);
+                    emit(`${envPtr} = extractvalue { ptr, ptr } ${clsVal}, 1`);
+                    emit(`call void ${fnPtr}(ptr ${envPtr}, ${toLlvmType(targetType)} ${val})`);
+                    return val;
                 }
                 if (expr.setterMethodInfo) {
                     const sInfo = expr.setterMethodInfo;

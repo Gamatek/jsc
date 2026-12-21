@@ -175,4 +175,18 @@ describe("objects", () => {
             console.log(src.def\\u{61}ult, src.class, d, c, a);
         `);
     });
+
+    test("object literal setters and duplicate computed setters", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            let stored = 0;
+            let calls = 0;
+            const obj = {
+                get val() { return stored; },
+                set val(v) { calls += 100; stored = -1; },
+                set ["val"](v) { calls++; stored = v * 2; },
+            };
+            obj.val = 21;
+            console.log(obj.val, stored, calls);
+        `);
+    });
 });
