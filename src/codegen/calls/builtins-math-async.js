@@ -197,6 +197,52 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
         return outProm;
     }
 
+    if (expr.promiseStatic === "race") {
+        const arrPtr = emitExpression(expr.args[0]);
+        const valType = expr.inferredType.value;
+        const valBytes = valType === PrimitiveType.VOID ? 0 : sizeOf(valType);
+        const len = emitLoadArrayLen(arrPtr);
+        const outProm = freshTemp("prace_prom");
+        emit(`${outProm} = call ptr @js_promise_new(i64 ${valBytes})`);
+        const srcData = emitLoadArrayData(arrPtr);
+        const idxPtr = emitAlloca(freshName("prace_idx"), PrimitiveType.STRING);
+        emit(`store i64 0, ptr ${idxPtr}, align 8`);
+        const helperRef = promises.emitForwardHelper(valType);
+
+        const condLabel = freshLabel("prace_cond");
+        const bodyLabel = freshLabel("prace_body");
+        const doneLabel = freshLabel("prace_done");
+
+        emit(`br label %${condLabel}`);
+        emitLabel(condLabel);
+        const curIdx = freshTemp("ri");
+        const hasMore = freshTemp("rmore");
+        emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+        emit(`${hasMore} = icmp slt i64 ${curIdx}, ${len}`);
+        emit(`br i1 ${hasMore}, label %${bodyLabel}, label %${doneLabel}`);
+
+        emitLabel(bodyLabel);
+        const srcElemPtr = emitUncheckedElemPtr(srcData, curIdx, expr.args[0].inferredType.elem);
+        const srcProm = freshTemp("rsrc");
+        emit(`${srcProm} = load ptr, ptr ${srcElemPtr}, align 8`);
+        const env = freshTemp("renv");
+        emit(`${env} = call ptr @js_alloc(i64 16)`);
+        const s0 = freshTemp("re0");
+        const s1 = freshTemp("re1");
+        emit(`${s0} = getelementptr inbounds ptr, ptr ${env}, i64 0`);
+        emit(`store ptr ${srcProm}, ptr ${s0}, align 8`);
+        emit(`${s1} = getelementptr inbounds ptr, ptr ${env}, i64 1`);
+        emit(`store ptr ${outProm}, ptr ${s1}, align 8`);
+        emit(`call void @js_promise_add_reaction(ptr ${srcProm}, ptr ${helperRef}, ptr ${env}, ptr ${outProm})`);
+        const nextIdx = freshTemp("rnext");
+        emit(`${nextIdx} = add nuw nsw i64 ${curIdx}, 1`);
+        emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+        emit(`br label %${condLabel}`);
+
+        emitLabel(doneLabel);
+        return outProm;
+    }
+
     if (expr.promiseMethod) {
         const pPtr = emitExpression(expr.promiseObject);
         const cbVal = emitExpression(expr.args[0]);

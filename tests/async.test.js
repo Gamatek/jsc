@@ -146,4 +146,25 @@ describe("async, promises & event loop", () => {
             console.log("rejected:", rejectedMsg);
         `, { esm: true });
     });
+
+    test("Promise.race settles with the first fulfilled or rejected promise", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            function later(v, ms) {
+                return new Promise((resolve) => {
+                    setTimeout(() => resolve(v), ms);
+                });
+            }
+
+            const winner = await Promise.race([later("slow", 40), later("fast", 5)]);
+            console.log("winner:", winner);
+
+            let err = "";
+            try {
+                await Promise.race([later("late", 40), Promise.reject(new Error("first-err"))]);
+            } catch (e) {
+                err = e.message;
+            }
+            console.log("race err:", err);
+        `, { esm: true });
+    });
 });
