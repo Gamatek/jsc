@@ -417,6 +417,7 @@ export function createFunctionEmitter(
         i32Symbols,
         i64Symbols,
         isInt64Fn,
+        returnType,
         asyncPromisePtr,
         asyncInnerReturnType,
         breakTargets,

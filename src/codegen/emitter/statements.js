@@ -33,6 +33,7 @@ export function createStatementEmitter(ctx) {
         i32Symbols,
         i64Symbols,
         isInt64Fn,
+        returnType,
         asyncPromisePtr,
         asyncInnerReturnType,
         breakTargets,
@@ -350,6 +351,13 @@ export function createStatementEmitter(ctx) {
             }
 
             case "ReturnStmt": {
+                const undefinedValOf = (t) => (
+                    isNullableType(t)
+                        ? `{ i8 2, ${toLlvmType(t.inner)} ${zeroValueOf(t.inner)} }`
+                        : t === PrimitiveType.UNDEFINED
+                            ? "2"
+                            : zeroValueOf(t)
+                );
                 if (stmt.tryReturnState) {
                     const rs = stmt.tryReturnState;
                     if (stmt.argument !== null) {
@@ -368,6 +376,9 @@ export function createStatementEmitter(ctx) {
                             const valPtr = emitSymPtr(rs.retValSym);
                             emit(`store ${toLlvmType(valType)} ${val}, ptr ${valPtr}, align ${alignOf(valType)}`);
                         }
+                    } else if (rs.retValSym.type && rs.retValSym.type !== PrimitiveType.VOID) {
+                        const valPtr = emitSymPtr(rs.retValSym);
+                        emit(`store ${toLlvmType(rs.retValSym.type)} ${undefinedValOf(rs.retValSym.type)}, ptr ${valPtr}, align ${alignOf(rs.retValSym.type)}`);
                     }
                     const didPtr = emitSymPtr(rs.didReturnSym);
                     emit(`store i1 true, ptr ${didPtr}, align 1`);
@@ -394,6 +405,10 @@ export function createStatementEmitter(ctx) {
                             emit(`${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`);
                             emit(`store ${toLlvmType(valType)} ${val}, ptr ${pslot}, align ${alignOf(valType)}`);
                         }
+                    } else if (asyncInnerReturnType && asyncInnerReturnType !== PrimitiveType.VOID) {
+                        const pslot = freshTemp("apslot");
+                        emit(`${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`);
+                        emit(`store ${toLlvmType(asyncInnerReturnType)} ${undefinedValOf(asyncInnerReturnType)}, ptr ${pslot}, align ${alignOf(asyncInnerReturnType)}`);
                     }
                     emit(`call void @js_promise_notify_fulfilled(ptr ${asyncPromisePtr})`);
                     emit("ret void");
@@ -416,8 +431,12 @@ export function createStatementEmitter(ctx) {
                         const llvmType = toLlvmType(stmt.argument.inferredType);
                         emit(`ret ${llvmType} ${val}`);
                     }
-                } else {
+                } else if (returnType === PrimitiveType.VOID) {
                     emit("ret void");
+                } else if (isInt64Fn) {
+                    emit("ret i64 0");
+                } else {
+                    emit(`ret ${toLlvmType(returnType)} ${undefinedValOf(returnType)}`);
                 }
                 state.blockTerminated = true;
                 return;

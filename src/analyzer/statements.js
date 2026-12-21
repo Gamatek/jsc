@@ -786,9 +786,16 @@ export function createStatementAnalyzer(ctx) {
                     if (ctx.currentTryReturnState !== null) {
                         ctx.captureVariable(ctx.currentTryReturnState.retValSym);
                     }
-                } else {
+                } else if (ctx.returnTargetFunction.isConstructor) {
                     unify(targetRet, T_VOID, stmt);
                     ctx.setNodeType(stmt, T_VOID);
+                } else {
+                    ctx.returnTargetFunction.hasValueReturn = true;
+                    unify(targetRet, T_UNDEFINED, stmt);
+                    ctx.setNodeType(stmt, T_UNDEFINED);
+                    if (ctx.currentTryReturnState !== null) {
+                        ctx.captureVariable(ctx.currentTryReturnState.retValSym);
+                    }
                 }
                 return;
             }

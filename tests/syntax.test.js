@@ -364,4 +364,28 @@ describe("syntax & control flow", () => {
         // Ensure 'await' as a parameter inside an async arrow is still rejected
         assert.throws(() => compileAndRun("const f = async await => await;"));
     });
+
+    test("bare return statement yields undefined", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            function emptyRet() { return; }
+            function asiRet() {
+                return
+                42;
+            }
+            function tryRet() {
+                try {
+                    return;
+                } finally {
+                    console.log("finally ran");
+                }
+            }
+            async function asyncRet() {
+                return;
+            }
+            console.log("empty:", emptyRet() === undefined);
+            console.log("asi:", asiRet() === undefined);
+            console.log("try:", tryRet() === undefined);
+            asyncRet().then((v) => console.log("async:", v === undefined));
+        `);
+    });
 });
