@@ -91,3 +91,11 @@ test("supports unicode escapes in private identifiers and validates numeric sepa
     assert.throws(() => tokenize("const x = 1_;"), LexerError);
     assert.throws(() => tokenize("const x = 0x_1;"), LexerError);
 });
+
+test("supports Unicode 17.0.0 identifier start and continue code points", () => {
+    const tokens = tokenize("let \u088f = 1; let _\u1acf = 2; let \\u088f = 3; class C { #_\u1acf = 4; #\\u088f = 5; }");
+    const idents = tokens.filter((t) => t.type === TokenType.IDENT).map((t) => t.value);
+    const privs = tokens.filter((t) => t.type === TokenType.HASH_IDENT).map((t) => t.value);
+    assert.deepEqual(idents, ["\u088f", "_\u1acf", "\u088f", "C"]);
+    assert.deepEqual(privs, ["#_\u1acf", "#\u088f"]);
+});

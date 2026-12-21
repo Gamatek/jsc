@@ -171,6 +171,37 @@ function isDigit(ch) {
 const RE_ID_START = /^\p{ID_Start}$/u;
 const RE_ID_CONTINUE = /^\p{ID_Continue}$/u;
 
+// Unicode 17.0.0 ID_Start / ID_Continue code points not yet covered by Node 24 (Unicode 16.0.0)
+const UNICODE17_ID_START = [
+    [0x88f, 0x88f], [0xc5c, 0xc5c], [0xcdc, 0xcdc], [0xa7ce, 0xa7cf],
+    [0xa7d2, 0xa7d2], [0xa7d4, 0xa7d4], [0xa7f1, 0xa7f1], [0x10940, 0x10959],
+    [0x10ec5, 0x10ec7], [0x11db0, 0x11ddb], [0x16ea0, 0x16eb8], [0x16ebb, 0x16ed3],
+    [0x16ff2, 0x16ff6], [0x187f8, 0x187ff], [0x18d09, 0x18d1e], [0x18d80, 0x18df2],
+    [0x1e6c0, 0x1e6de], [0x1e6e0, 0x1e6e2], [0x1e6e4, 0x1e6e5], [0x1e6e7, 0x1e6ed],
+    [0x1e6f0, 0x1e6f4], [0x1e6fe, 0x1e6ff], [0x2b73a, 0x2b73f], [0x2cea2, 0x2cead],
+    [0x323b0, 0x33479],
+];
+
+const UNICODE17_ID_CONTINUE = [
+    [0x1acf, 0x1add], [0x1ae0, 0x1aeb], [0x10efa, 0x10efb], [0x11b60, 0x11b67],
+    [0x11de0, 0x11de9], [0x1e6e3, 0x1e6e3], [0x1e6e6, 0x1e6e6], [0x1e6ee, 0x1e6ef],
+    [0x1e6f5, 0x1e6f5],
+];
+
+function inCodePointRanges(cp, ranges) {
+    if (cp < 0x88f) return false;
+    let lo = 0;
+    let hi = ranges.length - 1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const [start, end] = ranges[mid];
+        if (cp < start) hi = mid - 1;
+        else if (cp > end) lo = mid + 1;
+        else return true;
+    }
+    return false;
+}
+
 function isIdentStart(ch) {
     if (
         (ch >= "a" && ch <= "z") ||
@@ -180,7 +211,8 @@ function isIdentStart(ch) {
     ) {
         return true;
     }
-    return ch.codePointAt(0) >= 0x80 && RE_ID_START.test(ch);
+    const cp = ch.codePointAt(0);
+    return cp >= 0x80 && (RE_ID_START.test(ch) || inCodePointRanges(cp, UNICODE17_ID_START));
 }
 
 function isIdentPart(ch) {
@@ -195,7 +227,12 @@ function isIdentPart(ch) {
     ) {
         return true;
     }
-    return ch.codePointAt(0) >= 0x80 && RE_ID_CONTINUE.test(ch);
+    const cp = ch.codePointAt(0);
+    return cp >= 0x80 && (
+        RE_ID_CONTINUE.test(ch) ||
+        inCodePointRanges(cp, UNICODE17_ID_START) ||
+        inCodePointRanges(cp, UNICODE17_ID_CONTINUE)
+    );
 }
 
 const RE_ZS = /\p{Zs}/u;
