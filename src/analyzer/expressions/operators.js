@@ -23,6 +23,34 @@ import {
     tryAnalyzeStaticBuiltinCall,
 } from "../builtins.js";
 
+const BUILTIN_TYPEOF = new Map([
+    ["Math", "object"],
+    ["JSON", "object"],
+    ["console", "object"],
+    ["Object", "function"],
+    ["Array", "function"],
+    ["Number", "function"],
+    ["String", "function"],
+    ["Boolean", "function"],
+    ["Function", "function"],
+    ["Promise", "function"],
+    ["Map", "function"],
+    ["Set", "function"],
+    ["Error", "function"],
+    ["TypeError", "function"],
+    ["ReferenceError", "function"],
+    ["SyntaxError", "function"],
+    ["RangeError", "function"],
+    ["EvalError", "function"],
+    ["URIError", "function"],
+    ["parseInt", "function"],
+    ["parseFloat", "function"],
+    ["isNaN", "function"],
+    ["isFinite", "function"],
+    ["setTimeout", "function"],
+    ["clearTimeout", "function"],
+]);
+
 const ERROR_NAMES = new Set([
     "Error", "TypeError", "ReferenceError", "SyntaxError",
     "RangeError", "EvalError", "URIError",
@@ -285,6 +313,11 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                         expr.argument.name !== "NaN" &&
                         expr.argument.name !== "Infinity"
                     ) {
+                        if (classes.has(expr.argument.name)) {
+                            expr.typeofConst = "function";
+                        } else if (BUILTIN_TYPEOF.has(expr.argument.name)) {
+                            expr.typeofConst = BUILTIN_TYPEOF.get(expr.argument.name);
+                        }
                         expr.typeofUndeclared = true;
                         return ctx.setNodeType(expr, T_STRING);
                     }

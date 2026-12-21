@@ -46,6 +46,7 @@ export function typeofName(type) {
     if (type === PrimitiveType.STRING) return "string";
     if (type === PrimitiveType.BOOLEAN) return "boolean";
     if (type === PrimitiveType.UNDEFINED || type === PrimitiveType.VOID) return "undefined";
+    if (type && typeof type === "object" && (type.kind === "Fn" || type.kind === "ClassCtor")) return "function";
     return "object";
 }
 

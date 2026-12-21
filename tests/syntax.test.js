@@ -434,4 +434,14 @@ describe("syntax & control flow", () => {
             console.log("stacked:", count);
         `);
     });
+
+    test("typeof on built-ins, classes, and function values", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            class Widget {}
+            const fn = () => 1;
+            console.log(typeof Math, typeof JSON, typeof console);
+            console.log(typeof Object, typeof Array, typeof Promise, typeof Error, typeof parseInt, typeof Widget);
+            console.log(typeof fn, typeof (() => 2));
+        `);
+    });
 });
