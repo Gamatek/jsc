@@ -171,9 +171,11 @@ export function createStatementParsers(p) {
             const mTok = peek();
             let memberName;
             let computedKey = null;
+            let wasComputed = false;
             let isPrivate = false;
 
             if (match(TokenType.LBRACKET)) {
+                wasComputed = true;
                 computedKey = parseAssignment();
                 expect(TokenType.RBRACKET, "Expected ']' after computed property name");
                 const folded = p.evalConstPropertyKey(computedKey);
@@ -243,7 +245,7 @@ export function createStatementParsers(p) {
                 else setters.push(methodNode);
             } else if (isStatic) {
                 staticMethods.push(methodNode);
-            } else if (memberName === "constructor" && computedKey === null) {
+            } else if (memberName === "constructor" && computedKey === null && !wasComputed) {
                 if (constructorMethod !== null) {
                     throw new ParseError("A class may only have one constructor", mTok.line, mTok.col);
                 }

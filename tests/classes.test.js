@@ -305,6 +305,12 @@ describe("classes", () => {
                 constructor(n) { this.n = n; }
             };
             console.log("cls:", new AwaitCls(7).n);
+
+            class ComputedCtor {
+                constructor(v) { this.v = v; }
+                ["constructor"]() { return this.v * 10; }
+            }
+            console.log("computed ctor:", new ComputedCtor(3).constructor());
         `);
     });
 });
