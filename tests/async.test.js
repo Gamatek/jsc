@@ -122,4 +122,28 @@ describe("async, promises & event loop", () => {
             console.log(recovered);
         `, { esm: true });
     });
+
+    test("Promise.all preserves order, handles sync values, and propagates rejection", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            function later(v, ms) {
+                return new Promise((resolve) => {
+                    setTimeout(() => resolve(v), ms);
+                });
+            }
+
+            const results = await Promise.all([later(1, 20), later(2, 5), later(3, 12)]);
+            console.log("ordered:", results);
+
+            const resolved = await Promise.all([Promise.resolve("a"), Promise.resolve("b")]);
+            console.log("sync:", resolved);
+
+            let rejectedMsg = "";
+            try {
+                await Promise.all([later(10, 15), Promise.reject(new Error("boom")), later(30, 5)]);
+            } catch (e) {
+                rejectedMsg = e.message;
+            }
+            console.log("rejected:", rejectedMsg);
+        `, { esm: true });
+    });
 });

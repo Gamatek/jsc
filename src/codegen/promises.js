@@ -6,6 +6,7 @@ export function createPromiseHelperEmitter(helperDefs) {
     let hasRejectTrampoline = false;
     const resolveCache = new Map();
     const forwardCache = new Map();
+    const allCache = new Map();
     const thenCache = new Map();
     const catchCache = new Map();
 
@@ -263,10 +264,75 @@ export function createPromiseHelperEmitter(helperDefs) {
         return ref;
     }
 
+    function emitAllHelper(valType, elemBytes) {
+        const key = `${reprKey(valType)}_${elemBytes}`;
+        if (allCache.has(key)) return allCache.get(key);
+        const name = `js_prom_all_${nextHelperFnId++}`;
+        const isVoid = valType === PrimitiveType.VOID;
+        const lines = [
+            `define internal void @${name}(ptr %env) {`,
+            "entry:",
+            "    %src_s = getelementptr inbounds ptr, ptr %env, i64 0",
+            "    %src = load ptr, ptr %src_s, align 8",
+            "    %out_s = getelementptr inbounds ptr, ptr %env, i64 1",
+            "    %out = load ptr, ptr %out_s, align 8",
+            "    %arr_s = getelementptr inbounds ptr, ptr %env, i64 2",
+            "    %arr = load ptr, ptr %arr_s, align 8",
+            "    %rem_s = getelementptr inbounds ptr, ptr %env, i64 3",
+            "    %rem_ptr = load ptr, ptr %rem_s, align 8",
+            "    %idx_s = getelementptr inbounds i8, ptr %env, i64 32",
+            "    %idx = load i64, ptr %idx_s, align 8",
+            "    %st = call i32 @js_promise_state(ptr %src)",
+            "    %is_rej = icmp eq i32 %st, 2",
+            "    br i1 %is_rej, label %rej, label %check_out",
+            "rej:",
+            "    %reason = call ptr @js_promise_reason(ptr %src)",
+            "    call void @js_promise_reject(ptr %out, ptr %reason)",
+            "    ret void",
+            "check_out:",
+            "    %ost = call i32 @js_promise_state(ptr %out)",
+            "    %out_done = icmp ne i32 %ost, 0",
+            "    br i1 %out_done, label %done, label %ful",
+            "ful:",
+        ];
+        if (!isVoid) {
+            const llvmType = toLlvmType(valType);
+            const align = alignOf(valType);
+            lines.push(
+                "    %vptr = call ptr @js_promise_value_ptr(ptr %src)",
+                `    %val = load ${llvmType}, ptr %vptr, align ${align}`,
+                "    %data = load ptr, ptr %arr, align 8",
+                `    %off = mul i64 %idx, ${elemBytes}`,
+                "    %slot = getelementptr inbounds i8, ptr %data, i64 %off",
+                `    store ${llvmType} %val, ptr %slot, align ${align}`
+            );
+        }
+        lines.push(
+            "    %rem = load i64, ptr %rem_ptr, align 8",
+            "    %next_rem = sub i64 %rem, 1",
+            "    store i64 %next_rem, ptr %rem_ptr, align 8",
+            "    %all_done = icmp eq i64 %next_rem, 0",
+            "    br i1 %all_done, label %finish, label %done",
+            "finish:",
+            "    %oslot = call ptr @js_promise_fulfill_slot(ptr %out)",
+            "    store ptr %arr, ptr %oslot, align 8",
+            "    call void @js_promise_notify_fulfilled(ptr %out)",
+            "    ret void",
+            "done:",
+            "    ret void",
+            "}"
+        );
+        helperDefs.push(lines.join("\n"));
+        const ref = `@${name}`;
+        allCache.set(key, ref);
+        return ref;
+    }
+
     return {
         ensureRejectTrampoline,
         emitResolveHelper,
         emitForwardHelper,
+        emitAllHelper,
         emitThenHelper,
         emitCatchHelper,
     };

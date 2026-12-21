@@ -197,6 +197,18 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
             expr.promiseStatic = "reject";
             return ctx.setNodeType(expr, promType);
         }
+        if (prop === "all") {
+            if (expr.args.length !== 1) {
+                throw new SemanticError(`Promise.all() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            const arrType = ctx.analyzeExpression(expr.args[0], scope);
+            const elemValType = ctx.freshTypeVar();
+            unify(arrType, { kind: "Array", elem: { kind: "Promise", value: elemValType } }, expr.args[0]);
+            const promType = { kind: "Promise", value: { kind: "Array", elem: elemValType } };
+            trackedPromises.push(promType);
+            expr.promiseStatic = "all";
+            return ctx.setNodeType(expr, promType);
+        }
         throw new SemanticError(`Unsupported Promise static method 'Promise.${prop}()'`, expr.line, expr.col);
     }
 
