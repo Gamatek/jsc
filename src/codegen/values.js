@@ -253,6 +253,38 @@ export function createValueHelpers(fn) {
             emit(`${tmp} = call i1 @js_string_eq(ptr ${lhs}, ptr ${rhs})`);
             return tmp;
         }
+        if (type === PrimitiveType.NULL || type === PrimitiveType.UNDEFINED) {
+            const tmp = freshTemp();
+            emit(`${tmp} = icmp eq i8 ${lhs}, ${rhs}`);
+            return tmp;
+        }
+        if (isNullableType(type)) {
+            const ltag = emitExtractTag(lhs, type);
+            const rtag = emitExtractTag(rhs, type);
+            const sameTag = freshTemp("nteq");
+            const isPresent = freshTemp("npres");
+            const checkValLabel = freshLabel("neq_val");
+            const doneLabel = freshLabel("neq_done");
+            const resPtr = emitAlloca(freshName("neq_res"), PrimitiveType.BOOLEAN);
+            emit(`${sameTag} = icmp eq i8 ${ltag}, ${rtag}`);
+            emit(`store i1 ${sameTag}, ptr ${resPtr}, align 1`);
+            emit(`${isPresent} = icmp eq i8 ${ltag}, 1`);
+            const bothPresent = freshTemp("nbp");
+            emit(`${bothPresent} = and i1 ${sameTag}, ${isPresent}`);
+            emit(`br i1 ${bothPresent}, label %${checkValLabel}, label %${doneLabel}`);
+            emitLabel(checkValLabel);
+            const lval = freshTemp("nlv");
+            const rval = freshTemp("nrv");
+            emit(`${lval} = extractvalue ${toLlvmType(type)} ${lhs}, 1`);
+            emit(`${rval} = extractvalue ${toLlvmType(type)} ${rhs}, 1`);
+            const innerEq = emitEquals(lval, rval, type.inner);
+            emit(`store i1 ${innerEq}, ptr ${resPtr}, align 1`);
+            emit(`br label %${doneLabel}`);
+            emitLabel(doneLabel);
+            const out = freshTemp("neq_out");
+            emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+            return out;
+        }
         if (isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) {
             const tmp = freshTemp();
             emit(`${tmp} = icmp eq ptr ${lhs}, ${rhs}`);

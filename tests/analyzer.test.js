@@ -206,3 +206,22 @@ test("regression: DeferredMethodCall resolves before DeferredArrayCtor", () => {
     `);
     assert.ok(ast);
 });
+
+test("regression: parameter defaults can read enclosing scope and try preserves loop break/continue", () => {
+    assert.doesNotThrow(() => analyzeSource(`
+        function outer(a) {
+            const addA = (b = a) => b;
+            return addA();
+        }
+        console.log(outer(5));
+
+        for (let i = 0; i < 5; i++) {
+            try {
+                if (i === 2) continue;
+                if (i === 4) break;
+            } catch (e) {
+                console.log(e.message);
+            }
+        }
+    `));
+});

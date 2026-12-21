@@ -83,14 +83,17 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
     };
     classMethods.push(classInfo.constructorInfo);
 
-    for (const mNode of stmt.methods) {
-        if (classInfo.methods.has(mNode.name)) {
-            throw new SemanticError(
-                `Duplicate method '${mNode.name}' in class '${displayName}'`,
-                mNode.line,
-                mNode.col
-            );
+    const replaceClassMember = (map, key, newInfo) => {
+        if (map.has(key)) {
+            const prev = map.get(key);
+            const idx = classMethods.indexOf(prev);
+            if (idx !== -1) classMethods.splice(idx, 1);
         }
+        map.set(key, newInfo);
+        classMethods.push(newInfo);
+    };
+
+    for (const mNode of stmt.methods) {
         const mParamTypes = [classInfo.instanceType];
         for (let i = 0; i < mNode.params.length; i++) {
             mParamTypes.push(ctx.freshTypeVar());
@@ -121,8 +124,7 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
             classInfo,
             node: mNode,
         };
-        classInfo.methods.set(mNode.name, mInfo);
-        classMethods.push(mInfo);
+        replaceClassMember(classInfo.methods, mNode.name, mInfo);
     }
 
     for (const mNode of stmt.staticMethods ?? []) {
@@ -154,8 +156,7 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
             classInfo,
             node: mNode,
         };
-        classInfo.staticMethods.set(mNode.name, mInfo);
-        classMethods.push(mInfo);
+        replaceClassMember(classInfo.staticMethods, mNode.name, mInfo);
     }
 
     for (const gNode of stmt.getters ?? []) {
@@ -180,8 +181,7 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
             classInfo,
             node: gNode,
         };
-        classInfo.getters.set(gNode.name, gInfo);
-        classMethods.push(gInfo);
+        replaceClassMember(classInfo.getters, gNode.name, gInfo);
     }
 
     for (const sNode of stmt.setters ?? []) {
@@ -190,7 +190,7 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
             llvmName: `js_cls_${safeCls}_set_${safeLlvmMember(sNode.name)}`,
             params: ["this", ...sNode.params],
             paramDefaults: [null, ...sNode.paramDefaults],
-            rawParamTypes: [classInfo.instanceType, ctx.freshTypeVar()],
+            rawParamTypes: [classInfo.instanceType, ...sNode.params.map(() => ctx.freshTypeVar())],
             rawInnerReturnType: T_VOID,
             rawReturnType: T_VOID,
             isAsync: false,
@@ -206,8 +206,7 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
             classInfo,
             node: sNode,
         };
-        classInfo.setters.set(sNode.name, sInfo);
-        classMethods.push(sInfo);
+        replaceClassMember(classInfo.setters, sNode.name, sInfo);
     }
 
     for (const gNode of stmt.staticGetters ?? []) {
@@ -233,8 +232,7 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
             classInfo,
             node: gNode,
         };
-        classInfo.staticGetters.set(gNode.name, gInfo);
-        classMethods.push(gInfo);
+        replaceClassMember(classInfo.staticGetters, gNode.name, gInfo);
     }
 
     for (const sNode of stmt.staticSetters ?? []) {
@@ -243,7 +241,7 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
             llvmName: `js_cls_${safeCls}_sset_${safeLlvmMember(sNode.name)}`,
             params: [...sNode.params],
             paramDefaults: [...sNode.paramDefaults],
-            rawParamTypes: [ctx.freshTypeVar()],
+            rawParamTypes: sNode.params.map(() => ctx.freshTypeVar()),
             rawInnerReturnType: T_VOID,
             rawReturnType: T_VOID,
             isAsync: false,
@@ -260,8 +258,7 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
             classInfo,
             node: sNode,
         };
-        classInfo.staticSetters.set(sNode.name, sInfo);
-        classMethods.push(sInfo);
+        replaceClassMember(classInfo.staticSetters, sNode.name, sInfo);
     }
 
     classes.set(internalName, classInfo);

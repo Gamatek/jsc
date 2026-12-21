@@ -50,9 +50,25 @@ export function createStatementEmitter(ctx) {
         switch (stmt.type) {
             case "EmptyStmt":
             case "DebuggerStmt":
-            case "ClassDecl":
             case "FunctionDecl":
                 return;
+
+            case "ClassDecl": {
+                if (stmt.bindingSym) {
+                    const classInfo = stmt.classInfo;
+                    for (const sf of classInfo.staticFields.values()) {
+                        if (sf.initExpr && sf.type && sf.type !== PrimitiveType.VOID) {
+                            const rawVal = emitExpression(sf.initExpr);
+                            const val = emitCoerceValue(rawVal, sf.initExpr.inferredType, sf.type);
+                            emit(`store ${toLlvmType(sf.type)} ${val}, ptr @${sf.uniqueName}, align ${alignOf(sf.type)}`);
+                        }
+                    }
+                    for (const sb of classInfo.staticBlocks ?? []) {
+                        emitStatement(sb);
+                    }
+                }
+                return;
+            }
 
             case "ExportDecl": {
                 if (!stmt.declaration) return;

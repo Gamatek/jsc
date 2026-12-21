@@ -356,14 +356,37 @@ export function tokenize(source) {
         const startCol = col;
         let raw = "";
 
+        const readDigitsWithSep = (isValid, label) => {
+            let digits = "";
+            let prevUnderscore = false;
+            while (pos < source.length) {
+                const c = peek();
+                if (c === "_") {
+                    if (digits.length === 0 || prevUnderscore) {
+                        throw new LexerError(`Invalid numeric separator in ${label}`, startLine, startCol);
+                    }
+                    prevUnderscore = true;
+                    advance();
+                } else if (isValid(c)) {
+                    prevUnderscore = false;
+                    digits += advance();
+                } else {
+                    break;
+                }
+            }
+            if (prevUnderscore) {
+                throw new LexerError(`Trailing numeric separator in ${label}`, startLine, startCol);
+            }
+            return digits;
+        };
+
         // Hex (0x), Binary (0b), Octal (0o)
         if (peek() === "0" && (peek(1) === "x" || peek(1) === "X")) {
             advance(); advance();
-            let digits = "";
-            while (/[0-9a-fA-F_]/.test(peek())) {
-                const c = advance();
-                if (c !== "_") digits += c;
-            }
+            const digits = readDigitsWithSep(
+                (c) => (c >= "0" && c <= "9") || (c >= "a" && c <= "f") || (c >= "A" && c <= "F"),
+                "hexadecimal literal"
+            );
             if (digits.length === 0) {
                 throw new LexerError("Invalid hexadecimal literal", startLine, startCol);
             }
@@ -371,11 +394,7 @@ export function tokenize(source) {
         }
         if (peek() === "0" && (peek(1) === "b" || peek(1) === "B")) {
             advance(); advance();
-            let digits = "";
-            while (/[01_]/.test(peek())) {
-                const c = advance();
-                if (c !== "_") digits += c;
-            }
+            const digits = readDigitsWithSep((c) => c === "0" || c === "1", "binary literal");
             if (digits.length === 0) {
                 throw new LexerError("Invalid binary literal", startLine, startCol);
             }
@@ -383,28 +402,18 @@ export function tokenize(source) {
         }
         if (peek() === "0" && (peek(1) === "o" || peek(1) === "O")) {
             advance(); advance();
-            let digits = "";
-            while (/[0-7_]/.test(peek())) {
-                const c = advance();
-                if (c !== "_") digits += c;
-            }
+            const digits = readDigitsWithSep((c) => c >= "0" && c <= "7", "octal literal");
             if (digits.length === 0) {
                 throw new LexerError("Invalid octal literal", startLine, startCol);
             }
             return { type: TokenType.NUMBER, value: parseInt(digits, 8), line: startLine, col: startCol };
         }
 
-        while (isDigit(peek()) || peek() === "_") {
-            const c = advance();
-            if (c !== "_") raw += c;
-        }
+        raw += readDigitsWithSep(isDigit, "numeric literal");
 
         if (peek() === ".") {
             raw += advance(); // "."
-            while (isDigit(peek()) || peek() === "_") {
-                const c = advance();
-                if (c !== "_") raw += c;
-            }
+            raw += readDigitsWithSep(isDigit, "numeric literal");
         }
 
         // Scientific notation: 1e6, 2.5e-3
@@ -413,11 +422,7 @@ export function tokenize(source) {
             if (peek() === "+" || peek() === "-") {
                 raw += advance();
             }
-            let expDigits = "";
-            while (isDigit(peek()) || peek() === "_") {
-                const c = advance();
-                if (c !== "_") expDigits += c;
-            }
+            const expDigits = readDigitsWithSep(isDigit, "scientific notation exponent");
             if (expDigits.length === 0) {
                 throw new LexerError("Invalid scientific notation exponent", startLine, startCol);
             }
@@ -651,7 +656,7 @@ export function tokenize(source) {
 
     // ECMA-262 §12.5 Hashbang comment (e.g. #!/usr/bin/env node)
     if (source.startsWith("#!")) {
-        while (pos < source.length && peek() !== "\n") {
+        while (pos < source.length && !isLineTerminator(peek())) {
             advance();
         }
     }
@@ -694,12 +699,26 @@ export function tokenize(source) {
             templateBraceDepths[templateBraceDepths.length - 1]--;
         }
 
-        // Private identifiers: #name
-        if (ch === "#" && isIdentStart(peekCodePoint(1))) {
+        // Private identifiers: #name (including unicode escapes like #\u2118)
+        if (ch === "#" && (isIdentStart(peekCodePoint(1)) || (peek(1) === "\\" && peek(2) === "u"))) {
             advance(); // "#"
             let raw = "#";
-            while (isIdentPart(peekCodePoint())) {
-                raw += advanceCodePoint();
+            let isFirst = true;
+            while (true) {
+                const cp = peekCodePoint();
+                if (isFirst ? isIdentStart(cp) : isIdentPart(cp)) {
+                    raw += advanceCodePoint();
+                    isFirst = false;
+                } else if (cp === "\\" && peek(1) === "u") {
+                    const decoded = readIdentUnicodeEscape(startLine, startCol);
+                    if (isFirst ? !isIdentStart(decoded) : !isIdentPart(decoded)) {
+                        throw new LexerError(`Invalid unicode escape character '${decoded}' in private identifier`, startLine, startCol);
+                    }
+                    raw += decoded;
+                    isFirst = false;
+                } else {
+                    break;
+                }
             }
             tokens.push({ type: TokenType.HASH_IDENT, value: raw, line: startLine, col: startCol });
             continue;

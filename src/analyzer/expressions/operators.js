@@ -12,6 +12,7 @@ import {
     isNullishType,
     lookupClassField,
     lookupClassGetter,
+    lookupClassMethod,
     resolve,
     unify,
 } from "../types.js";
@@ -402,7 +403,10 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 if (staticBuiltin !== null) return staticBuiltin;
 
                 const memberCall = tryAnalyzeMemberMethodCall(ctx, expr, scope);
-                if (memberCall !== null) return memberCall;
+                if (memberCall !== null) {
+                    ctx.cachedMemberObj = null;
+                    return memberCall;
+                }
 
                 const globalBuiltin = tryAnalyzeGlobalBuiltinCall(ctx, expr, scope);
                 if (globalBuiltin !== null) return globalBuiltin;
@@ -538,7 +542,9 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 const builtinMember = tryAnalyzeBuiltinMember(ctx, expr, scope);
                 if (builtinMember !== null) return builtinMember;
 
-                const objType = analyzeExpression(expr.object, scope);
+                const objType = (ctx.cachedMemberObj && ctx.cachedMemberObj.node === expr.object)
+                    ? (() => { const t = ctx.cachedMemberObj.type; ctx.cachedMemberObj = null; return t; })()
+                    : analyzeExpression(expr.object, scope);
                 const resolvedObj = resolve(objType);
 
                 if (isNullishType(resolvedObj) || resolvedObj.kind === "Nullable") {
@@ -568,6 +574,15 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                     }
                     let fieldType = lookupClassField(resolvedObj.classInfo, expr.property);
                     if (fieldType === null) {
+                        const mInfo = lookupClassMethod(resolvedObj.classInfo, expr.property);
+                        if (mInfo) {
+                            expr.boundMethodInfo = mInfo;
+                            return ctx.setNodeType(expr, {
+                                kind: "Fn",
+                                params: mInfo.rawParamTypes.slice(1),
+                                ret: mInfo.rawReturnType,
+                            });
+                        }
                         if (expr.object.type === "ThisExpr" && ctx.currentClass === resolvedObj.classInfo) {
                             fieldType = ctx.freshTypeVar();
                             resolvedObj.classInfo.ownFields.set(expr.property, fieldType);

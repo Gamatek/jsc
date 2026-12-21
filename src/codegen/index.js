@@ -53,11 +53,40 @@ export function generateLLVM(analyzed) {
         return ref;
     }
 
+    const boundMethodTrampolines = new Map();
+    function ensureBoundMethodTrampoline(mInfo) {
+        if (boundMethodTrampolines.has(mInfo.llvmName)) {
+            return boundMethodTrampolines.get(mInfo.llvmName);
+        }
+        const fnName = `js_bound_${mInfo.llvmName}`;
+        const retType = toLlvmType(mInfo.returnType);
+        const paramSig = ["ptr %env"];
+        const callArgs = ["ptr null", "ptr %env"];
+        for (let i = 1; i < mInfo.paramTypes.length; i++) {
+            const t = toLlvmType(mInfo.paramTypes[i]);
+            paramSig.push(`${t} %p${i}`);
+            callArgs.push(`${t} %p${i}`);
+        }
+        const isVoid = mInfo.returnType === PrimitiveType.VOID;
+        helperDefs.push([
+            `define internal ${retType} @${fnName}(${paramSig.join(", ")}) {`,
+            "entry:",
+            isVoid
+                ? `    call void @${mInfo.llvmName}(${callArgs.join(", ")})`
+                : `    %res = call ${retType} @${mInfo.llvmName}(${callArgs.join(", ")})`,
+            isVoid ? "    ret void" : `    ret ${retType} %res`,
+            "}",
+        ].join("\n"));
+        const ref = `@${fnName}`;
+        boundMethodTrampolines.set(mInfo.llvmName, ref);
+        return ref;
+    }
+
     const constInts = collectConstInts(ast);
     const i32Symbols = findInt32Symbols(ast);
     const int64Fns = findInt64Functions(ast, constInts);
     const promises = createPromiseHelperEmitter(helperDefs);
-    const modCtx = { internString, promises, ensureSortTrampoline, constInts, i32Symbols, int64Fns };
+    const modCtx = { internString, promises, ensureSortTrampoline, ensureBoundMethodTrampoline, constInts, i32Symbols, int64Fns };
 
     // Mark direct top-level VarDecls (and DestructureDecls) as LLVM globals
     const emittedGlobals = new Set();
@@ -91,6 +120,7 @@ export function generateLLVM(analyzed) {
     for (const classInfo of classes.values()) {
         const clsFields = [];
         for (const sf of classInfo.staticFields.values()) {
+            if (!sf.type || sf.type === PrimitiveType.VOID) continue;
             const llvmType = toLlvmType(sf.type);
             const zero = zeroValueOf(sf.type);
             const align = alignOf(sf.type);

@@ -118,11 +118,30 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                 ? (scope.lookup(expr.callee.object.name)?.directClassInfo ??
                     (!scope.lookup(expr.callee.object.name) ? classes.get(expr.callee.object.name) : null))
                 : null;
+    const lookupStaticMethod = (clsInfo, name) => {
+        let cur = clsInfo;
+        while (cur !== null) {
+            if (cur.staticMethods?.has(name)) return cur.staticMethods.get(name);
+            cur = cur.superClass;
+        }
+        return null;
+    };
+
     if (staticCallCls) {
         const clsInfo = staticCallCls;
         const prop = expr.callee.property;
         ctx.assertPrivateAccess(clsInfo, prop, expr);
-        const mInfo = clsInfo.staticMethods.get(prop);
+        const mInfo = lookupStaticMethod(clsInfo, prop);
+        if (!mInfo) {
+            // Static getter or callable static field returning a function: let CallExpr handle via tryAnalyzeBuiltinMember
+            let cur = clsInfo;
+            while (cur !== null) {
+                if (cur.staticGetters?.has(prop) || cur.staticFields?.has(prop)) {
+                    return null;
+                }
+                cur = cur.superClass;
+            }
+        }
         if (mInfo) {
             const expectedMax = mInfo.params.length;
             if (expr.args.length > expectedMax) {
@@ -148,6 +167,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
     const prop = expr.callee.property;
     const peekObjType = ctx.analyzeExpression(expr.callee.object, scope);
+    ctx.cachedMemberObj = { node: expr.callee.object, type: peekObjType };
     const resolvedObj = resolve(peekObjType);
 
     // Class instance methods
@@ -571,22 +591,31 @@ export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
 
     const resolveStaticMember = (clsInfo) => {
         ctx.assertPrivateAccess(clsInfo, expr.property, expr);
-        const sg = clsInfo.staticGetters?.get(expr.property);
-        if (sg) {
-            expr.staticGetterInfo = sg;
-            return ctx.setNodeType(expr, sg.rawReturnType);
+        let cur = clsInfo;
+        while (cur !== null) {
+            const sg = cur.staticGetters?.get(expr.property);
+            if (sg) {
+                expr.staticGetterInfo = sg;
+                return ctx.setNodeType(expr, sg.rawReturnType);
+            }
+            const sf = cur.staticFields.get(expr.property);
+            if (sf) {
+                expr.isStaticField = true;
+                expr.staticFieldInfo = sf;
+                return ctx.setNodeType(expr, sf.rawType);
+            }
+            const sm = cur.staticMethods?.get(expr.property);
+            if (sm) {
+                expr.boundStaticMethodInfo = sm;
+                return ctx.setNodeType(expr, { kind: "Fn", params: sm.rawParamTypes, ret: sm.rawReturnType });
+            }
+            cur = cur.superClass;
         }
-        const sf = clsInfo.staticFields.get(expr.property);
-        if (!sf) {
-            throw new SemanticError(
-                `Static field '${expr.property}' does not exist on class '${clsInfo.displayName ?? clsInfo.name}'`,
-                expr.line,
-                expr.col
-            );
-        }
-        expr.isStaticField = true;
-        expr.staticFieldInfo = sf;
-        return ctx.setNodeType(expr, sf.rawType);
+        throw new SemanticError(
+            `Static field '${expr.property}' does not exist on class '${clsInfo.displayName ?? clsInfo.name}'`,
+            expr.line,
+            expr.col
+        );
     };
 
     if (expr.object.type === "ThisExpr" && ctx.currentClass !== null && ctx.inStaticContext) {

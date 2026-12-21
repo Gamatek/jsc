@@ -201,9 +201,21 @@ export function createPrimaryExprParsers(p) {
     }
 
     function parseExponentiation() {
+        const startsUnary =
+            check(TokenType.BANG) ||
+            check(TokenType.BIT_NOT) ||
+            check(TokenType.PLUS) ||
+            check(TokenType.MINUS) ||
+            check(TokenType.TYPEOF) ||
+            check(TokenType.VOID) ||
+            check(TokenType.PLUS_PLUS) ||
+            check(TokenType.MINUS_MINUS);
         const left = parseUnary();
         if (match(TokenType.STAR_STAR)) {
             const op = previous();
+            if (startsUnary && (left.type === "UnaryExpr" || (left.type === "UpdateExpr" && left.prefix))) {
+                throw new ParseError("Unary operator used immediately before exponentiation expression; parentheses are required", op.line, op.col);
+            }
             const right = parseExponentiation();
             return {
                 type: "BinaryExpr",
@@ -515,7 +527,7 @@ export function createPrimaryExprParsers(p) {
             } else {
                 const classTok = expect(TokenType.IDENT, "Expected class name after 'new'");
                 className = classTok.value;
-                if (match(TokenType.DOT)) {
+                while (match(TokenType.DOT)) {
                     const propTok = readMemberPropertyName(".");
                     className = `${className}.${propTok.value}`;
                 }
@@ -604,7 +616,8 @@ export function createPrimaryExprParsers(p) {
                     peek(1).type !== TokenType.COLON &&
                     peek(1).type !== TokenType.COMMA &&
                     peek(1).type !== TokenType.RBRACE &&
-                    peek(1).type !== TokenType.LPAREN
+                    peek(1).type !== TokenType.LPAREN &&
+                    peek(1).type !== TokenType.ASSIGN
                 ) {
                     propKind = advance().value;
                 } else if (
@@ -612,7 +625,8 @@ export function createPrimaryExprParsers(p) {
                     peek(1).type !== TokenType.COLON &&
                     peek(1).type !== TokenType.COMMA &&
                     peek(1).type !== TokenType.RBRACE &&
-                    peek(1).type !== TokenType.LPAREN
+                    peek(1).type !== TokenType.LPAREN &&
+                    peek(1).type !== TokenType.ASSIGN
                 ) {
                     advance();
                     isAsyncMethod = true;

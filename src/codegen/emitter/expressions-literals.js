@@ -25,6 +25,7 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
         freshLabel,
         internString,
         promises,
+        ensureBoundMethodTrampoline,
         emitSymPtr,
         emitLoadArrayLen,
         emitLoadArrayData,
@@ -224,17 +225,19 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                         for (const [key, srcInfo] of srcLayout.fieldMap.entries()) {
                             const dstInfo = layout.fieldMap.get(key);
                             const sptr = freshTemp("sfptr");
-                            const sval = freshTemp("sfval");
+                            const rawSval = freshTemp("sfval");
                             const dptr = freshTemp("dfptr");
                             emit(`${sptr} = getelementptr inbounds i8, ptr ${srcPtr}, i64 ${srcInfo.offset}`);
-                            emit(`${sval} = load ${srcInfo.llvmType}, ptr ${sptr}, align ${srcInfo.align}`);
+                            emit(`${rawSval} = load ${srcInfo.llvmType}, ptr ${sptr}, align ${srcInfo.align}`);
+                            const sval = emitCoerceValue(rawSval, srcInfo.type, dstInfo.type);
                             emit(`${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${dstInfo.offset}`);
                             emit(`store ${dstInfo.llvmType} ${sval}, ptr ${dptr}, align ${dstInfo.align}`);
                         }
                         continue;
                     }
-                    const val = emitExpression(prop.value);
+                    const rawVal = emitExpression(prop.value);
                     const info = layout.fieldMap.get(prop.key);
+                    const val = emitCoerceValue(rawVal, prop.value.inferredType, info.type);
                     const fptr = freshTemp("fptr");
                     emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
                     emit(`store ${info.llvmType} ${val}, ptr ${fptr}, align ${info.align}`);
@@ -243,6 +246,18 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             }
 
             case "MemberExpr": {
+                if (expr.boundStaticMethodInfo) {
+                    return `{ ptr @${expr.boundStaticMethodInfo.llvmName}, ptr null }`;
+                }
+                if (expr.boundMethodInfo) {
+                    const recvVal = emitExpression(expr.object);
+                    const tramp = ensureBoundMethodTrampoline(expr.boundMethodInfo);
+                    const cls1 = freshTemp("bm");
+                    const cls2 = freshTemp("bm");
+                    emit(`${cls1} = insertvalue { ptr, ptr } poison, ptr ${tramp}, 0`);
+                    emit(`${cls2} = insertvalue { ptr, ptr } ${cls1}, ptr ${recvVal}, 1`);
+                    return cls2;
+                }
                 if (expr.staticGetterInfo) {
                     const gInfo = expr.staticGetterInfo;
                     const tmp = freshTemp("sget");
@@ -325,7 +340,7 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     const targetType = sInfo.paramTypes[0];
                     const val = emitCoerceValue(rawVal, expr.value.inferredType, targetType);
                     emit(`call void @${sInfo.llvmName}(ptr null, ${toLlvmType(targetType)} ${val})`);
-                    return rawVal;
+                    return val;
                 }
                 if (expr.isStaticField) {
                     const sf = expr.staticFieldInfo;
@@ -340,7 +355,29 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     }
                     const cur = freshTemp();
                     emit(`${cur} = load ${llvmType}, ptr @${sf.uniqueName}, align ${align}`);
+                    if (op === "&&=" || op === "||=") {
+                        const rhsLabel = freshLabel("sla_rhs");
+                        const doneLabel = freshLabel("sla_done");
+                        const resPtr = emitAlloca(freshName("sla_res"), PrimitiveType.BOOLEAN);
+                        emit(`store i1 ${cur}, ptr ${resPtr}, align 1`);
+                        if (op === "&&=") emit(`br i1 ${cur}, label %${rhsLabel}, label %${doneLabel}`);
+                        else emit(`br i1 ${cur}, label %${doneLabel}, label %${rhsLabel}`);
+                        emitLabel(rhsLabel);
+                        const rhsVal = emitExpression(expr.value);
+                        emit(`store i1 ${rhsVal}, ptr @${sf.uniqueName}, align 1`);
+                        emit(`store i1 ${rhsVal}, ptr ${resPtr}, align 1`);
+                        emit(`br label %${doneLabel}`);
+                        emitLabel(doneLabel);
+                        const out = freshTemp("sla_out");
+                        emit(`${out} = load i1, ptr ${resPtr}, align 1`);
+                        return out;
+                    }
                     const rhs = emitExpression(expr.value);
+                    if (op === "&=" || op === "|=" || op === "^=" || op === "<<=" || op === ">>=" || op === ">>>=") {
+                        const bitVal = emitBitwiseBinary(op.slice(0, -1), cur, rhs);
+                        emit(`store double ${bitVal}, ptr @${sf.uniqueName}, align 8`);
+                        return bitVal;
+                    }
                     const next = freshTemp();
                     if (op === "+=" && sf.type === PrimitiveType.STRING) emit(`${next} = call ptr @js_string_concat(ptr ${cur}, ptr ${rhs})`);
                     else if (op === "+=") emit(`${next} = fadd double ${cur}, ${rhs}`);
@@ -348,6 +385,7 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
                     else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
                     else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
+                    else if (op === "**=") emit(`${next} = call double @js_pow(double ${cur}, double ${rhs})`);
                     emit(`store ${llvmType} ${next}, ptr @${sf.uniqueName}, align ${align}`);
                     return next;
                 }
@@ -358,7 +396,7 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     const targetType = sInfo.paramTypes[1];
                     const val = emitCoerceValue(rawVal, expr.value.inferredType, targetType);
                     emit(`call void @${sInfo.llvmName}(ptr null, ptr ${recvVal}, ${toLlvmType(targetType)} ${val})`);
-                    return rawVal;
+                    return val;
                 }
                 const objPtr = emitExpression(expr.object);
                 const layout = getStructLayout(expr.object.inferredType);

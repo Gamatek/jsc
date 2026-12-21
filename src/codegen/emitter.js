@@ -36,7 +36,7 @@ export function createFunctionEmitter(
     asyncInnerReturnType = null,
     isInt64Fn = false
 ) {
-    const { internString, promises, ensureSortTrampoline, constInts = new Map(), i32Symbols = new Set(), int64Fns = new Set() } = modCtx;
+    const { internString, promises, ensureSortTrampoline, ensureBoundMethodTrampoline, constInts = new Map(), i32Symbols = new Set(), int64Fns = new Set() } = modCtx;
     let nextTemp = 0;
     let nextLabel = 0;
     const state = { blockTerminated: false, pendingLabels: [] };
@@ -334,6 +334,7 @@ export function createFunctionEmitter(
         internString,
         promises,
         ensureSortTrampoline,
+        ensureBoundMethodTrampoline,
         emitSymPtr,
         emitLoadArrayLen,
         emitLoadArrayData,
@@ -364,6 +365,7 @@ export function createFunctionEmitter(
         freshLabel,
         internString,
         promises,
+        ensureBoundMethodTrampoline,
         emitSymPtr,
         emitLoadArrayLen,
         emitLoadArrayData,

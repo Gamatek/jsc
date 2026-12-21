@@ -81,3 +81,13 @@ test("supports Unicode identifiers and validates unicode escapes", () => {
     assert.throws(() => tokenize("let \\u0020x = 1;"), LexerError);
     assert.throws(() => tokenize("let \\u0030x = 1;"), LexerError);
 });
+
+test("supports unicode escapes in private identifiers and validates numeric separators", () => {
+    const tokens = tokenize("class C { #\\u2118 = 1; #x\\u0041 = 2; }");
+    const privs = tokens.filter((t) => t.type === TokenType.HASH_IDENT).map((t) => t.value);
+    assert.deepEqual(privs, ["#\u2118", "#xA"]);
+
+    assert.throws(() => tokenize("const x = 1__2;"), LexerError);
+    assert.throws(() => tokenize("const x = 1_;"), LexerError);
+    assert.throws(() => tokenize("const x = 0x_1;"), LexerError);
+});

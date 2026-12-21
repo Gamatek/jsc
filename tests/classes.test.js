@@ -259,4 +259,31 @@ describe("classes", () => {
             console.log(cfg.answer, cfg.doubleAnswer, cfg.greet("jsc"), cfg.default());
         `);
     });
+
+    test("duplicate getters, static/instance methods as values, and nested classes", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            class Dup {
+                get val() { return "first"; }
+                get ["val"]() { return "second"; }
+            }
+            console.log(new Dup().val);
+
+            class FnHost {
+                static #secret(x) { return x * 3; }
+                static get helper() { return this.#secret; }
+                #inc(n) { return n + 1; }
+                get incFn() { return this.#inc; }
+            }
+            console.log(FnHost.helper(7), new FnHost().incFn(9));
+
+            function makeVal(n) {
+                class Inner {
+                    constructor(v) { this.v = v; }
+                    dbl() { return this.v * 2; }
+                }
+                return new Inner(n).dbl();
+            }
+            console.log(makeVal(21));
+        `);
+    });
 });

@@ -297,4 +297,29 @@ describe("syntax & control flow", () => {
             console.log("set arr:", arr?.[1], arr?.length);
         `);
     });
+
+    test("for...in on objects/classes, exponent unary guard, and throw newline rule", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const obj = { a: 1, b: 2, c: 3 };
+            const keys = [];
+            for (const k in obj) {
+                keys.push(k);
+            }
+            console.log("obj keys:", keys);
+
+            class Pair {
+                constructor(x, y) { this.x = x; this.y = y; }
+            }
+            const p = new Pair(10, 20);
+            const pkeys = [];
+            for (const k in p) {
+                pkeys.push(k);
+            }
+            console.log("cls keys:", pkeys);
+            console.log("neg pow:", (-2) ** 3);
+        `);
+
+        assert.throws(() => compileAndRun("const x = -2 ** 3;"));
+        assert.throws(() => compileAndRun("throw\nnew Error('no');"));
+    });
 });

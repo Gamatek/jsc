@@ -44,6 +44,8 @@ export function createModuleParsers(p) {
             tok.type === TokenType.STRING ||
             (tok.type !== TokenType.EOF &&
                 tok.type !== TokenType.NUMBER &&
+                tok.type !== TokenType.TEMPLATE_NO_SUB &&
+                tok.type !== TokenType.TEMPLATE_HEAD &&
                 /^[a-zA-Z_$]/.test(String(tok.value)))
         ) {
             return { ...advance(), value: String(tok.value) };

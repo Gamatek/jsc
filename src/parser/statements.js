@@ -99,6 +99,10 @@ export function createStatementParsers(p) {
         let superClass = null;
         if (match(TokenType.EXTENDS)) {
             superClass = expect(TokenType.IDENT, "Expected superclass name after 'extends'").value;
+            while (match(TokenType.DOT)) {
+                const propTok = expect(TokenType.IDENT, "Expected property name after '.' in 'extends'");
+                superClass = `${superClass}.${propTok.value}`;
+            }
         }
 
         expect(TokenType.LBRACE, "Expected '{' before class body");
@@ -407,10 +411,25 @@ export function createStatementParsers(p) {
                 state.nextDestrId = savedDestrId;
                 pat = null;
             }
-            if (pat !== null && check(TokenType.IDENT) && peek().value === "of") {
-                advance(); // "of"
-                const iterable = parseExpression();
-                expect(TokenType.RPAREN, "Expected ')' after 'for...of' clause");
+            if (pat !== null && check(TokenType.IDENT) && (peek().value === "of" || peek().value === "in")) {
+                const isForIn = advance().value === "in";
+                const rawIterable = parseExpression();
+                expect(TokenType.RPAREN, `Expected ')' after 'for...${isForIn ? "in" : "of"}' clause`);
+                const iterable = isForIn
+                    ? {
+                        type: "CallExpr",
+                        callee: {
+                            type: "MemberExpr",
+                            object: { type: "Identifier", name: "Object", line: forTok.line, col: forTok.col },
+                            property: "keys",
+                            line: forTok.line,
+                            col: forTok.col,
+                        },
+                        args: [rawIterable],
+                        line: forTok.line,
+                        col: forTok.col,
+                    }
+                    : rawIterable;
                 const rawBody = parseStatement();
                 if (pat.type === "IdentPattern") {
                     return {
@@ -610,6 +629,9 @@ export function createStatementParsers(p) {
 
     function parseThrowStmt() {
         const tok = expect(TokenType.THROW, "Expected 'throw'");
+        if (peek().line !== tok.line) {
+            throw new ParseError("Illegal newline after 'throw'", tok.line, tok.col);
+        }
         const argument = parseExpression();
         consumeOptionalSemicolon();
         return {

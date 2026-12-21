@@ -10,9 +10,10 @@ import {
     resolve,
     unify,
 } from "./types.js";
+import { registerClass } from "./hoist.js";
 
 export function createStatementAnalyzer(ctx) {
-    const { globalScope, functions, lambdas, trackedPromises, constraints, functionStack } = ctx;
+    const { globalScope, functions, classes, lambdas, trackedPromises, constraints, functionStack } = ctx;
 
     function hoistNestedFunctions(stmts, scope) {
         for (const stmt of stmts) {
@@ -91,14 +92,14 @@ export function createStatementAnalyzer(ctx) {
         const prevLoopDepth = ctx.loopDepth;
         const prevSwitchDepth = ctx.switchDepth;
 
-        // Analyze default parameter values in global scope
+        // Analyze default parameter values in enclosing scope
         ctx.currentFunction = null;
         ctx.loopDepth = 0;
         ctx.switchDepth = 0;
         for (let i = 0; i < fnInfo.paramDefaults.length; i++) {
             const defExpr = fnInfo.paramDefaults[i];
             if (defExpr !== null) {
-                const defType = ctx.analyzeExpression(defExpr, globalScope);
+                const defType = ctx.analyzeExpression(defExpr, parentScope);
                 constraints.push({
                     kind: "NonVoid",
                     type: defType,
@@ -149,8 +150,18 @@ export function createStatementAnalyzer(ctx) {
         const prevClass = ctx.currentClass;
         const prevInCtor = ctx.inConstructor;
         const prevInStatic = ctx.inStaticContext;
+        const prevFn = ctx.currentFunction;
+        const prevRetFn = ctx.returnTargetFunction;
+        const prevLoop = ctx.loopDepth;
+        const prevSwitch = ctx.switchDepth;
+        const prevLabels = ctx.activeLabels;
 
         ctx.currentClass = classInfo;
+        ctx.currentFunction = null;
+        ctx.returnTargetFunction = null;
+        ctx.loopDepth = 0;
+        ctx.switchDepth = 0;
+        ctx.activeLabels = [];
 
         // Reject dynamic (non-literal) computed member keys with a clean SemanticError
         const allMembers = [
@@ -180,6 +191,12 @@ export function createStatementAnalyzer(ctx) {
             const sf = classInfo.staticFields.get(fNode.name);
             if (fNode.init !== null) {
                 const initType = ctx.analyzeExpression(fNode.init, globalScope);
+                constraints.push({
+                    kind: "NonVoid",
+                    type: initType,
+                    message: `Static field '${fNode.name}' initializer cannot be 'void'`,
+                    node: fNode.init,
+                });
                 const resolvedInit = resolve(initType);
                 if (isNullishType(resolvedInit)) {
                     sf.rawType = { kind: "Nullable", inner: ctx.freshTypeVar() };
@@ -253,6 +270,11 @@ export function createStatementAnalyzer(ctx) {
         ctx.currentClass = prevClass;
         ctx.inConstructor = prevInCtor;
         ctx.inStaticContext = prevInStatic;
+        ctx.currentFunction = prevFn;
+        ctx.returnTargetFunction = prevRetFn;
+        ctx.loopDepth = prevLoop;
+        ctx.switchDepth = prevSwitch;
+        ctx.activeLabels = prevLabels;
     }
 
     function analyzeStatement(stmt, scope) {
@@ -281,11 +303,32 @@ export function createStatementAnalyzer(ctx) {
 
             case "ClassDecl": {
                 if (ctx.currentFunction !== null || scope !== globalScope) {
-                    throw new SemanticError(
-                        "Nested class declarations are not supported yet",
-                        stmt.line,
-                        stmt.col
-                    );
+                    const clsInfo = registerClass(ctx, stmt, stmt.name, true);
+                    if (stmt.superClass) {
+                        const supSym = scope.lookup(stmt.superClass);
+                        const sup = supSym?.directClassInfo ?? classes.get(stmt.superClass) ?? null;
+                        if (!sup) {
+                            throw new SemanticError(
+                                `Superclass '${stmt.superClass}' is not declared`,
+                                stmt.line,
+                                stmt.col
+                            );
+                        }
+                        if (sup === clsInfo) {
+                            throw new SemanticError(
+                                `Circular inheritance detected involving class '${clsInfo.name}'`,
+                                stmt.line,
+                                stmt.col
+                            );
+                        }
+                        clsInfo.superClass = sup;
+                    }
+                    const sym = ctx.createSymbol(stmt.name, "const", { kind: "ClassCtor", classInfo: clsInfo }, scope);
+                    sym.directClassInfo = clsInfo;
+                    scope.define(stmt.name, sym, stmt.line, stmt.col);
+                    stmt.bindingSym = sym;
+                    analyzeClass(clsInfo);
+                    return;
                 }
                 analyzeClass(stmt.classInfo);
                 return;
@@ -584,10 +627,7 @@ export function createStatementAnalyzer(ctx) {
                     const innerScope = new Scope(scope);
                     functionStack.push(fnInfo);
                     ctx.currentFunction = fnInfo;
-                    ctx.loopDepth = 0;
-                    ctx.switchDepth = 0;
                     ctx.currentTryReturnState = tryRetState;
-                    ctx.activeLabels = [];
 
                     if (extraScopeSetup) extraScopeSetup(innerScope);
                     hoistNestedFunctions(blockNode.body, innerScope);

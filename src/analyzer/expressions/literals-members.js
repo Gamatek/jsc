@@ -163,6 +163,13 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                     } else if (op === "+=") {
                         unify(sf.rawType, valueType, expr);
                         constraints.push({ kind: "Addable", type: sf.rawType, node: expr });
+                    } else if (op === "&&=" || op === "||=") {
+                        unify(T_BOOLEAN, sf.rawType, expr);
+                        unify(T_BOOLEAN, valueType, expr.value);
+                    } else if (op === "??=") {
+                        const curR = resolve(sf.rawType);
+                        if (curR.kind === "Nullable") unify(curR.inner, valueType, expr.value);
+                        else unify(sf.rawType, valueType, expr);
                     } else {
                         unify(T_NUMBER, sf.rawType, expr);
                         unify(T_NUMBER, valueType, expr.value);
@@ -239,6 +246,10 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                 } else if (op === "&&=" || op === "||=") {
                     unify(T_BOOLEAN, fieldType, expr);
                     unify(T_BOOLEAN, valueType, expr.value);
+                } else if (op === "??=") {
+                    const curR = resolve(fieldType);
+                    if (curR.kind === "Nullable") unify(curR.inner, valueType, expr.value);
+                    else unify(fieldType, valueType, expr);
                 } else {
                     unify(T_NUMBER, fieldType, expr);
                     unify(T_NUMBER, valueType, expr.value);
@@ -323,6 +334,10 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                 } else if (op === "&&=" || op === "||=") {
                     unify(T_BOOLEAN, elemType, expr);
                     unify(T_BOOLEAN, valueType, expr.value);
+                } else if (op === "??=") {
+                    const curR = resolve(elemType);
+                    if (curR.kind === "Nullable") unify(curR.inner, valueType, expr.value);
+                    else unify(elemType, valueType, expr);
                 } else {
                     unify(T_NUMBER, elemType, expr);
                     unify(T_NUMBER, valueType, expr.value);
