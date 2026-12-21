@@ -286,4 +286,25 @@ describe("classes", () => {
             console.log(makeVal(21));
         `);
     });
+
+    test("private field nullish assignment and contextual await class names", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            class Holder {
+                #val = null;
+                fill() {
+                    return this.#val ??= 42;
+                }
+                read() {
+                    return this.#val;
+                }
+            }
+            const h = new Holder();
+            console.log("filled:", h.fill(), h.read());
+
+            const AwaitCls = class await {
+                constructor(n) { this.n = n; }
+            };
+            console.log("cls:", new AwaitCls(7).n);
+        `);
+    });
 });

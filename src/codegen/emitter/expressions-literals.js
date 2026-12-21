@@ -7,6 +7,7 @@ import {
     getStructLayout,
     isClassType,
     isNullableType,
+    isNullishType,
     mapKeyKind,
     sizeOf,
     toLlvmType,
@@ -43,7 +44,35 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
         emitExpression,
         values,
     } = ctx;
-    const { emitCoerceValue, emitToString, emitBitwiseBinary } = values;
+    const { emitCoerceValue, emitToString, emitBitwiseBinary, emitExtractTag } = values;
+
+    const emitNullishAssignSlot = (slotPtr, targetType, llvmType, align, cur, valueExpr) => {
+        if (!isNullableType(targetType)) {
+            if (isNullishType(targetType)) {
+                const rhs = emitExpression(valueExpr);
+                emit(`store ${llvmType} ${rhs}, ptr ${slotPtr}, align ${align}`);
+                return rhs;
+            }
+            return cur;
+        }
+        const tag = emitExtractTag(cur, targetType);
+        const isPresent = freshTemp("isp");
+        const setLabel = freshLabel("ncassign_set");
+        const keepLabel = freshLabel("ncassign_keep");
+        emit(`${isPresent} = icmp eq i8 ${tag}, 1`);
+        emit(`br i1 ${isPresent}, label %${keepLabel}, label %${setLabel}`);
+
+        emitLabel(setLabel);
+        const rhsRaw = emitExpression(valueExpr);
+        const rhsVal = emitCoerceValue(rhsRaw, valueExpr.inferredType, targetType);
+        emit(`store ${llvmType} ${rhsVal}, ptr ${slotPtr}, align ${align}`);
+        emit(`br label %${keepLabel}`);
+
+        emitLabel(keepLabel);
+        const res = freshTemp("ncassign_res");
+        emit(`${res} = load ${llvmType}, ptr ${slotPtr}, align ${align}`);
+        return res;
+    };
 
     switch (expr.type) {
             case "NumberLiteral":
@@ -370,6 +399,9 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     }
                     const cur = freshTemp();
                     emit(`${cur} = load ${llvmType}, ptr @${sf.uniqueName}, align ${align}`);
+                    if (op === "??=") {
+                        return emitNullishAssignSlot(`@${sf.uniqueName}`, sf.type, llvmType, align, cur, expr.value);
+                    }
                     if (op === "&&=" || op === "||=") {
                         const rhsLabel = freshLabel("sla_rhs");
                         const doneLabel = freshLabel("sla_done");
@@ -430,6 +462,9 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 const cur = freshTemp();
                 emit(`${cur} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
 
+                if (op === "??=") {
+                    return emitNullishAssignSlot(fptr, info.type, info.llvmType, info.align, cur, expr.value);
+                }
                 if (op === "&&=" || op === "||=") {
                     const rhsLabel = freshLabel("la_rhs");
                     const doneLabel = freshLabel("la_done");

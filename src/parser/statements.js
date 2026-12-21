@@ -89,18 +89,18 @@ export function createStatementParsers(p) {
         const clsTok = expect(TokenType.CLASS, "Expected 'class'");
         let className = null;
         if (isExpression || allowAnonymous) {
-            if (check(TokenType.IDENT)) {
+            if (p.isIdentLike()) {
                 className = advance().value;
             }
         } else {
-            className = expect(TokenType.IDENT, "Expected class name").value;
+            className = p.expectIdentLike("Expected class name").value;
         }
 
         let superClass = null;
         if (match(TokenType.EXTENDS)) {
-            superClass = expect(TokenType.IDENT, "Expected superclass name after 'extends'").value;
+            superClass = p.expectIdentLike("Expected superclass name after 'extends'").value;
             while (match(TokenType.DOT)) {
-                const propTok = expect(TokenType.IDENT, "Expected property name after '.' in 'extends'");
+                const propTok = p.expectIdentLike("Expected property name after '.' in 'extends'");
                 superClass = `${superClass}.${propTok.value}`;
             }
         }

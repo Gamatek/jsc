@@ -525,7 +525,7 @@ export function createPrimaryExprParsers(p) {
                 classExpr = parseClassDecl(true);
                 expect(TokenType.RPAREN, "Expected ')' after class expression");
             } else {
-                const classTok = expect(TokenType.IDENT, "Expected class name after 'new'");
+                const classTok = p.expectIdentLike("Expected class name after 'new'");
                 className = classTok.value;
                 while (match(TokenType.DOT)) {
                     const propTok = readMemberPropertyName(".");

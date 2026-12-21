@@ -5,6 +5,7 @@ import {
     T_VOID,
     finalizeType,
     formatType,
+    isNullishType,
     isSubclassOf,
     lookupClassField,
     lookupClassGetter,
@@ -415,6 +416,10 @@ export function finalizeAnalysis(ctx) {
                 );
             }
         } else if (c.kind === "RefEquatable") {
+            if (resolved.kind === "Nullable" || isNullishType(resolved)) {
+                c.node.isNullishEq = true;
+                continue;
+            }
             const isRef =
                 resolved.kind === "Array" ||
                 resolved.kind === "Object" ||
