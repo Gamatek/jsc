@@ -83,12 +83,13 @@ export function generateTest262SVG({
         });
     }
 
-    const sortedList = [...allFolders].sort((a, b) => (
-        b.rate !== a.rate ? b.rate - a.rate
-            : b.coreTotal !== a.coreTotal ? b.coreTotal - a.coreTotal
-                : b.total !== a.total ? b.total - a.total
-                    : a.name.localeCompare(b.name)
-    ));
+    const sortedList = [...allFolders].sort((a, b) => {
+        const ra = a.total > 0 ? a.passed / a.total : 0;
+        const rb = b.total > 0 ? b.passed / b.total : 0;
+        return rb !== ra ? rb - ra
+            : b.total !== a.total ? b.total - a.total
+                : a.name.localeCompare(b.name);
+    });
 
     const topGaps = [...corePatternCounts.entries()]
         .sort((a, b) => b[1].count - a[1].count)
@@ -163,8 +164,8 @@ export function generateTest262SVG({
     parts.push(`<text x="0" y="${foldersTitleY}" font-size="13" font-weight="600" class="fg">All subfolders (${sortedList.length})</text>`);
     const colGap = 32;
     const colW = (W - colGap) / 2;
-    const labelW = 200;
-    const countW = 72;
+    const labelW = 192;
+    const countW = 82;
     const barW = colW - labelW - countW;
 
     for (let i = 0; i < sortedList.length; i++) {
@@ -172,8 +173,8 @@ export function generateTest262SVG({
         const bx = Math.floor(i / folderRowsPerCol) * (colW + colGap);
         const ry = foldersStartY + (i % folderRowsPerCol) * folderRowH;
         const rate = f.coreTotal > 0 ? `${(f.rate * 100).toFixed(1)}%` : "n/a";
-        const tip = `${f.name}: ${f.passed}/${f.coreTotal} (${rate}) \u2014 semantic: ${f.semantic}, parse: ${f.parse}, unimpl: ${f.oos}, impossible: ${f.imp}`;
-        const countLabel = f.coreTotal > 0 ? `${f.passed}/${f.coreTotal}` : "n/a";
+        const tip = `${f.name}: ${f.passed}/${f.total} total (${f.passed}/${f.coreTotal} core, ${rate}) \u2014 semantic: ${f.semantic}, parse: ${f.parse}, unimpl: ${f.oos}, impossible: ${f.imp}`;
+        const countLabel = `${f.passed}/${f.total}`;
 
         parts.push(`<g><title>${escXml(tip)}</title>`);
         parts.push(`<text x="${bx}" y="${ry + 4}" dominant-baseline="central" font-size="10.5" class="muted mono">${escXml(truncateLabel(f.label, labelW - 8, 6.2))}</text>`);
