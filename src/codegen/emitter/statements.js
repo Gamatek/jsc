@@ -90,6 +90,7 @@ export function createStatementEmitter(ctx) {
             case "LabeledStmt": {
                 const bodyType = stmt.body.type;
                 const isTargetable =
+                    bodyType === "LabeledStmt" ||
                     bodyType === "ForStmt" ||
                     bodyType === "ForOfStmt" ||
                     bodyType === "WhileStmt" ||

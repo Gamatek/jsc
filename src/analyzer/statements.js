@@ -599,11 +599,13 @@ export function createStatementAnalyzer(ctx) {
                 if (ctx.activeLabels.some((entry) => entry.label === stmt.label)) {
                     throw new SemanticError(`Label '${stmt.label}' has already been declared`, stmt.line, stmt.col);
                 }
+                let innerBody = stmt.body;
+                while (innerBody.type === "LabeledStmt") innerBody = innerBody.body;
                 const isLoop =
-                    stmt.body.type === "ForStmt" ||
-                    stmt.body.type === "ForOfStmt" ||
-                    stmt.body.type === "WhileStmt" ||
-                    stmt.body.type === "DoWhileStmt";
+                    innerBody.type === "ForStmt" ||
+                    innerBody.type === "ForOfStmt" ||
+                    innerBody.type === "WhileStmt" ||
+                    innerBody.type === "DoWhileStmt";
                 ctx.activeLabels.push({ label: stmt.label, isLoop });
                 analyzeStatement(stmt.body, scope);
                 ctx.activeLabels.pop();

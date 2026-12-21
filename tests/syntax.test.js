@@ -420,4 +420,18 @@ describe("syntax & control flow", () => {
             }
         `);
     });
+
+    test("stacked loop labels with continue and break", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            let count = 0;
+            a: b: for (let i = 0; i < 3; i++) {
+                c: d: for (let j = 0; j < 3; j++) {
+                    count++;
+                    if (j === 1) continue a;
+                    continue c;
+                }
+            }
+            console.log("stacked:", count);
+        `);
+    });
 });
