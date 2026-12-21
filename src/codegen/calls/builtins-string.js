@@ -30,6 +30,11 @@ export function emitBuiltinStringCall(fn, expr) {
             emit(`${tmp} = call ptr @js_string_repeat(ptr ${s}, double ${count})`);
             return tmp;
         }
+        if (m === "charAt") {
+            const idx = expr.args.length === 1 ? emitExpression(expr.args[0]) : "0.0";
+            emit(`${tmp} = call ptr @js_string_at(ptr ${s}, double ${idx})`);
+            return tmp;
+        }
         if (m === "charCodeAt") {
             const idx = emitExpression(expr.args[0]);
             emit(`${tmp} = call double @js_string_char_code_at(ptr ${s}, double ${idx})`);

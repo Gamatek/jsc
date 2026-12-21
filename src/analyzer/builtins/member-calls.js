@@ -372,6 +372,15 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             }
             return ctx.setNodeType(expr, T_STRING);
         }
+        if (prop === "charAt") {
+            if (expr.args.length > 1) {
+                throw new SemanticError(`String.charAt() expects 0..1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            if (expr.args.length === 1) {
+                unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            }
+            return ctx.setNodeType(expr, T_STRING);
+        }
         if (prop === "repeat" || prop === "charCodeAt") {
             if (expr.args.length !== 1) {
                 throw new SemanticError(`String.${prop}() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
@@ -521,6 +530,14 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             unify(elemType, argType, expr.args[0]);
             constraints.push({ kind: "RefEquatable", type: elemType, node: expr });
             return ctx.setNodeType(expr, prop === "includes" ? T_BOOLEAN : T_NUMBER);
+        }
+
+        if (prop === "toString") {
+            if (expr.args.length !== 0) {
+                throw new SemanticError(`Array.toString() expects 0 arguments, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            constraints.push({ kind: "Printable", type: elemType, node: expr });
+            return ctx.setNodeType(expr, T_STRING);
         }
 
         if (prop === "join") {

@@ -222,9 +222,9 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
             constraints.push({ kind: "RefEquatable", type: aType, node: expr });
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
-        if (prop === "keys") {
+        if (prop === "keys" || prop === "getOwnPropertyNames") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Object.keys() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(`Object.${prop}() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
             }
             const objType = ctx.analyzeExpression(expr.args[0], scope);
             constraints.push({ kind: "ObjectStruct", type: objType, node: expr.args[0] });

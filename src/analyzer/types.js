@@ -25,13 +25,13 @@ export const T_UNDEFINED = Object.freeze({ kind: "Concrete", name: PrimitiveType
 
 export const ARRAY_METHODS = new Set([
     "push", "pop", "shift", "unshift", "reverse", "slice", "indexOf", "includes",
-    "join", "forEach", "map", "filter", "reduce", "some", "every", "sort",
+    "join", "toString", "forEach", "map", "filter", "reduce", "some", "every", "sort",
     "fill", "concat",
 ]);
 
 export const STRING_ONLY_METHODS = new Set([
     "substring", "startsWith", "endsWith", "trim", "toUpperCase", "toLowerCase",
-    "repeat", "split", "replace", "replaceAll", "charCodeAt",
+    "repeat", "split", "replace", "replaceAll", "charCodeAt", "charAt",
 ]);
 
 export const STRING_METHODS = new Set([

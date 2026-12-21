@@ -176,4 +176,13 @@ Line 2\`);
             console.log(vals.map(Math.sqrt));
         `);
     });
+
+    test("String.charAt, Array.toString, and Object.getOwnPropertyNames", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            console.log("charAt:", "hello".charAt(), "hello".charAt(1), "hello".charAt(99) === "", "hello".charAt(-1) === "");
+            console.log("arr str:", [1, 2, 3].toString(), ["a", "b"].toString());
+            const obj = { alpha: 1, beta: 2 };
+            console.log("own names:", Object.getOwnPropertyNames(obj));
+        `);
+    });
 });

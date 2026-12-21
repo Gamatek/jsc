@@ -310,8 +310,8 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             return out;
         }
 
-        if (method === "join") {
-            const sepPtr = expr.args.length === 1 ? emitExpression(expr.args[0]) : internString(",");
+        if (method === "join" || method === "toString") {
+            const sepPtr = method === "join" && expr.args.length === 1 ? emitExpression(expr.args[0]) : internString(",");
             const len = emitLoadArrayLen(arrPtr);
             const dataPtr = emitLoadArrayData(arrPtr);
             const sb = freshTemp("jsb");
