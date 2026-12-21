@@ -176,8 +176,9 @@ export function createStatementParsers(p) {
             if (match(TokenType.LBRACKET)) {
                 computedKey = parseAssignment();
                 expect(TokenType.RBRACKET, "Expected ']' after computed property name");
-                if (computedKey.type === "StringLiteral" || computedKey.type === "NumberLiteral") {
-                    memberName = String(computedKey.value);
+                const folded = p.evalConstPropertyKey(computedKey);
+                if (folded !== null) {
+                    memberName = folded;
                     computedKey = null;
                 } else {
                     memberName = `__computed_${state.nextDestrId++}`;

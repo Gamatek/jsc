@@ -1,3 +1,4 @@
+import { evalConstPropertyKey } from "../../parser.js";
 import {
     PrimitiveType,
     SemanticError,
@@ -313,10 +314,19 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
 
             case "IndexExpr": {
                 const objType = analyzeExpression(expr.object, scope);
+                const resolvedObj = resolve(objType);
+                if (resolvedObj.kind === "Object" || resolvedObj.kind === "Class") {
+                    const constKey = evalConstPropertyKey(expr.index);
+                    if (constKey !== null) {
+                        expr.type = "MemberExpr";
+                        expr.property = constKey;
+                        delete expr.index;
+                        return analyzeExpression(expr, scope);
+                    }
+                }
                 const idxType = analyzeExpression(expr.index, scope);
                 unify(T_NUMBER, idxType, expr.index);
 
-                const resolvedObj = resolve(objType);
                 if (resolvedObj.kind === "Concrete" && resolvedObj.name === PrimitiveType.STRING) {
                     expr.isStringIndex = true;
                     return ctx.setNodeType(expr, T_STRING);

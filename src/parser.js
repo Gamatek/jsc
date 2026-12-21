@@ -19,6 +19,76 @@ export class ParseError extends Error {
  * @param {Array<{ type: string, value: any, line: number, col: number }>} tokens
  * @returns {{ type: "Program", body: Array<object> }}
  */
+export function evalConstKeyValue(node) {
+    if (!node) return { ok: false };
+    switch (node.type) {
+        case "StringLiteral":
+        case "NumberLiteral":
+        case "BooleanLiteral":
+            return { ok: true, value: node.value };
+        case "NullLiteral":
+            return { ok: true, value: null };
+        case "Identifier":
+            if (node.name === "undefined") return { ok: true, value: undefined };
+            if (node.name === "Infinity") return { ok: true, value: Infinity };
+            if (node.name === "NaN") return { ok: true, value: NaN };
+            return { ok: false };
+        case "UnaryExpr": {
+            const arg = evalConstKeyValue(node.argument);
+            if (!arg.ok) return { ok: false };
+            switch (node.operator) {
+                case "-": return { ok: true, value: -arg.value };
+                case "+": return { ok: true, value: +arg.value };
+                case "!": return { ok: true, value: !arg.value };
+                case "~": return { ok: true, value: ~arg.value };
+                case "void": return { ok: true, value: undefined };
+                case "typeof": return { ok: true, value: typeof arg.value };
+                default: return { ok: false };
+            }
+        }
+        case "BinaryExpr": {
+            const left = evalConstKeyValue(node.left);
+            if (!left.ok) return { ok: false };
+            const right = evalConstKeyValue(node.right);
+            if (!right.ok) return { ok: false };
+            switch (node.operator) {
+                case "+": return { ok: true, value: left.value + right.value };
+                case "-": return { ok: true, value: left.value - right.value };
+                case "*": return { ok: true, value: left.value * right.value };
+                case "/": return { ok: true, value: left.value / right.value };
+                case "%": return { ok: true, value: left.value % right.value };
+                case "**": return { ok: true, value: left.value ** right.value };
+                case "<<": return { ok: true, value: left.value << right.value };
+                case ">>": return { ok: true, value: left.value >> right.value };
+                case ">>>": return { ok: true, value: left.value >>> right.value };
+                case "&": return { ok: true, value: left.value & right.value };
+                case "|": return { ok: true, value: left.value | right.value };
+                case "^": return { ok: true, value: left.value ^ right.value };
+                default: return { ok: false };
+            }
+        }
+        case "TemplateLiteral": {
+            let s = "";
+            for (let i = 0; i < node.quasis.length; i++) {
+                s += node.quasis[i];
+                if (i < node.expressions.length) {
+                    const ev = evalConstKeyValue(node.expressions[i]);
+                    if (!ev.ok) return { ok: false };
+                    s += String(ev.value);
+                }
+            }
+            return { ok: true, value: s };
+        }
+        default:
+            return { ok: false };
+    }
+}
+
+export function evalConstPropertyKey(node) {
+    const res = evalConstKeyValue(node);
+    return res.ok ? String(res.value) : null;
+}
+
 export function parse(tokens) {
     const state = { pos: 0, nextDestrId: 0, inAsync: false, fnDepth: 0 };
 
@@ -133,6 +203,7 @@ export function parse(tokens) {
         expectIdentLike,
         withFnContext,
         canStartAwaitExpr,
+        evalConstPropertyKey,
     };
 
     Object.assign(p, createBindingParsers(p));

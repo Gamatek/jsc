@@ -149,4 +149,20 @@ describe("objects", () => {
             console.log(obj.answer, obj.next, obj.next, calls);
         `);
     });
+
+    test("constant-folded computed property keys and static object indexing", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const o = {
+                [1.2]: "A",
+                [1e55]: "B",
+                [-0]: "C",
+                [Infinity]: "D",
+                [-Infinity]: "E",
+                [NaN]: "F",
+                ["x" + "y"]: "G",
+                [\`tpl\`]: "H",
+            };
+            console.log(o["1.2"], o["1e+55"], o[0], o[Infinity], o[-Infinity], o[NaN], o.xy, o["tpl"]);
+        `);
+    });
 });

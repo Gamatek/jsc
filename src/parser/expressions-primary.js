@@ -638,8 +638,9 @@ export function createPrimaryExprParsers(p) {
                 if (match(TokenType.LBRACKET)) {
                     computedKey = parseAssignment();
                     expect(TokenType.RBRACKET, "Expected ']' after computed property name");
-                    if (computedKey.type === "StringLiteral" || computedKey.type === "NumberLiteral") {
-                        key = String(computedKey.value);
+                    const folded = p.evalConstPropertyKey(computedKey);
+                    if (folded !== null) {
+                        key = folded;
                         computedKey = null;
                     } else {
                         key = `__computed_${state.nextDestrId++}`;
