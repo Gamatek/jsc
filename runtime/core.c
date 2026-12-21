@@ -277,7 +277,32 @@ double js_math_tan(double x) { return tan(x); }
 double js_math_log(double x) { return log(x); }
 double js_math_log2(double x) { return log2(x); }
 double js_math_log10(double x) { return log10(x); }
+double js_math_log1p(double x) { return log1p(x); }
 double js_math_exp(double x) { return exp(x); }
+double js_math_expm1(double x) { return expm1(x); }
+double js_math_cbrt(double x) { return cbrt(x); }
+double js_math_asin(double x) { return asin(x); }
+double js_math_acos(double x) { return acos(x); }
+double js_math_atan(double x) { return atan(x); }
+double js_math_sinh(double x) { return sinh(x); }
+double js_math_cosh(double x) { return cosh(x); }
+double js_math_tanh(double x) { return tanh(x); }
+double js_math_asinh(double x) { return asinh(x); }
+double js_math_acosh(double x) { return acosh(x); }
+double js_math_atanh(double x) { return atanh(x); }
+double js_math_fround(double x) { return (double)(float)x; }
+double js_math_clz32(double x) {
+    uint32_t u = (uint32_t)js_to_int32(x);
+    if (u == 0) return 32.0;
+    return (double)__builtin_clz(u);
+}
+double js_math_atan2(double y, double x) { return atan2(y, x); }
+double js_math_hypot(double a, double b) { return hypot(a, b); }
+double js_math_imul(double a, double b) {
+    uint32_t ua = (uint32_t)js_to_int32(a);
+    uint32_t ub = (uint32_t)js_to_int32(b);
+    return (double)(int32_t)(ua * ub);
+}
 
 double js_math_round(double x) {
     if (!isfinite(x) || x == 0.0) return x;

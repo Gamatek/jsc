@@ -46,12 +46,29 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
             emit(`${tmp} = call double @js_math_random()`);
             return tmp;
         }
-        if (m === "pow") {
+        if (m === "pow" || m === "atan2" || m === "imul") {
             const a = emitExpression(expr.args[0]);
             const b = emitExpression(expr.args[1]);
-            const tmp = freshTemp("pow");
-            emit(`${tmp} = call double @js_pow(double ${a}, double ${b})`);
+            const tmp = freshTemp(m);
+            const target = m === "pow" ? "@js_pow" : `@js_math_${m}`;
+            emit(`${tmp} = call double ${target}(double ${a}, double ${b})`);
             return tmp;
+        }
+        if (m === "hypot") {
+            if (expr.args.length === 0) return "0.0";
+            let acc = emitExpression(expr.args[0]);
+            if (expr.args.length === 1) {
+                const tmp = freshTemp("hyp");
+                emit(`${tmp} = call double @llvm.fabs.f64(double ${acc})`);
+                return tmp;
+            }
+            for (let i = 1; i < expr.args.length; i++) {
+                const rhs = emitExpression(expr.args[i]);
+                const next = freshTemp("hyp");
+                emit(`${next} = call double @js_math_hypot(double ${acc}, double ${rhs})`);
+                acc = next;
+            }
+            return acc;
         }
         if (m === "min" || m === "max") {
             let acc = emitExpression(expr.args[0]);

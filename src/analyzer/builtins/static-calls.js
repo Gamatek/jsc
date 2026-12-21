@@ -145,13 +145,20 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
             expr.mathMethod = prop;
             return ctx.setNodeType(expr, T_NUMBER);
         }
-        if (prop === "pow") {
+        if (prop === "pow" || prop === "atan2" || prop === "imul") {
             if (expr.args.length !== 2) {
-                throw new SemanticError(`Math.pow() expects 2 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(`Math.${prop}() expects 2 arguments, got ${expr.args.length}`, expr.line, expr.col);
             }
             unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
             unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
-            expr.mathMethod = "pow";
+            expr.mathMethod = prop;
+            return ctx.setNodeType(expr, T_NUMBER);
+        }
+        if (prop === "hypot") {
+            for (const arg of expr.args) {
+                unify(T_NUMBER, ctx.analyzeExpression(arg, scope), arg);
+            }
+            expr.mathMethod = "hypot";
             return ctx.setNodeType(expr, T_NUMBER);
         }
         if (prop === "min" || prop === "max") {

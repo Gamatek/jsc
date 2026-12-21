@@ -185,4 +185,14 @@ Line 2\`);
             console.log("own names:", Object.getOwnPropertyNames(obj));
         `);
     });
+
+    test("ES6 Math methods (cbrt, trig, hyperbolic, atan2, hypot, imul, clz32, fround)", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            console.log(Math.cbrt(27), Math.clz32(1), Math.clz32(0), Math.imul(2, 3), Math.imul(0xffffffff, 5));
+            console.log(Math.hypot(), Math.hypot(-5), Math.hypot(3, 4), Math.hypot(3, 4, 12));
+            console.log(Math.abs(Math.atan2(1, 1) - Math.PI / 4) < 1e-15, Math.asin(0), Math.acos(1), Math.atan(0));
+            console.log(Math.sinh(0), Math.cosh(0), Math.tanh(0), Math.asinh(0), Math.acosh(1), Math.atanh(0));
+            console.log(Math.expm1(0), Math.log1p(0), Math.fround(1.5));
+        `);
+    });
 });

@@ -61,8 +61,11 @@ export const NUMBER_CONSTANTS = new Map([
 ]);
 
 export const MATH_UNARY_METHODS = new Set([
-    "abs", "floor", "ceil", "round", "trunc", "sqrt",
-    "sin", "cos", "tan", "log", "log2", "log10", "exp", "sign",
+    "abs", "floor", "ceil", "round", "trunc", "sqrt", "cbrt",
+    "sin", "cos", "tan", "asin", "acos", "atan",
+    "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+    "log", "log2", "log10", "log1p", "exp", "expm1",
+    "sign", "fround", "clz32",
 ]);
 
 export function isNullishType(t) {
