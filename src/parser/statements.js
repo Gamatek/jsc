@@ -51,7 +51,7 @@ export function createStatementParsers(p) {
             consumeOptionalSemicolon();
             return { type: "DebuggerStmt", line: tok.line, col: tok.col };
         }
-        if (check(TokenType.IDENT) && peek(1).type === TokenType.COLON) {
+        if (p.isIdentLike() && peek(1).type === TokenType.COLON) {
             const labelTok = advance();
             advance(); // ":"
             const body = parseStatement();
@@ -614,7 +614,7 @@ export function createStatementParsers(p) {
     function parseBreakStmt() {
         const tok = expect(TokenType.BREAK, "Expected 'break'");
         let label = null;
-        if (check(TokenType.IDENT) && peek().line === tok.line) {
+        if (p.isIdentLike() && peek().line === tok.line) {
             label = advance().value;
         }
         consumeOptionalSemicolon();
@@ -624,7 +624,7 @@ export function createStatementParsers(p) {
     function parseContinueStmt() {
         const tok = expect(TokenType.CONTINUE, "Expected 'continue'");
         let label = null;
-        if (check(TokenType.IDENT) && peek().line === tok.line) {
+        if (p.isIdentLike() && peek().line === tok.line) {
             label = advance().value;
         }
         consumeOptionalSemicolon();

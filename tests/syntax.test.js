@@ -388,4 +388,16 @@ describe("syntax & control flow", () => {
             asyncRet().then((v) => console.log("async:", v === undefined));
         `);
     });
+
+    test("await as label identifier outside async scopes", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            let hits = 0;
+            await: {
+                hits++;
+                break await;
+                hits++;
+            }
+            console.log("label hits:", hits);
+        `);
+    });
 });
