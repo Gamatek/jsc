@@ -53,6 +53,9 @@ export function getDiagnosticHint(cleanMsg, err = null) {
     if (/Only relative ES module imports are supported/.test(cleanMsg)) {
         return "use a relative module path starting with './' or '../'";
     }
+    if (/Dynamic computed class member names are not supported yet/.test(cleanMsg)) {
+        return "class member keys must be static identifiers or constant literals (e.g. 'foo' or ['foo'])";
+    }
     if (/^(?:Variable|Function) '(?:Object|Symbol|eval|RegExp|Proxy|Reflect)' is not declared/.test(cleanMsg)) {
         return "this dynamic JavaScript built-in is not supported yet";
     }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { compileSourceToIR } from "../src/compiler.js";
+import { checkFile, compileSourceToIR } from "../src/compiler.js";
 import { bundleEntryFile } from "../src/bundler.js";
 import { formatDiagnostic, formatBuildFailure } from "../src/diagnostic.js";
 
@@ -74,6 +74,73 @@ describe("diagnostics & bundler metadata", () => {
             const ast = bundleEntryFile(entry);
             assert.equal(ast.moduleCount, 2);
             assert.deepEqual(ast.moduleFiles, [helper, entry]);
+        } finally {
+            fs.rmSync(tempDir, { recursive: true, force: true });
+        }
+    });
+
+    test("reports imported module filePath, source, and line on semantic errors", () => {
+        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-diag-mod-"));
+        try {
+            const entry = path.join(tempDir, "index.js");
+            const dep = path.join(tempDir, "decoder.js");
+            const depLines = [
+                ...Array.from({ length: 5 }, (_, i) => `const _unused${i} = ${i};`),
+                "module.exports = class Decoder {",
+                "    [Symbol.for('nodejs.util.inspect.custom')]() {",
+                "        return 'x';",
+                "    }",
+                "};",
+                "",
+            ];
+            fs.writeFileSync(dep, depLines.join("\n"), "utf8");
+            fs.writeFileSync(entry, 'const Decoder = require("./decoder");\nconsole.log(new Decoder());\n', "utf8");
+
+            let caught = null;
+            try {
+                checkFile(entry);
+            } catch (err) {
+                caught = err;
+            }
+            assert.ok(caught);
+            assert.equal(caught.filePath, dep);
+            assert.equal(caught.line, 7);
+            assert.equal(caught.source, depLines.join("\n"));
+
+            const formatted = formatDiagnostic(caught, { colorMode: "never", cwd: tempDir });
+            assert.match(formatted, /^error\[type\]: Dynamic computed class member names are not supported yet/);
+            assert.match(formatted, /--> decoder\.js:7:5/);
+            assert.match(formatted, /\[Symbol\.for\('nodejs\.util\.inspect\.custom'\)\]/);
+            assert.match(formatted, /help: class member keys must be static identifiers or constant literals/);
+        } finally {
+            fs.rmSync(tempDir, { recursive: true, force: true });
+        }
+    });
+
+    test("remaps entry module line numbers on semantic errors after imports", () => {
+        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-diag-entry-"));
+        try {
+            const entry = path.join(tempDir, "main.js");
+            const helper = path.join(tempDir, "helper.js");
+            const helperSrc = "export const a = 1;\nexport const b = 2;\nexport const c = 3;\n";
+            const entrySrc = 'import { a } from "./helper.js";\nconst bad = "x" + a;\n';
+            fs.writeFileSync(helper, helperSrc, "utf8");
+            fs.writeFileSync(entry, entrySrc, "utf8");
+
+            let caught = null;
+            try {
+                checkFile(entry);
+            } catch (err) {
+                caught = err;
+            }
+            assert.ok(caught);
+            assert.equal(caught.filePath, entry);
+            assert.equal(caught.line, 2);
+            assert.equal(caught.source, entrySrc);
+
+            const formatted = formatDiagnostic(caught, { colorMode: "never", cwd: tempDir });
+            assert.match(formatted, /--> main\.js:2:/);
+            assert.match(formatted, /const bad = "x" \+ a;/);
         } finally {
             fs.rmSync(tempDir, { recursive: true, force: true });
         }

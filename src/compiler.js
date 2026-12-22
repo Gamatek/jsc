@@ -9,7 +9,7 @@ import { tokenize } from "./lexer.js";
 import { parse } from "./parser.js";
 import { analyze } from "./analyzer.js";
 import { generateLLVM } from "./codegen.js";
-import { bundleEntryFile } from "./bundler.js";
+import { bundleEntryFile, remapModuleError } from "./bundler.js";
 import { checkBuildCache, getRuntimeCacheDir, writeBuildCache } from "./cache.js";
 import {
     DIRECT_DEFAULT_OPT_LEVEL,
@@ -225,10 +225,12 @@ export function queryAvailableTargets() {
  * @param {string} [options.optLevel]
  */
 function compileFrontend(inputPath, onStage = null) {
+    let sourceMap = null;
     try {
         onStage?.("bundle");
         const t0 = performance.now();
         const ast = bundleEntryFile(inputPath);
+        sourceMap = ast.moduleSourceMap ?? null;
         const bundleMs = performance.now() - t0;
 
         onStage?.("analyze");
@@ -260,10 +262,13 @@ function compileFrontend(inputPath, onStage = null) {
         };
     } catch (err) {
         if (err && typeof err === "object" && !err.source) {
-            try {
-                if (fs.existsSync(inputPath)) err.source = fs.readFileSync(inputPath, "utf8");
-            } catch { /* ignore */ }
-            if (!err.filePath) err.filePath = inputPath;
+            remapModuleError(err, sourceMap);
+            if (!err.source) {
+                try {
+                    if (fs.existsSync(inputPath)) err.source = fs.readFileSync(inputPath, "utf8");
+                } catch { /* ignore */ }
+                if (!err.filePath) err.filePath = inputPath;
+            }
         }
         throw err;
     }

@@ -522,6 +522,48 @@ function renameNode(node, renameMap, shadowed, nsMap = null, modulePath = null) 
     }
 }
 
+function shiftNodeLines(node, lineOffset, seen = new WeakSet()) {
+    if (!node || typeof node !== "object" || seen.has(node)) return node;
+    seen.add(node);
+    if (Array.isArray(node)) {
+        for (const item of node) {
+            shiftNodeLines(item, lineOffset, seen);
+        }
+        return node;
+    }
+    if (typeof node.line === "number" && node.line >= 1) {
+        node.line += lineOffset;
+    }
+    for (const val of Object.values(node)) {
+        if (val && typeof val === "object") {
+            shiftNodeLines(val, lineOffset, seen);
+        }
+    }
+    return node;
+}
+
+/**
+ * Remaps a compiler error's virtual bundled line number back to its originating module.
+ * Mutates `err` in place when a matching module range is found.
+ * @param {Error & { line?: number, filePath?: string, source?: string }} err
+ * @param {Array<{ filePath: string, source: string, startLine: number, endLine: number, lineOffset: number }> | null} sourceMap
+ */
+export function remapModuleError(err, sourceMap) {
+    if (!err || typeof err !== "object" || !Array.isArray(sourceMap)) return;
+    if (typeof err.line !== "number" || err.line < 1) return;
+    const entry = sourceMap.find((m) => err.line >= m.startLine && err.line <= m.endLine);
+    if (!entry) return;
+    err.filePath = entry.filePath;
+    err.source = entry.source;
+    err.line -= entry.lineOffset;
+    if (typeof err.message === "string") {
+        err.message = err.message.replace(
+            /^((?:Lexical|Syntax|Semantic) error \()\d+(:)/,
+            `$1${err.line}$2`
+        );
+    }
+}
+
 /**
  * Loads an entry .js file and recursively links all relative ES module imports
  * into a single unified Program AST in topological execution order.
@@ -559,6 +601,7 @@ export function bundleEntryFile(entryPath) {
         const mod = {
             id: nextModId++,
             absPath,
+            source,
             ast,
             imports: [],
             reExports: [],
@@ -619,8 +662,21 @@ export function bundleEntryFile(entryPath) {
     }
 
     const mergedBody = [];
+    const moduleSourceMap = [];
+    let nextLineOffset = 0;
 
     for (const mod of ordered) {
+        const lineCount = mod.source.split(/\r\n|\r|\n|\u2028|\u2029/).length;
+        const lineOffset = nextLineOffset;
+        moduleSourceMap.push({
+            filePath: mod.absPath,
+            source: mod.source,
+            startLine: lineOffset + 1,
+            endLine: lineOffset + lineCount,
+            lineOffset,
+        });
+        nextLineOffset += lineCount;
+
         const prefix = `__m${mod.id}_`;
         const renameMap = new Map();
         const nsMap = new Map();
@@ -887,8 +943,11 @@ export function bundleEntryFile(entryPath) {
 
         // 5. Alpha-rename all references inside the module's statements
         const emptyShadowed = new Set();
+        const lineSeen = lineOffset > 0 ? new WeakSet() : null;
         for (const stmt of rawStmts) {
-            mergedBody.push(renameNode(stmt, renameMap, emptyShadowed, nsMap, mod.absPath));
+            const renamed = renameNode(stmt, renameMap, emptyShadowed, nsMap, mod.absPath);
+            if (lineOffset > 0) shiftNodeLines(renamed, lineOffset, lineSeen);
+            mergedBody.push(renamed);
         }
     }
 
@@ -897,5 +956,6 @@ export function bundleEntryFile(entryPath) {
         body: mergedBody,
         moduleCount: ordered.length,
         moduleFiles: ordered.map((m) => m.absPath),
+        moduleSourceMap,
     };
 }
