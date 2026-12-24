@@ -32,7 +32,10 @@ export function createEventEmitterType(payloadType) {
 }
 
 export function resolveNodeEventsCallTarget(callee) {
-    if (callee.type === "Identifier" && callee.name.startsWith("__node_events__")) {
+    if (
+        callee.type === "Identifier" &&
+        callee.name.startsWith("__node_events__")
+    ) {
         return callee.name.slice("__node_events__".length);
     }
     if (
@@ -51,7 +54,10 @@ export function tryAnalyzeNodeEventsConstIdent(ctx, expr) {
         if (Object.hasOwn(NODE_EVENTS_CONSTANTS, key)) {
             const c = NODE_EVENTS_CONSTANTS[key];
             expr.builtin = { mod: "events", kind: "const", name: key, meta: c };
-            return ctx.setNodeType(expr, c.type === "number" ? T_NUMBER : T_BOOLEAN);
+            return ctx.setNodeType(
+                expr,
+                c.type === "number" ? T_NUMBER : T_BOOLEAN,
+            );
         }
     }
     return null;
@@ -71,7 +77,10 @@ export function tryAnalyzeNodeEventsConstMember(ctx, expr, objType) {
             name: expr.property,
             meta: c,
         };
-        return ctx.setNodeType(expr, c.type === "number" ? T_NUMBER : T_BOOLEAN);
+        return ctx.setNodeType(
+            expr,
+            c.type === "number" ? T_NUMBER : T_BOOLEAN,
+        );
     }
     return null;
 }
@@ -89,7 +98,10 @@ export function tryAnalyzeNodeEventsNew(ctx, expr) {
             );
         }
         expr.builtin = { mod: "events", kind: "new", name: "EventEmitter" };
-        return ctx.setNodeType(expr, createEventEmitterType(ctx.freshTypeVar()));
+        return ctx.setNodeType(
+            expr,
+            createEventEmitterType(ctx.freshTypeVar()),
+        );
     }
     return null;
 }
@@ -117,7 +129,11 @@ export function tryAnalyzeEventEmitterMethod(ctx, expr, objType, scope) {
                     expr.col,
                 );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             const cbType = ctx.analyzeExpression(expr.args[1], scope);
             const expectedFn = {
                 kind: "Fn",
@@ -135,7 +151,11 @@ export function tryAnalyzeEventEmitterMethod(ctx, expr, objType, scope) {
                     expr.col,
                 );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             const pType = ctx.analyzeExpression(expr.args[1], scope);
             unify(payloadType, pType, expr.args[1]);
             return ctx.setNodeType(expr, T_BOOLEAN);
@@ -149,7 +169,11 @@ export function tryAnalyzeEventEmitterMethod(ctx, expr, objType, scope) {
                 );
             }
             if (expr.args.length === 1) {
-                unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+                unify(
+                    T_STRING,
+                    ctx.analyzeExpression(expr.args[0], scope),
+                    expr.args[0],
+                );
             }
             return ctx.setNodeType(expr, objType);
         case "listenerCount":
@@ -160,7 +184,11 @@ export function tryAnalyzeEventEmitterMethod(ctx, expr, objType, scope) {
                     expr.col,
                 );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_NUMBER);
         case "eventNames":
             if (expr.args.length !== 0) {
@@ -179,7 +207,11 @@ export function tryAnalyzeEventEmitterMethod(ctx, expr, objType, scope) {
                     expr.col,
                 );
             }
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, objType);
         case "getMaxListeners":
             if (expr.args.length !== 0) {
@@ -220,7 +252,11 @@ export function tryAnalyzeNodeEventsCall(ctx, expr, scope) {
                     expr.args[0].col,
                 );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
             return ctx.setNodeType(expr, T_NUMBER);
         }
         case "getMaxListeners": {
@@ -249,7 +285,11 @@ export function tryAnalyzeNodeEventsCall(ctx, expr, scope) {
                     expr.col,
                 );
             }
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             const et = resolve(ctx.analyzeExpression(expr.args[1], scope));
             if (et.kind !== "Opaque" || et.name !== "EventEmitter") {
                 throw new SemanticError(
@@ -276,7 +316,11 @@ export function tryAnalyzeNodeEventsCall(ctx, expr, scope) {
                     expr.args[0].col,
                 );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
             const prom = { kind: "Promise", value: et.typeArgs[0] };
             ctx.trackedPromises.push(prom);
             return ctx.setNodeType(expr, prom);

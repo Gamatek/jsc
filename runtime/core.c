@@ -64,6 +64,31 @@ void *js_alloc(int64_t size) {
     return js_alloc_slow(size);
 }
 
+void *js_xmalloc(size_t size) {
+    void *ptr = malloc(size > 0 ? size : 1);
+    if (ptr == NULL) {
+        fputs("Fatal: out of memory in js_xmalloc\n", stderr);
+        exit(1);
+    }
+    return ptr;
+}
+
+void *js_xrealloc(void *ptr, size_t size) {
+    void *next = realloc(ptr, size > 0 ? size : 1);
+    if (next == NULL) {
+        fputs("Fatal: out of memory in js_xrealloc\n", stderr);
+        exit(1);
+    }
+    return next;
+}
+
+int js_hex_val(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
 size_t js_i64_to_buf(int64_t val, char *buf) {
     if (val == 0) {
         buf[0] = '0';

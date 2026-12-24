@@ -152,10 +152,7 @@ describe("node:fs built-in module", () => {
                 "enoent: true",
                 "",
             ].join("\n");
-            assert.equal(
-                nativeRes.stdout.replace(/\r\n/g, "\n"),
-                expected,
-            );
+            assert.equal(nativeRes.stdout.replace(/\r\n/g, "\n"), expected);
         } finally {
             cleanupTempDir(tempDir);
         }
@@ -164,7 +161,9 @@ describe("node:fs built-in module", () => {
     test("supports CommonJS require('node:fs') and destructuring", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-fs-cjs-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-fs-cjs-"),
+        );
         try {
             const target = path.join(tempDir, "note.txt").replace(/\\/g, "/");
             const mainFile = path.join(tempDir, "main.cjs");

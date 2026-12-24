@@ -1,9 +1,10 @@
 import {
+    BUILTIN_ERROR_NAMES,
     PrimitiveType,
     SemanticError,
     T_UNDEFINED,
     T_VOID,
-    checkAssignable,
+    analyzeFixedArgs,
     finalizeType,
     formatType,
     isNullishType,
@@ -15,19 +16,10 @@ import {
     unify,
 } from "./types.js";
 
-const ERROR_NAMES = new Set([
-    "Error",
-    "TypeError",
-    "ReferenceError",
-    "SyntaxError",
-    "RangeError",
-    "EvalError",
-    "URIError",
-]);
-
 function isPrintableType(t) {
     const r = resolve(t);
     if (r.kind === "Concrete") return r.name !== PrimitiveType.VOID;
+    if (r.kind === "Opaque") return true;
     if (r.kind === "Nullable") {
         const inner = resolve(r.inner);
         return (
@@ -118,43 +110,17 @@ function trySolveDeferredConstraint(ctx, c, allowOpenObjects) {
                     expr.col,
                 );
             }
-            const expectedMax = mInfo.params.length - 1;
-            if (argTypes.length > expectedMax) {
-                throw new SemanticError(
-                    `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${argTypes.length}`,
-                    expr.line,
-                    expr.col,
-                );
-            }
-            const defaultArgNodes = [];
-            for (let i = argTypes.length; i < expectedMax; i++) {
-                if (mInfo.paramDefaults[i + 1] === null) {
-                    throw new SemanticError(
-                        `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${argTypes.length}`,
-                        expr.line,
-                        expr.col,
-                    );
-                }
-                defaultArgNodes.push(mInfo.paramDefaults[i + 1]);
-            }
-            for (let i = 0; i < argTypes.length; i++) {
-                const resolvedArg = resolve(argTypes[i]);
-                if (
-                    resolvedArg.kind === "Concrete" &&
-                    resolvedArg.name === PrimitiveType.VOID
-                ) {
-                    throw new SemanticError(
-                        `Cannot pass 'void' as argument ${i + 1} to '${mInfo.name}'`,
-                        expr.args[i].line,
-                        expr.args[i].col,
-                    );
-                }
-                checkAssignable(
-                    mInfo.rawParamTypes[i + 1],
-                    argTypes[i],
-                    expr.args[i],
-                );
-            }
+            const defaultArgNodes = analyzeFixedArgs(
+                ctx,
+                `Method '${mInfo.name}'`,
+                mInfo.rawParamTypes,
+                mInfo.paramDefaults,
+                expr.args,
+                1,
+                null,
+                expr,
+                { argTypes, checkNonVoid: true, nonVoidLabel: mInfo.name },
+            );
             unify(mInfo.rawReturnType, retType, expr);
             expr.classMethodInfo = mInfo;
             expr.classReceiver = expr.callee.object;
@@ -287,7 +253,8 @@ function trySolveDeferredConstraint(ctx, c, allowOpenObjects) {
         const src = resolve(c.srcType);
         const dst = resolve(c.dstType);
         if (src.kind === "TypeVar") return false;
-        if (src.kind === "Object" && src.open && !allowOpenObjects) return false;
+        if (src.kind === "Object" && src.open && !allowOpenObjects)
+            return false;
         if (src.kind === "Object" && dst.kind === "Object") {
             const excluded = new Set(c.excludedKeys);
             for (const [k, v] of src.fields.entries()) {
@@ -501,7 +468,9 @@ export function finalizeAnalysis(ctx) {
                         lookupClassGetter(resolved.classInfo, constKey) !==
                             null;
                 } else {
-                    expr.inRuntimeKeys = [...resolved.classInfo.ownFields.keys()];
+                    expr.inRuntimeKeys = [
+                        ...resolved.classInfo.ownFields.keys(),
+                    ];
                 }
                 continue;
             }
@@ -599,7 +568,7 @@ export function finalizeAnalysis(ctx) {
                 continue;
             }
 
-            if (ERROR_NAMES.has(targetName)) {
+            if (BUILTIN_ERROR_NAMES.has(targetName)) {
                 if (inner.kind === "Object" && inner.fields.has("name")) {
                     const nameType = resolve(inner.fields.get("name"));
                     if (

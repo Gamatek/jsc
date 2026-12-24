@@ -78,6 +78,39 @@ function countLines(text) {
     return count;
 }
 
+function makeRuntimeTempPath(dir, name) {
+    return path.join(
+        dir,
+        `${name}.${process.pid}.${Math.random().toString(36).slice(2)}.o`,
+    );
+}
+
+function finishRuntimeObject(name, tmpObj, objPath, res) {
+    if (res.error) throw res.error;
+    if (res.status !== 0) {
+        try {
+            fs.rmSync(tmpObj, { force: true });
+        } catch {
+            /* ignore */
+        }
+        throw new Error(
+            `Runtime compile failed (${name}.c):\n${(res.stderr || res.stdout || "").trim()}`,
+        );
+    }
+    try {
+        fs.renameSync(tmpObj, objPath);
+    } catch {
+        try {
+            fs.rmSync(tmpObj, { force: true });
+        } catch {
+            /* ignore */
+        }
+        if (!fs.existsSync(objPath)) {
+            throw new Error(`Failed to cache runtime object '${objPath}'`);
+        }
+    }
+}
+
 function ensureRuntimeObjectsSync(
     toolchain,
     runtimeSources,
@@ -88,48 +121,20 @@ function ensureRuntimeObjectsSync(
     const dir = path.join(runtimeCacheDir, runtimeKey);
     fs.mkdirSync(dir, { recursive: true });
 
-    const objPaths = [];
-    for (const src of runtimeSources) {
+    return runtimeSources.map((src) => {
         const name = path.parse(src).name;
         const objPath = path.join(dir, `${name}.o`);
         if (!fs.existsSync(objPath)) {
-            const tmpObj = path.join(
-                dir,
-                `${name}.${process.pid}.${Math.random().toString(36).slice(2)}.o`,
-            );
+            const tmpObj = makeRuntimeTempPath(dir, name);
             const res = spawnSync(
                 toolchain.command,
                 [...compileFlags, "-c", src, "-o", tmpObj],
                 { encoding: "utf8" },
             );
-            if (res.error) throw res.error;
-            if (res.status !== 0) {
-                try {
-                    fs.rmSync(tmpObj, { force: true });
-                } catch {
-                    /* ignore */
-                }
-                throw new Error(
-                    `Runtime compile failed (${name}.c):\n${(res.stderr || res.stdout || "").trim()}`,
-                );
-            }
-            try {
-                fs.renameSync(tmpObj, objPath);
-            } catch {
-                try {
-                    fs.rmSync(tmpObj, { force: true });
-                } catch {
-                    /* ignore */
-                }
-                if (!fs.existsSync(objPath))
-                    throw new Error(
-                        `Failed to cache runtime object '${objPath}'`,
-                    );
-            }
+            finishRuntimeObject(name, tmpObj, objPath, res);
         }
-        objPaths.push(objPath);
-    }
-    return objPaths;
+        return objPath;
+    });
 }
 
 async function ensureRuntimeObjectsAsync(
@@ -150,10 +155,7 @@ async function ensureRuntimeObjectsAsync(
             const objPath = objPaths[i];
             if (fs.existsSync(objPath)) return;
             const name = path.parse(src).name;
-            const tmpObj = path.join(
-                dir,
-                `${name}.${process.pid}.${Math.random().toString(36).slice(2)}.o`,
-            );
+            const tmpObj = makeRuntimeTempPath(dir, name);
             const res = await runCommandAsync(toolchain.command, [
                 ...compileFlags,
                 "-c",
@@ -161,29 +163,7 @@ async function ensureRuntimeObjectsAsync(
                 "-o",
                 tmpObj,
             ]);
-            if (res.status !== 0) {
-                try {
-                    fs.rmSync(tmpObj, { force: true });
-                } catch {
-                    /* ignore */
-                }
-                throw new Error(
-                    `Runtime compile failed (${name}.c):\n${(res.stderr || res.stdout || "").trim()}`,
-                );
-            }
-            try {
-                fs.renameSync(tmpObj, objPath);
-            } catch {
-                try {
-                    fs.rmSync(tmpObj, { force: true });
-                } catch {
-                    /* ignore */
-                }
-                if (!fs.existsSync(objPath))
-                    throw new Error(
-                        `Failed to cache runtime object '${objPath}'`,
-                    );
-            }
+            finishRuntimeObject(name, tmpObj, objPath, res);
         }),
     );
     return objPaths;
@@ -485,39 +465,42 @@ export function checkFile(inputPath) {
     };
 }
 
-export function compileFile({
-    inputPath,
-    outputPath = null,
-    target = null,
-    emitIR = false,
-    keepIR = false,
-    strip = false,
-    optLevel = DIRECT_DEFAULT_OPT_LEVEL,
-    nativeCpu = false,
-    fastInt = false,
-    noCache = false,
-    onStage = null,
-}) {
-    const tStart = performance.now();
+function prepareCompileRun(opts, tStart) {
+    const {
+        inputPath,
+        outputPath,
+        target,
+        emitIR,
+        keepIR,
+        strip,
+        optLevel,
+        nativeCpu,
+        fastInt,
+        noCache,
+        onStage,
+    } = opts;
 
     if (emitIR) {
         const fe = compileFrontend(inputPath, onStage, { fastInt });
         return {
-            ir: fe.ir,
-            irBytes: fe.irBytes,
-            irLines: fe.irLines,
-            moduleCount: fe.moduleCount,
-            moduleFiles: fe.moduleFiles,
-            strip,
-            cached: false,
-            outputPath: null,
-            toolchain: null,
-            timings: {
-                bundleMs: fe.bundleMs,
-                analyzeMs: fe.analyzeMs,
-                codegenMs: fe.codegenMs,
-                linkMs: 0,
-                totalMs: performance.now() - tStart,
+            done: true,
+            result: {
+                ir: fe.ir,
+                irBytes: fe.irBytes,
+                irLines: fe.irLines,
+                moduleCount: fe.moduleCount,
+                moduleFiles: fe.moduleFiles,
+                strip,
+                cached: false,
+                outputPath: null,
+                toolchain: null,
+                timings: {
+                    bundleMs: fe.bundleMs,
+                    analyzeMs: fe.analyzeMs,
+                    codegenMs: fe.codegenMs,
+                    linkMs: 0,
+                    totalMs: performance.now() - tStart,
+                },
             },
         };
     }
@@ -546,13 +529,16 @@ export function compileFile({
         });
         if (hit) {
             return {
-                ...hit,
-                timings: {
-                    bundleMs: 0,
-                    analyzeMs: 0,
-                    codegenMs: 0,
-                    linkMs: 0,
-                    totalMs: performance.now() - tStart,
+                done: true,
+                result: {
+                    ...hit,
+                    timings: {
+                        bundleMs: 0,
+                        analyzeMs: 0,
+                        codegenMs: 0,
+                        linkMs: 0,
+                        totalMs: performance.now() - tStart,
+                    },
                 },
             };
         }
@@ -566,18 +552,109 @@ export function compileFile({
         ? `${path.resolve(be.finalOutput)}.ll`
         : path.join(tempDir, "module.ll");
 
+    const neededSet = new Set(fe.runtimeFiles);
+    const selectedRuntimeSources = be.runtimeSources.filter((src) =>
+        neededSet.has(path.basename(src)),
+    );
+
+    return {
+        done: false,
+        be,
+        fe,
+        tempDir,
+        irFilePath,
+        selectedRuntimeSources,
+    };
+}
+
+function finalizeCompileResult(opts, run, result, linkMs, tStart) {
+    const { inputPath, keepIR, strip, optLevel, nativeCpu, fastInt, noCache } =
+        opts;
+    const { be, fe, irFilePath } = run;
+
+    if (result.error) throw result.error;
+    if (result.status !== 0) {
+        const details = (result.stderr || result.stdout || "").trim();
+        throw new Error(
+            `Compilation failed (${be.toolchain.command}):\n${details}`,
+        );
+    }
+
+    const binaryBytes = fs.statSync(be.finalOutput).size;
+    if (!noCache) {
+        writeBuildCache({
+            entryPath: inputPath,
+            outputPath: be.finalOutput,
+            moduleFiles: fe.moduleFiles,
+            moduleCount: fe.moduleCount,
+            binaryBytes,
+            irBytes: fe.irBytes,
+            irLines: fe.irLines,
+            toolchainKind: be.toolchain.kind,
+            toolchainVersion: be.toolchainVersion,
+            optLevel,
+            strip,
+            target: be.resolvedTarget,
+            nativeCpu,
+            fastInt,
+            runtimeKey: be.runtimeKey,
+        });
+    }
+    return {
+        ir: fe.ir,
+        irBytes: fe.irBytes,
+        irLines: fe.irLines,
+        irPath: keepIR ? irFilePath : null,
+        moduleCount: fe.moduleCount,
+        moduleFiles: fe.moduleFiles,
+        strip,
+        cached: false,
+        binaryBytes,
+        outputPath: be.finalOutput,
+        toolchain: be.toolchain.kind,
+        optLevel,
+        target: be.resolvedTarget,
+        timings: {
+            bundleMs: fe.bundleMs,
+            analyzeMs: fe.analyzeMs,
+            codegenMs: fe.codegenMs,
+            linkMs,
+            totalMs: performance.now() - tStart,
+        },
+    };
+}
+
+function normalizeCompileOptions(raw) {
+    return {
+        inputPath: raw.inputPath,
+        outputPath: raw.outputPath ?? null,
+        target: raw.target ?? null,
+        emitIR: raw.emitIR ?? false,
+        keepIR: raw.keepIR ?? false,
+        strip: raw.strip ?? false,
+        optLevel: raw.optLevel ?? DIRECT_DEFAULT_OPT_LEVEL,
+        nativeCpu: raw.nativeCpu ?? false,
+        fastInt: raw.fastInt ?? false,
+        noCache: raw.noCache ?? false,
+        onStage: raw.onStage ?? null,
+    };
+}
+
+export function compileFile(rawOpts) {
+    const opts = normalizeCompileOptions(rawOpts);
+    const tStart = performance.now();
+    const run = prepareCompileRun(opts, tStart);
+    if (run.done) return run.result;
+
+    const { be, fe, tempDir, irFilePath, selectedRuntimeSources } = run;
     try {
         fs.writeFileSync(irFilePath, fe.ir, "utf8");
-        onStage?.("link", {
+        opts.onStage?.("link", {
             linkLabel: be.linkLabel,
             toolchain: be.toolchain.kind,
         });
 
         const tLink = performance.now();
-        const neededSet = new Set(fe.runtimeFiles);
-        const selectedRuntimeSources = be.runtimeSources.filter((src) =>
-            neededSet.has(path.basename(src)),
-        );
         const runtimeObjs = ensureRuntimeObjectsSync(
             be.toolchain,
             selectedRuntimeSources,
@@ -597,157 +674,29 @@ export function compileFile({
             encoding: "utf8",
         });
         const linkMs = performance.now() - tLink;
-
-        if (result.error) throw result.error;
-        if (result.status !== 0) {
-            const details = (result.stderr || result.stdout || "").trim();
-            throw new Error(
-                `Compilation failed (${be.toolchain.command}):\n${details}`,
-            );
-        }
-
-        const binaryBytes = fs.statSync(be.finalOutput).size;
-        if (!noCache) {
-            writeBuildCache({
-                entryPath: inputPath,
-                outputPath: be.finalOutput,
-                moduleFiles: fe.moduleFiles,
-                moduleCount: fe.moduleCount,
-                binaryBytes,
-                irBytes: fe.irBytes,
-                irLines: fe.irLines,
-                toolchainKind: be.toolchain.kind,
-                toolchainVersion: be.toolchainVersion,
-                optLevel,
-                strip,
-                target: be.resolvedTarget,
-                nativeCpu,
-                fastInt,
-                runtimeKey: be.runtimeKey,
-            });
-        }
-        return {
-            ir: fe.ir,
-            irBytes: fe.irBytes,
-            irLines: fe.irLines,
-            irPath: keepIR ? irFilePath : null,
-            moduleCount: fe.moduleCount,
-            moduleFiles: fe.moduleFiles,
-            strip,
-            cached: false,
-            binaryBytes,
-            outputPath: be.finalOutput,
-            toolchain: be.toolchain.kind,
-            optLevel,
-            target: be.resolvedTarget,
-            timings: {
-                bundleMs: fe.bundleMs,
-                analyzeMs: fe.analyzeMs,
-                codegenMs: fe.codegenMs,
-                linkMs,
-                totalMs: performance.now() - tStart,
-            },
-        };
+        return finalizeCompileResult(opts, run, result, linkMs, tStart);
     } finally {
-        if (!keepIR) {
+        if (!opts.keepIR) {
             fs.rmSync(tempDir, { recursive: true, force: true });
         }
     }
 }
 
-export async function compileFileAsync({
-    inputPath,
-    outputPath = null,
-    target = null,
-    emitIR = false,
-    keepIR = false,
-    strip = false,
-    optLevel = DIRECT_DEFAULT_OPT_LEVEL,
-    nativeCpu = false,
-    fastInt = false,
-    noCache = false,
-    onStage = null,
-}) {
+export async function compileFileAsync(rawOpts) {
+    const opts = normalizeCompileOptions(rawOpts);
     const tStart = performance.now();
+    const run = prepareCompileRun(opts, tStart);
+    if (run.done) return run.result;
 
-    if (emitIR) {
-        const fe = compileFrontend(inputPath, onStage, { fastInt });
-        return {
-            ir: fe.ir,
-            irBytes: fe.irBytes,
-            irLines: fe.irLines,
-            moduleCount: fe.moduleCount,
-            moduleFiles: fe.moduleFiles,
-            strip,
-            cached: false,
-            outputPath: null,
-            toolchain: null,
-            timings: {
-                bundleMs: fe.bundleMs,
-                analyzeMs: fe.analyzeMs,
-                codegenMs: fe.codegenMs,
-                linkMs: 0,
-                totalMs: performance.now() - tStart,
-            },
-        };
-    }
-
-    const be = prepareBackend({
-        inputPath,
-        outputPath,
-        target,
-        strip,
-        optLevel,
-        nativeCpu,
-    });
-    if (!noCache && fs.existsSync(inputPath)) {
-        const hit = checkBuildCache({
-            entryPath: inputPath,
-            outputPath: be.finalOutput,
-            keepIR,
-            toolchainKind: be.toolchain.kind,
-            toolchainVersion: be.toolchainVersion,
-            optLevel,
-            strip,
-            target: be.resolvedTarget,
-            nativeCpu,
-            fastInt,
-            runtimeKey: be.runtimeKey,
-        });
-        if (hit) {
-            return {
-                ...hit,
-                timings: {
-                    bundleMs: 0,
-                    analyzeMs: 0,
-                    codegenMs: 0,
-                    linkMs: 0,
-                    totalMs: performance.now() - tStart,
-                },
-            };
-        }
-    }
-
-    const fe = compileFrontend(inputPath, onStage, { fastInt });
-    const tempDir = keepIR
-        ? path.dirname(path.resolve(be.finalOutput))
-        : fs.mkdtempSync(path.join(os.tmpdir(), "jsc-"));
-    const irFilePath = keepIR
-        ? `${path.resolve(be.finalOutput)}.ll`
-        : path.join(tempDir, "module.ll");
-
+    const { be, fe, tempDir, irFilePath, selectedRuntimeSources } = run;
     try {
         fs.writeFileSync(irFilePath, fe.ir, "utf8");
-        onStage?.("link", {
+        opts.onStage?.("link", {
             linkLabel: be.linkLabel,
             toolchain: be.toolchain.kind,
         });
 
         const tLink = performance.now();
-        const neededSet = new Set(fe.runtimeFiles);
-        const selectedRuntimeSources = be.runtimeSources.filter((src) =>
-            neededSet.has(path.basename(src)),
-        );
         const runtimeObjs = await ensureRuntimeObjectsAsync(
             be.toolchain,
             selectedRuntimeSources,
@@ -765,58 +714,9 @@ export async function compileFileAsync({
         ];
         const result = await runCommandAsync(be.toolchain.command, args);
         const linkMs = performance.now() - tLink;
-
-        if (result.status !== 0) {
-            const details = (result.stderr || result.stdout || "").trim();
-            throw new Error(
-                `Compilation failed (${be.toolchain.command}):\n${details}`,
-            );
-        }
-
-        const binaryBytes = fs.statSync(be.finalOutput).size;
-        if (!noCache) {
-            writeBuildCache({
-                entryPath: inputPath,
-                outputPath: be.finalOutput,
-                moduleFiles: fe.moduleFiles,
-                moduleCount: fe.moduleCount,
-                binaryBytes,
-                irBytes: fe.irBytes,
-                irLines: fe.irLines,
-                toolchainKind: be.toolchain.kind,
-                toolchainVersion: be.toolchainVersion,
-                optLevel,
-                strip,
-                target: be.resolvedTarget,
-                nativeCpu,
-                fastInt,
-                runtimeKey: be.runtimeKey,
-            });
-        }
-        return {
-            ir: fe.ir,
-            irBytes: fe.irBytes,
-            irLines: fe.irLines,
-            irPath: keepIR ? irFilePath : null,
-            moduleCount: fe.moduleCount,
-            moduleFiles: fe.moduleFiles,
-            strip,
-            cached: false,
-            binaryBytes,
-            outputPath: be.finalOutput,
-            toolchain: be.toolchain.kind,
-            optLevel,
-            target: be.resolvedTarget,
-            timings: {
-                bundleMs: fe.bundleMs,
-                analyzeMs: fe.analyzeMs,
-                codegenMs: fe.codegenMs,
-                linkMs,
-                totalMs: performance.now() - tStart,
-            },
-        };
+        return finalizeCompileResult(opts, run, result, linkMs, tStart);
     } finally {
-        if (!keepIR) {
+        if (!opts.keepIR) {
             fs.rmSync(tempDir, { recursive: true, force: true });
         }
     }

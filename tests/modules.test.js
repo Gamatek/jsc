@@ -433,7 +433,12 @@ describe("ES modules", () => {
             );
 
             // Scoped package with conditional exports
-            const pkgScoped = path.join(tempDir, "node_modules", "@acme", "math");
+            const pkgScoped = path.join(
+                tempDir,
+                "node_modules",
+                "@acme",
+                "math",
+            );
             fs.mkdirSync(pkgScoped, { recursive: true });
             fs.writeFileSync(
                 path.join(pkgScoped, "package.json"),
@@ -494,13 +499,21 @@ describe("ES modules", () => {
 
             // Node built-ins report a clear ModuleError
             const builtinFile = path.join(tempDir, "builtin.js");
-            fs.writeFileSync(builtinFile, 'import crypto from "node:crypto";\n', "utf8");
+            fs.writeFileSync(
+                builtinFile,
+                'import crypto from "node:crypto";\n',
+                "utf8",
+            );
             assert.throws(
                 () => bundleEntryFile(builtinFile),
                 /Node\.js built-in module 'node:crypto' is not supported yet/,
             );
             const bareBuiltinFile = path.join(tempDir, "bare-builtin.js");
-            fs.writeFileSync(bareBuiltinFile, 'import http from "http";\n', "utf8");
+            fs.writeFileSync(
+                bareBuiltinFile,
+                'import http from "http";\n',
+                "utf8",
+            );
             assert.throws(
                 () => bundleEntryFile(bareBuiltinFile),
                 /Node\.js built-in module 'http' is not supported yet/,

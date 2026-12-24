@@ -90,7 +90,9 @@ export function emitBuiltinNodeOs(fn, expr) {
             }
             const prioI32 = freshTemp("ospriov");
             emit(`${prioI32} = fptosi double ${prioD} to i32`);
-            emit(`call void @js_os_set_priority(i32 ${pidI32}, i32 ${prioI32})`);
+            emit(
+                `call void @js_os_set_priority(i32 ${pidI32}, i32 ${prioI32})`,
+            );
             return null;
         }
         case "userInfo": {
@@ -101,7 +103,9 @@ export function emitBuiltinNodeOs(fn, expr) {
                 const val = freshTemp(`ui_${key}`);
                 const dptr = freshTemp(`uid_${key}`);
                 emit(`${val} = call double @${cFn}()`);
-                emit(`${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+                emit(
+                    `${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+                );
                 emit(`store double ${val}, ptr ${dptr}, align 8`);
             };
             const setStr = (key, cFn) => {
@@ -109,7 +113,9 @@ export function emitBuiltinNodeOs(fn, expr) {
                 const val = freshTemp(`ui_${key}`);
                 const dptr = freshTemp(`uid_${key}`);
                 emit(`${val} = call ptr @${cFn}()`);
-                emit(`${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+                emit(
+                    `${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+                );
                 emit(`store ptr ${val}, ptr ${dptr}, align 8`);
             };
             setNum("uid", "js_os_uid");
@@ -125,10 +131,14 @@ export function emitBuiltinNodeOs(fn, expr) {
             const len = emitLoadArrayLen(rawArr);
             const rawData = emitLoadArrayData(rawArr);
             const outArr = freshTemp("cpus_out");
-            emit(`${outArr} = call ptr @js_array_new(i64 8, i64 ${Math.max(4, 1)})`);
+            emit(
+                `${outArr} = call ptr @js_array_new(i64 8, i64 ${Math.max(4, 1)})`,
+            );
 
             const cpuLayout = getObjectLayout(expr.inferredType.elem);
-            const timesLayout = getObjectLayout(expr.inferredType.elem.fields.get("times"));
+            const timesLayout = getObjectLayout(
+                expr.inferredType.elem.fields.get("times"),
+            );
             const idxPtr = emitAlloca(freshName("cidx"), "string");
             emit(`store i64 0, ptr ${idxPtr}, align 8`);
 
@@ -146,7 +156,9 @@ export function emitBuiltinNodeOs(fn, expr) {
             emitLabel(bodyL);
             const rslot = freshTemp("crp");
             const raw = freshTemp("cr");
-            emit(`${rslot} = getelementptr inbounds ptr, ptr ${rawData}, i64 ${i}`);
+            emit(
+                `${rslot} = getelementptr inbounds ptr, ptr ${rawData}, i64 ${i}`,
+            );
             emit(`${raw} = load ptr, ptr ${rslot}, align 8`);
 
             const timesObj = emitInlineAlloc(timesLayout.totalSize);
@@ -155,7 +167,9 @@ export function emitBuiltinNodeOs(fn, expr) {
                 const val = freshTemp(`cf_${key}`);
                 const dptr = freshTemp(`cfd_${key}`);
                 emit(`${val} = call double @${cFn}(ptr ${raw})`);
-                emit(`${dptr} = getelementptr inbounds i8, ptr ${base}, i64 ${info.offset}`);
+                emit(
+                    `${dptr} = getelementptr inbounds i8, ptr ${base}, i64 ${info.offset}`,
+                );
                 emit(`store double ${val}, ptr ${dptr}, align 8`);
             };
             storeNum(timesObj, timesLayout, "user", "js_os_cpu_user");
@@ -169,12 +183,16 @@ export function emitBuiltinNodeOs(fn, expr) {
             const mVal = freshTemp("cmod");
             const mPtr = freshTemp("cmodp");
             emit(`${mVal} = call ptr @js_os_cpu_model(ptr ${raw})`);
-            emit(`${mPtr} = getelementptr inbounds i8, ptr ${cpuObj}, i64 ${mInfo.offset}`);
+            emit(
+                `${mPtr} = getelementptr inbounds i8, ptr ${cpuObj}, i64 ${mInfo.offset}`,
+            );
             emit(`store ptr ${mVal}, ptr ${mPtr}, align 8`);
             storeNum(cpuObj, cpuLayout, "speed", "js_os_cpu_speed");
             const tInfo = cpuLayout.fieldMap.get("times");
             const tPtr = freshTemp("ctp");
-            emit(`${tPtr} = getelementptr inbounds i8, ptr ${cpuObj}, i64 ${tInfo.offset}`);
+            emit(
+                `${tPtr} = getelementptr inbounds i8, ptr ${cpuObj}, i64 ${tInfo.offset}`,
+            );
             emit(`store ptr ${timesObj}, ptr ${tPtr}, align 8`);
 
             const outSlot = emitInlinePushSlot(outArr, expr.inferredType.elem);
@@ -218,7 +236,9 @@ export function emitBuiltinNodeOs(fn, expr) {
             emitLabel(bodyL);
             const rslot = freshTemp("nirp");
             const raw = freshTemp("nir");
-            emit(`${rslot} = getelementptr inbounds ptr, ptr ${rawData}, i64 ${i}`);
+            emit(
+                `${rslot} = getelementptr inbounds ptr, ptr ${rawData}, i64 ${i}`,
+            );
             emit(`${raw} = load ptr, ptr ${rslot}, align 8`);
 
             const name = freshTemp("niname");
@@ -226,7 +246,9 @@ export function emitBuiltinNodeOs(fn, expr) {
             const keyBits = freshTemp("nikey");
             emit(`${keyBits} = ptrtoint ptr ${name} to i64`);
             const hasKey = freshTemp("nihas");
-            emit(`${hasKey} = call i1 @js_map_has(ptr ${mapPtr}, i64 ${keyBits})`);
+            emit(
+                `${hasKey} = call i1 @js_map_has(ptr ${mapPtr}, i64 ${keyBits})`,
+            );
             const bucketPtr = emitAlloca(freshName("nibkt"), "string");
             emit(`br i1 ${hasKey}, label %${haveArrL}, label %${initArrL}`);
 
@@ -234,7 +256,9 @@ export function emitBuiltinNodeOs(fn, expr) {
             const newArr = freshTemp("niarr");
             emit(`${newArr} = call ptr @js_array_new(i64 8, i64 4)`);
             const setSlot = freshTemp("niset");
-            emit(`${setSlot} = call ptr @js_map_set_slot(ptr ${mapPtr}, i64 ${keyBits})`);
+            emit(
+                `${setSlot} = call ptr @js_map_set_slot(ptr ${mapPtr}, i64 ${keyBits})`,
+            );
             emit(`store ptr ${newArr}, ptr ${setSlot}, align 8`);
             emit(`store ptr ${newArr}, ptr ${bucketPtr}, align 8`);
             emit(`br label %${pushL}`);
@@ -242,7 +266,9 @@ export function emitBuiltinNodeOs(fn, expr) {
             emitLabel(haveArrL);
             const getSlot = freshTemp("niget");
             const existingArr = freshTemp("niearr");
-            emit(`${getSlot} = call ptr @js_map_get_slot(ptr ${mapPtr}, i64 ${keyBits})`);
+            emit(
+                `${getSlot} = call ptr @js_map_get_slot(ptr ${mapPtr}, i64 ${keyBits})`,
+            );
             emit(`${existingArr} = load ptr, ptr ${getSlot}, align 8`);
             emit(`store ptr ${existingArr}, ptr ${bucketPtr}, align 8`);
             emit(`br label %${pushL}`);
@@ -254,7 +280,9 @@ export function emitBuiltinNodeOs(fn, expr) {
                 const val = freshTemp(`nif_${key}`);
                 const dptr = freshTemp(`nifd_${key}`);
                 emit(`${val} = call ptr @${cFn}(ptr ${raw})`);
-                emit(`${dptr} = getelementptr inbounds i8, ptr ${niObj}, i64 ${info.offset}`);
+                emit(
+                    `${dptr} = getelementptr inbounds i8, ptr ${niObj}, i64 ${info.offset}`,
+                );
                 emit(`store ptr ${val}, ptr ${dptr}, align 8`);
             };
             storeStr("address", "js_os_ni_address");
@@ -266,12 +294,17 @@ export function emitBuiltinNodeOs(fn, expr) {
             const intVal = freshTemp("niint");
             const intPtr = freshTemp("niintp");
             emit(`${intVal} = call i1 @js_os_ni_internal(ptr ${raw})`);
-            emit(`${intPtr} = getelementptr inbounds i8, ptr ${niObj}, i64 ${intInfo.offset}`);
+            emit(
+                `${intPtr} = getelementptr inbounds i8, ptr ${niObj}, i64 ${intInfo.offset}`,
+            );
             emit(`store i1 ${intVal}, ptr ${intPtr}, align 1`);
 
             const targetArr = freshTemp("nitarr");
             emit(`${targetArr} = load ptr, ptr ${bucketPtr}, align 8`);
-            const outSlot = emitInlinePushSlot(targetArr, expr.inferredType.val.elem);
+            const outSlot = emitInlinePushSlot(
+                targetArr,
+                expr.inferredType.val.elem,
+            );
             emit(`store ptr ${niObj}, ptr ${outSlot}, align 8`);
 
             const next = freshTemp("ninext");

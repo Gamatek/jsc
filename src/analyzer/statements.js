@@ -15,7 +15,7 @@ import {
     resolve,
     unify,
 } from "./types.js";
-import { registerClass } from "./hoist.js";
+import { createFnInfo, registerClass } from "./hoist.js";
 
 export function createStatementAnalyzer(ctx) {
     const {
@@ -100,68 +100,19 @@ export function createStatementAnalyzer(ctx) {
     function hoistNestedFunctions(stmts, scope) {
         for (const stmt of stmts) {
             if (stmt.type !== "FunctionDecl") continue;
-            const seenParams = new Set();
-            const paramTypes = [];
-            const allParamNames = [...stmt.params];
-            const allDefaults = [
-                ...(stmt.paramDefaults ?? stmt.params.map(() => null)),
-            ];
-            for (const paramName of stmt.params) {
-                if (seenParams.has(paramName)) {
-                    throw new SemanticError(
-                        `Duplicate parameter '${paramName}' in function '${stmt.name}'`,
-                        stmt.line,
-                        stmt.col,
-                    );
-                }
-                seenParams.add(paramName);
-                paramTypes.push(ctx.freshTypeVar());
-            }
-            let restElemType = null;
-            if (stmt.restParam) {
-                if (seenParams.has(stmt.restParam)) {
-                    throw new SemanticError(
-                        `Duplicate parameter '${stmt.restParam}' in function '${stmt.name}'`,
-                        stmt.line,
-                        stmt.col,
-                    );
-                }
-                restElemType = ctx.freshTypeVar();
-                allParamNames.push(stmt.restParam);
-                allDefaults.push(null);
-                paramTypes.push({ kind: "Array", elem: restElemType });
-            }
-
             const lambdaId = ctx.nextLambdaId++;
-            const innerRet = ctx.freshTypeVar();
-            const isAsync = Boolean(stmt.isAsync);
-            const rawRet = isAsync
-                ? { kind: "Promise", value: innerRet }
-                : innerRet;
-            if (isAsync) trackedPromises.push(rawRet);
-
-            const fnInfo = {
+            const fnInfo = createFnInfo(ctx, {
                 name: stmt.name,
                 llvmName: `js_lambda_${lambdaId}`,
-                params: allParamNames,
-                fixedParamCount: stmt.params.length,
-                restParam: stmt.restParam ?? null,
-                isSyntheticArgsRest: Boolean(stmt.isSyntheticArgsRest),
-                restElemType,
-                paramDefaults: allDefaults,
-                rawParamTypes: paramTypes,
-                rawInnerReturnType: innerRet,
-                rawReturnType: rawRet,
-                isAsync,
-                hasValueReturn: false,
-                paramSymbols: [],
-                captures: [],
-                captureSet: new Set(),
-                paramTypes: null,
-                returnType: null,
-                innerReturnType: null,
+                params: stmt.params,
+                paramDefaults: stmt.paramDefaults,
+                restParam: stmt.restParam,
+                isSyntheticArgsRest: stmt.isSyntheticArgsRest,
+                isAsync: stmt.isAsync,
+                validateDupParams: true,
+                dupErrorContext: `function '${stmt.name}'`,
                 node: stmt,
-            };
+            });
 
             lambdas.push(fnInfo);
             const fnType = {
@@ -410,7 +361,11 @@ export function createStatementAnalyzer(ctx) {
                 if (superM.hasValueReturn || mInfo.hasValueReturn) {
                     superM.hasValueReturn = true;
                     mInfo.hasValueReturn = true;
-                    unify(superM.rawReturnType, mInfo.rawReturnType, mInfo.node);
+                    unify(
+                        superM.rawReturnType,
+                        mInfo.rawReturnType,
+                        mInfo.node,
+                    );
                 }
             }
             for (const [gName, gInfo] of classInfo.getters.entries()) {
@@ -420,7 +375,11 @@ export function createStatementAnalyzer(ctx) {
                 if (superG.hasValueReturn || gInfo.hasValueReturn) {
                     superG.hasValueReturn = true;
                     gInfo.hasValueReturn = true;
-                    unify(superG.rawReturnType, gInfo.rawReturnType, gInfo.node);
+                    unify(
+                        superG.rawReturnType,
+                        gInfo.rawReturnType,
+                        gInfo.node,
+                    );
                 }
             }
             for (const [sName, sInfo] of classInfo.setters.entries()) {
@@ -565,7 +524,11 @@ export function createStatementAnalyzer(ctx) {
                                     stmt,
                                 );
                             } else {
-                                checkAssignable(existing.rawType, initType, stmt);
+                                checkAssignable(
+                                    existing.rawType,
+                                    initType,
+                                    stmt,
+                                );
                             }
                         } else {
                             checkAssignable(existing.rawType, initType, stmt);

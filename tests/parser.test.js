@@ -83,3 +83,17 @@ test("throws ParseError when const has no initializer", () => {
 test("throws ParseError on invalid assignment target", () => {
     assert.throws(() => parseSource("10 = 20;"), ParseError);
 });
+
+test("enforces strict ASI between statements on the same line", () => {
+    assert.throws(() => parseSource("let a = 1 let b = 2"), ParseError);
+    assert.throws(() => parseSource("const x = 1 return x"), ParseError);
+
+    const astNewline = parseSource("let a = 1\nlet b = 2");
+    assert.equal(astNewline.body.length, 2);
+
+    const astBlock = parseSource("{ let a = 1 }");
+    assert.equal(astBlock.body[0].body.length, 1);
+
+    const astDoWhile = parseSource("do {} while (false) let x = 1");
+    assert.equal(astDoWhile.body.length, 2);
+});

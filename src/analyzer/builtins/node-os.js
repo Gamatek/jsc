@@ -208,7 +208,10 @@ export function tryAnalyzeNodeOsCall(ctx, expr, scope) {
 
         case "cpus":
             reqArgs(0, 0);
-            return ctx.setNodeType(expr, { kind: "Array", elem: createCpuType() });
+            return ctx.setNodeType(expr, {
+                kind: "Array",
+                elem: createCpuType(),
+            });
 
         case "networkInterfaces":
             reqArgs(0, 0);
@@ -221,7 +224,11 @@ export function tryAnalyzeNodeOsCall(ctx, expr, scope) {
         case "getPriority":
             reqArgs(0, 1);
             if (expr.args.length === 1) {
-                unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+                unify(
+                    T_NUMBER,
+                    ctx.analyzeExpression(expr.args[0], scope),
+                    expr.args[0],
+                );
             }
             return ctx.setNodeType(expr, T_NUMBER);
 

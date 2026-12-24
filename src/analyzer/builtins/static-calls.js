@@ -1,4 +1,5 @@
 import {
+    BUILTIN_ERROR_NAMES,
     MATH_UNARY_METHODS,
     PrimitiveType,
     SemanticError,
@@ -122,13 +123,7 @@ export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
     }
 
     if (
-        (expr.className === "Error" ||
-            expr.className === "TypeError" ||
-            expr.className === "ReferenceError" ||
-            expr.className === "SyntaxError" ||
-            expr.className === "RangeError" ||
-            expr.className === "EvalError" ||
-            expr.className === "URIError") &&
+        BUILTIN_ERROR_NAMES.has(expr.className) &&
         !classes.has(expr.className)
     ) {
         if (expr.args.length > 1) {

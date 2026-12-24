@@ -5,13 +5,103 @@ import {
     safeLlvmMember,
 } from "./types.js";
 
+export function createFnInfo(
+    ctx,
+    {
+        name,
+        llvmName,
+        params = [],
+        paramDefaults = null,
+        restParam = null,
+        isSyntheticArgsRest = false,
+        isAsync = false,
+        hasThis = false,
+        thisType = null,
+        fixedReturnType = null,
+        validateDupParams = false,
+        dupErrorContext = null,
+        node,
+        extra = null,
+    },
+) {
+    const allParamNames = hasThis ? ["this"] : [];
+    const allDefaults = hasThis ? [null] : [];
+    const rawParamTypes = hasThis ? [thisType] : [];
+    const rawDefaults = paramDefaults ?? params.map(() => null);
+
+    const seenParams = validateDupParams ? new Set() : null;
+    for (let i = 0; i < params.length; i++) {
+        const paramName = params[i];
+        if (seenParams) {
+            if (seenParams.has(paramName)) {
+                throw new SemanticError(
+                    `Duplicate parameter '${paramName}' in ${dupErrorContext}`,
+                    node.line,
+                    node.col,
+                );
+            }
+            seenParams.add(paramName);
+        }
+        allParamNames.push(paramName);
+        allDefaults.push(rawDefaults[i] ?? null);
+        rawParamTypes.push(ctx.freshTypeVar());
+    }
+
+    let restElemType = null;
+    if (restParam) {
+        if (seenParams && seenParams.has(restParam)) {
+            throw new SemanticError(
+                `Duplicate parameter '${restParam}' in ${dupErrorContext}`,
+                node.line,
+                node.col,
+            );
+        }
+        restElemType = ctx.freshTypeVar();
+        allParamNames.push(restParam);
+        allDefaults.push(null);
+        rawParamTypes.push({ kind: "Array", elem: restElemType });
+    }
+
+    const asyncFlag = Boolean(isAsync);
+    const rawInnerReturnType = fixedReturnType ?? ctx.freshTypeVar();
+    const rawReturnType = asyncFlag
+        ? { kind: "Promise", value: rawInnerReturnType }
+        : rawInnerReturnType;
+    if (asyncFlag) ctx.trackedPromises.push(rawReturnType);
+
+    const fnInfo = {
+        name,
+        llvmName,
+        params: allParamNames,
+        fixedParamCount: hasThis ? params.length + 1 : params.length,
+        restParam: restParam ?? null,
+        isSyntheticArgsRest: Boolean(isSyntheticArgsRest),
+        restElemType,
+        paramDefaults: allDefaults,
+        rawParamTypes,
+        rawInnerReturnType,
+        rawReturnType,
+        isAsync: asyncFlag,
+        hasValueReturn: false,
+        paramSymbols: [],
+        captures: [],
+        captureSet: new Set(),
+        paramTypes: null,
+        returnType: null,
+        innerReturnType: null,
+        node,
+    };
+    if (extra) Object.assign(fnInfo, extra);
+    return fnInfo;
+}
+
 export function registerClass(
     ctx,
     stmt,
     internalName = stmt.name,
     isExpression = false,
 ) {
-    const { classes, classMethods, trackedPromises } = ctx;
+    const { classes, classMethods } = ctx;
     const safeCls = safeLlvmIdent(internalName);
     const displayName = stmt.displayName ?? stmt.name ?? "<anonymous>";
 
@@ -69,29 +159,17 @@ export function registerClass(
         col: stmt.col,
     };
 
-    const ctorParamTypes = [classInfo.instanceType];
-    for (let i = 0; i < ctorNode.params.length; i++) {
-        ctorParamTypes.push(ctx.freshTypeVar());
-    }
-
-    classInfo.constructorInfo = {
+    classInfo.constructorInfo = createFnInfo(ctx, {
         name: `${displayName}.constructor`,
         llvmName: `js_cls_${safeCls}_ctor`,
-        params: ["this", ...ctorNode.params],
-        paramDefaults: [null, ...ctorNode.paramDefaults],
-        rawParamTypes: ctorParamTypes,
-        rawReturnType: T_VOID,
-        hasValueReturn: false,
-        paramSymbols: [],
-        captures: [],
-        captureSet: new Set(),
-        paramTypes: null,
-        returnType: null,
-        isMethod: true,
-        isConstructor: true,
-        classInfo,
+        params: ctorNode.params,
+        paramDefaults: ctorNode.paramDefaults,
+        hasThis: true,
+        thisType: classInfo.instanceType,
+        fixedReturnType: T_VOID,
         node: ctorNode,
-    };
+        extra: { isMethod: true, isConstructor: true, classInfo },
+    });
     classMethods.push(classInfo.constructorInfo);
 
     const replaceClassMember = (map, key, newInfo) => {
@@ -105,177 +183,101 @@ export function registerClass(
     };
 
     for (const mNode of stmt.methods) {
-        const mParamTypes = [classInfo.instanceType];
-        for (let i = 0; i < mNode.params.length; i++) {
-            mParamTypes.push(ctx.freshTypeVar());
-        }
-        const mInnerRet = ctx.freshTypeVar();
-        const mIsAsync = Boolean(mNode.isAsync);
-        const mRawRet = mIsAsync
-            ? { kind: "Promise", value: mInnerRet }
-            : mInnerRet;
-        if (mIsAsync) trackedPromises.push(mRawRet);
-        const mInfo = {
+        const mInfo = createFnInfo(ctx, {
             name: `${displayName}.${mNode.name}`,
-            methodName: mNode.name,
             llvmName: `js_cls_${safeCls}_${safeLlvmMember(mNode.name)}`,
-            params: ["this", ...mNode.params],
-            paramDefaults: [null, ...mNode.paramDefaults],
-            rawParamTypes: mParamTypes,
-            rawInnerReturnType: mInnerRet,
-            rawReturnType: mRawRet,
-            isAsync: mIsAsync,
-            hasValueReturn: false,
-            paramSymbols: [],
-            captures: [],
-            captureSet: new Set(),
-            paramTypes: null,
-            returnType: null,
-            innerReturnType: null,
-            isMethod: true,
-            isConstructor: false,
-            classInfo,
+            params: mNode.params,
+            paramDefaults: mNode.paramDefaults,
+            isAsync: mNode.isAsync,
+            hasThis: true,
+            thisType: classInfo.instanceType,
             node: mNode,
-        };
+            extra: {
+                methodName: mNode.name,
+                isMethod: true,
+                isConstructor: false,
+                classInfo,
+            },
+        });
         replaceClassMember(classInfo.methods, mNode.name, mInfo);
     }
 
     for (const mNode of stmt.staticMethods ?? []) {
-        const mParamTypes = mNode.params.map(() => ctx.freshTypeVar());
-        const mInnerRet = ctx.freshTypeVar();
-        const mIsAsync = Boolean(mNode.isAsync);
-        const mRawRet = mIsAsync
-            ? { kind: "Promise", value: mInnerRet }
-            : mInnerRet;
-        if (mIsAsync) trackedPromises.push(mRawRet);
-        const mInfo = {
+        const mInfo = createFnInfo(ctx, {
             name: `${displayName}.${mNode.name}`,
-            methodName: mNode.name,
             llvmName: `js_cls_${safeCls}_s_${safeLlvmMember(mNode.name)}`,
-            params: [...mNode.params],
-            paramDefaults: [...mNode.paramDefaults],
-            rawParamTypes: mParamTypes,
-            rawInnerReturnType: mInnerRet,
-            rawReturnType: mRawRet,
-            isAsync: mIsAsync,
-            isStatic: true,
-            hasValueReturn: false,
-            paramSymbols: [],
-            captures: [],
-            captureSet: new Set(),
-            paramTypes: null,
-            returnType: null,
-            innerReturnType: null,
-            isMethod: true,
-            isConstructor: false,
-            classInfo,
+            params: mNode.params,
+            paramDefaults: mNode.paramDefaults,
+            isAsync: mNode.isAsync,
             node: mNode,
-        };
+            extra: {
+                methodName: mNode.name,
+                isStatic: true,
+                isMethod: true,
+                isConstructor: false,
+                classInfo,
+            },
+        });
         replaceClassMember(classInfo.staticMethods, mNode.name, mInfo);
     }
 
     for (const gNode of stmt.getters ?? []) {
-        const gInfo = {
+        const gInfo = createFnInfo(ctx, {
             name: `${displayName}.get ${gNode.name}`,
             llvmName: `js_cls_${safeCls}_get_${safeLlvmMember(gNode.name)}`,
-            params: ["this"],
-            paramDefaults: [null],
-            rawParamTypes: [classInfo.instanceType],
-            rawInnerReturnType: ctx.freshTypeVar(),
-            rawReturnType: ctx.freshTypeVar(),
-            isAsync: false,
-            hasValueReturn: false,
-            paramSymbols: [],
-            captures: [],
-            captureSet: new Set(),
-            paramTypes: null,
-            returnType: null,
-            innerReturnType: null,
-            isMethod: true,
-            isConstructor: false,
-            classInfo,
+            hasThis: true,
+            thisType: classInfo.instanceType,
             node: gNode,
-        };
+            extra: { isMethod: true, isConstructor: false, classInfo },
+        });
         replaceClassMember(classInfo.getters, gNode.name, gInfo);
     }
 
     for (const sNode of stmt.setters ?? []) {
-        const sInfo = {
+        const sInfo = createFnInfo(ctx, {
             name: `${displayName}.set ${sNode.name}`,
             llvmName: `js_cls_${safeCls}_set_${safeLlvmMember(sNode.name)}`,
-            params: ["this", ...sNode.params],
-            paramDefaults: [null, ...sNode.paramDefaults],
-            rawParamTypes: [
-                classInfo.instanceType,
-                ...sNode.params.map(() => ctx.freshTypeVar()),
-            ],
-            rawInnerReturnType: T_VOID,
-            rawReturnType: T_VOID,
-            isAsync: false,
-            hasValueReturn: false,
-            paramSymbols: [],
-            captures: [],
-            captureSet: new Set(),
-            paramTypes: null,
-            returnType: null,
-            innerReturnType: null,
-            isMethod: true,
-            isConstructor: false,
-            classInfo,
+            params: sNode.params,
+            paramDefaults: sNode.paramDefaults,
+            hasThis: true,
+            thisType: classInfo.instanceType,
+            fixedReturnType: T_VOID,
             node: sNode,
-        };
+            extra: { isMethod: true, isConstructor: false, classInfo },
+        });
         replaceClassMember(classInfo.setters, sNode.name, sInfo);
     }
 
     for (const gNode of stmt.staticGetters ?? []) {
-        const gInfo = {
+        const gInfo = createFnInfo(ctx, {
             name: `${displayName}.static get ${gNode.name}`,
             llvmName: `js_cls_${safeCls}_sget_${safeLlvmMember(gNode.name)}`,
-            params: [],
-            paramDefaults: [],
-            rawParamTypes: [],
-            rawInnerReturnType: ctx.freshTypeVar(),
-            rawReturnType: ctx.freshTypeVar(),
-            isAsync: false,
-            isStatic: true,
-            hasValueReturn: false,
-            paramSymbols: [],
-            captures: [],
-            captureSet: new Set(),
-            paramTypes: null,
-            returnType: null,
-            innerReturnType: null,
-            isMethod: true,
-            isConstructor: false,
-            classInfo,
             node: gNode,
-        };
+            extra: {
+                isStatic: true,
+                isMethod: true,
+                isConstructor: false,
+                classInfo,
+            },
+        });
         replaceClassMember(classInfo.staticGetters, gNode.name, gInfo);
     }
 
     for (const sNode of stmt.staticSetters ?? []) {
-        const sInfo = {
+        const sInfo = createFnInfo(ctx, {
             name: `${displayName}.static set ${sNode.name}`,
             llvmName: `js_cls_${safeCls}_sset_${safeLlvmMember(sNode.name)}`,
-            params: [...sNode.params],
-            paramDefaults: [...sNode.paramDefaults],
-            rawParamTypes: sNode.params.map(() => ctx.freshTypeVar()),
-            rawInnerReturnType: T_VOID,
-            rawReturnType: T_VOID,
-            isAsync: false,
-            isStatic: true,
-            hasValueReturn: false,
-            paramSymbols: [],
-            captures: [],
-            captureSet: new Set(),
-            paramTypes: null,
-            returnType: null,
-            innerReturnType: null,
-            isMethod: true,
-            isConstructor: false,
-            classInfo,
+            params: sNode.params,
+            paramDefaults: sNode.paramDefaults,
+            fixedReturnType: T_VOID,
             node: sNode,
-        };
+            extra: {
+                isStatic: true,
+                isMethod: true,
+                isConstructor: false,
+                classInfo,
+            },
+        });
         replaceClassMember(classInfo.staticSetters, sNode.name, sInfo);
     }
 
@@ -285,7 +287,7 @@ export function registerClass(
 }
 
 export function hoistTopLevel(ctx, ast) {
-    const { classes, functions, trackedPromises } = ctx;
+    const { classes, functions } = ctx;
 
     const topLevelStmts = ast.body.map((s) =>
         s.type === "ExportDecl" && s.declaration ? s.declaration : s,
@@ -344,66 +346,18 @@ export function hoistTopLevel(ctx, ast) {
                 );
             }
 
-            const seenParams = new Set();
-            const paramTypes = [];
-            const allParamNames = [...stmt.params];
-            const allDefaults = [
-                ...(stmt.paramDefaults ?? stmt.params.map(() => null)),
-            ];
-            for (const paramName of stmt.params) {
-                if (seenParams.has(paramName)) {
-                    throw new SemanticError(
-                        `Duplicate parameter '${paramName}' in function '${stmt.name}'`,
-                        stmt.line,
-                        stmt.col,
-                    );
-                }
-                seenParams.add(paramName);
-                paramTypes.push(ctx.freshTypeVar());
-            }
-            let restElemType = null;
-            if (stmt.restParam) {
-                if (seenParams.has(stmt.restParam)) {
-                    throw new SemanticError(
-                        `Duplicate parameter '${stmt.restParam}' in function '${stmt.name}'`,
-                        stmt.line,
-                        stmt.col,
-                    );
-                }
-                restElemType = ctx.freshTypeVar();
-                allParamNames.push(stmt.restParam);
-                allDefaults.push(null);
-                paramTypes.push({ kind: "Array", elem: restElemType });
-            }
-
-            const innerRet = ctx.freshTypeVar();
-            const isAsync = Boolean(stmt.isAsync);
-            const rawRet = isAsync
-                ? { kind: "Promise", value: innerRet }
-                : innerRet;
-            if (isAsync) trackedPromises.push(rawRet);
-            const fnInfo = {
+            const fnInfo = createFnInfo(ctx, {
                 name: stmt.name,
                 llvmName: `js_fn_${safeLlvmIdent(stmt.name)}`,
-                params: allParamNames,
-                fixedParamCount: stmt.params.length,
-                restParam: stmt.restParam ?? null,
-                isSyntheticArgsRest: Boolean(stmt.isSyntheticArgsRest),
-                restElemType,
-                paramDefaults: allDefaults,
-                rawParamTypes: paramTypes,
-                rawInnerReturnType: innerRet,
-                rawReturnType: rawRet,
-                isAsync,
-                hasValueReturn: false,
-                paramSymbols: [],
-                captures: [],
-                captureSet: new Set(),
-                paramTypes: null,
-                returnType: null,
-                innerReturnType: null,
+                params: stmt.params,
+                paramDefaults: stmt.paramDefaults,
+                restParam: stmt.restParam,
+                isSyntheticArgsRest: stmt.isSyntheticArgsRest,
+                isAsync: stmt.isAsync,
+                validateDupParams: true,
+                dupErrorContext: `function '${stmt.name}'`,
                 node: stmt,
-            };
+            });
 
             functions.set(stmt.name, fnInfo);
             stmt.fnInfo = fnInfo;

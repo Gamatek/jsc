@@ -43,24 +43,40 @@ function createPathPartsType() {
 export function resolveNodePathCallTarget(callee) {
     if (callee.type === "Identifier") {
         if (callee.name.startsWith("__node_path__")) {
-            return { method: callee.name.slice("__node_path__".length), mode: -1 };
+            return {
+                method: callee.name.slice("__node_path__".length),
+                mode: -1,
+            };
         }
         if (callee.name.startsWith("__node_path_posix__")) {
-            return { method: callee.name.slice("__node_path_posix__".length), mode: 0 };
+            return {
+                method: callee.name.slice("__node_path_posix__".length),
+                mode: 0,
+            };
         }
         if (callee.name.startsWith("__node_path_win32__")) {
-            return { method: callee.name.slice("__node_path_win32__".length), mode: 1 };
+            return {
+                method: callee.name.slice("__node_path_win32__".length),
+                mode: 1,
+            };
         }
         return null;
     }
     if (callee.type === "MemberExpr") {
         const obj = callee.object;
         if (obj.type === "Identifier") {
-            if (obj.name === "__node_path") return { method: callee.property, mode: -1 };
-            if (obj.name === "__node_path_posix" || obj.name === "__node_path__posix") {
+            if (obj.name === "__node_path")
+                return { method: callee.property, mode: -1 };
+            if (
+                obj.name === "__node_path_posix" ||
+                obj.name === "__node_path__posix"
+            ) {
                 return { method: callee.property, mode: 0 };
             }
-            if (obj.name === "__node_path_win32" || obj.name === "__node_path__win32") {
+            if (
+                obj.name === "__node_path_win32" ||
+                obj.name === "__node_path__win32"
+            ) {
                 return { method: callee.property, mode: 1 };
             }
         }
@@ -69,8 +85,10 @@ export function resolveNodePathCallTarget(callee) {
             obj.object.type === "Identifier" &&
             obj.object.name === "__node_path"
         ) {
-            if (obj.property === "posix") return { method: callee.property, mode: 0 };
-            if (obj.property === "win32") return { method: callee.property, mode: 1 };
+            if (obj.property === "posix")
+                return { method: callee.property, mode: 0 };
+            if (obj.property === "win32")
+                return { method: callee.property, mode: 1 };
         }
     }
     return null;
@@ -84,8 +102,16 @@ export function tryAnalyzeNodePathConstMember(ctx, expr, objType) {
     let mode = null;
     if (obj.type === "Identifier") {
         if (obj.name === "__node_path") mode = -1;
-        else if (obj.name === "__node_path_posix" || obj.name === "__node_path__posix") mode = 0;
-        else if (obj.name === "__node_path_win32" || obj.name === "__node_path__win32") mode = 1;
+        else if (
+            obj.name === "__node_path_posix" ||
+            obj.name === "__node_path__posix"
+        )
+            mode = 0;
+        else if (
+            obj.name === "__node_path_win32" ||
+            obj.name === "__node_path__win32"
+        )
+            mode = 1;
     } else if (
         obj.type === "MemberExpr" &&
         obj.object.type === "Identifier" &&

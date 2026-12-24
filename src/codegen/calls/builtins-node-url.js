@@ -11,7 +11,9 @@ function emitBuildUrlObj(emit, freshTemp, emitInlineAlloc, raw, objType) {
         const val = freshTemp(`u_${key}`);
         const dptr = freshTemp(`ud_${key}`);
         emit(`${val} = call ptr @${getter}(ptr ${raw})`);
-        emit(`${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+        emit(
+            `${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+        );
         emit(`store ptr ${val}, ptr ${dptr}, align 8`);
     };
     copyStr("href", "js_url_href");
@@ -34,24 +36,40 @@ function loadObjStrField(emit, freshTemp, internString, objPtr, objType, key) {
     const info = layout.fieldMap.get(key);
     const fp = freshTemp(`uf_${key}`);
     const fv = freshTemp(`ufv_${key}`);
-    emit(`${fp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+    emit(
+        `${fp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+    );
     emit(`${fv} = load ptr, ptr ${fp}, align 8`);
     return fv;
 }
 
 export function emitBuiltinUrlNew(fn, expr, meta = {}) {
-    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
+    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } =
+        fn;
     const input = emitExpression(expr.args[0]);
     let base = internString("");
     if (expr.args.length === 2) {
         const bVal = emitExpression(expr.args[1]);
         base = meta.baseIsObj
-            ? loadObjStrField(emit, freshTemp, internString, bVal, expr.args[1].inferredType, "href")
+            ? loadObjStrField(
+                  emit,
+                  freshTemp,
+                  internString,
+                  bVal,
+                  expr.args[1].inferredType,
+                  "href",
+              )
             : bVal;
     }
     const raw = freshTemp("url_raw");
     emit(`${raw} = call ptr @js_url_parse(ptr ${input}, ptr ${base})`);
-    return emitBuildUrlObj(emit, freshTemp, emitInlineAlloc, raw, expr.inferredType);
+    return emitBuildUrlObj(
+        emit,
+        freshTemp,
+        emitInlineAlloc,
+        raw,
+        expr.inferredType,
+    );
 }
 
 export function emitBuiltinUspNew(fn, expr) {
@@ -79,7 +97,9 @@ function emitBuiltinUspMethod(fn, expr, m) {
             emit(`${raw} = call ptr @js_usp_get(ptr ${recv}, ptr ${k})`);
             emit(`${isNull} = icmp eq ptr ${raw}, null`);
             emit(`${tag} = select i1 ${isNull}, i8 0, i8 1`);
-            emit(`${v1} = insertvalue { i8, ptr } zeroinitializer, i8 ${tag}, 0`);
+            emit(
+                `${v1} = insertvalue { i8, ptr } zeroinitializer, i8 ${tag}, 0`,
+            );
             emit(`${v2} = insertvalue { i8, ptr } ${v1}, ptr ${raw}, 1`);
             return v2;
         }
@@ -123,7 +143,9 @@ export function emitBuiltinLegacyUrlNew(fn, expr) {
     const empty = internString("");
     for (const info of layout.fieldMap.values()) {
         const dp = freshTemp("lu");
-        emit(`${dp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+        emit(
+            `${dp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+        );
         emit(`store ptr ${empty}, ptr ${dp}, align 8`);
     }
     return objPtr;
@@ -141,16 +163,23 @@ export function emitBuiltinUrlPatNew(fn, expr, meta = {}) {
             const info = layout.fieldMap.get(k);
             const fp = freshTemp(`upf_${k}`);
             const fv = freshTemp(`upv_${k}`);
-            emit(`${fp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+            emit(
+                `${fp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+            );
             emit(`${fv} = load ptr, ptr ${fp}, align 8`);
             return fv;
         };
         const raw = freshTemp("urlpat");
-        emit(`${raw} = call ptr @js_urlpat_new(ptr ${f("protocol")}, ptr ${f("hostname")}, ptr ${f("port")}, ptr ${f("pathname")}, ptr ${f("search")}, ptr ${f("hash")})`);
+        emit(
+            `${raw} = call ptr @js_urlpat_new(ptr ${f("protocol")}, ptr ${f("hostname")}, ptr ${f("port")}, ptr ${f("pathname")}, ptr ${f("search")}, ptr ${f("hash")})`,
+        );
         return raw;
     }
     const s = emitExpression(expr.args[0]);
-    const base = expr.args.length === 2 ? emitExpression(expr.args[1]) : internString("");
+    const base =
+        expr.args.length === 2
+            ? emitExpression(expr.args[1])
+            : internString("");
     const parsed = freshTemp("up_u");
     emit(`${parsed} = call ptr @js_url_parse(ptr ${s}, ptr ${base})`);
     const pn = freshTemp("up_pn");
@@ -166,14 +195,17 @@ export function emitBuiltinUrlPatNew(fn, expr, meta = {}) {
     emit(`${sc} = call ptr @js_url_search(ptr ${parsed})`);
     emit(`${h} = call ptr @js_url_hash(ptr ${parsed})`);
     const raw = freshTemp("urlpat");
-    emit(`${raw} = call ptr @js_urlpat_new(ptr ${pr}, ptr ${hn}, ptr ${pt}, ptr ${pn}, ptr ${sc}, ptr ${h})`);
+    emit(
+        `${raw} = call ptr @js_urlpat_new(ptr ${pr}, ptr ${hn}, ptr ${pt}, ptr ${pn}, ptr ${sc}, ptr ${h})`,
+    );
     return raw;
 }
 
 export function emitBuiltinNodeUrl(fn, expr) {
     const b = expr.builtin;
     if (!b || b.mod !== "url") return NODE_URL_UNHANDLED;
-    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
+    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } =
+        fn;
     const meta = b.meta ?? {};
 
     if (b.kind === "prop" && b.name === "usp.size") {
@@ -186,7 +218,8 @@ export function emitBuiltinNodeUrl(fn, expr) {
         if (b.name === "URL") return emitBuiltinUrlNew(fn, expr, meta);
         if (b.name === "URLSearchParams") return emitBuiltinUspNew(fn, expr);
         if (b.name === "Url") return emitBuiltinLegacyUrlNew(fn, expr);
-        if (b.name === "URLPattern") return emitBuiltinUrlPatNew(fn, expr, meta);
+        if (b.name === "URLPattern")
+            return emitBuiltinUrlPatNew(fn, expr, meta);
         return NODE_URL_UNHANDLED;
     }
     if (b.kind === "method") {
@@ -215,7 +248,14 @@ export function emitBuiltinNodeUrl(fn, expr) {
         case "fileURLToPath": {
             const arg = emitExpression(expr.args[0]);
             const href = meta.urlArgIsObj
-                ? loadObjStrField(emit, freshTemp, internString, arg, expr.args[0].inferredType, "href")
+                ? loadObjStrField(
+                      emit,
+                      freshTemp,
+                      internString,
+                      arg,
+                      expr.args[0].inferredType,
+                      "href",
+                  )
                 : arg;
             const tmp = freshTemp("f2p");
             emit(`${tmp} = call ptr @js_url_file_url_to_path(ptr ${href})`);
@@ -224,7 +264,14 @@ export function emitBuiltinNodeUrl(fn, expr) {
         case "fileURLToPathBuffer": {
             const arg = emitExpression(expr.args[0]);
             const href = meta.urlArgIsObj
-                ? loadObjStrField(emit, freshTemp, internString, arg, expr.args[0].inferredType, "href")
+                ? loadObjStrField(
+                      emit,
+                      freshTemp,
+                      internString,
+                      arg,
+                      expr.args[0].inferredType,
+                      "href",
+                  )
                 : arg;
             const pathStr = freshTemp("f2pb_s");
             const buf = freshTemp("f2pb");
@@ -236,7 +283,13 @@ export function emitBuiltinNodeUrl(fn, expr) {
             const p = emitExpression(expr.args[0]);
             const raw = freshTemp("p2u_raw");
             emit(`${raw} = call ptr @js_url_path_to_file_url(ptr ${p})`);
-            return emitBuildUrlObj(emit, freshTemp, emitInlineAlloc, raw, expr.inferredType);
+            return emitBuildUrlObj(
+                emit,
+                freshTemp,
+                emitInlineAlloc,
+                raw,
+                expr.inferredType,
+            );
         }
         case "parse":
         case "resolveObject": {
@@ -247,24 +300,38 @@ export function emitBuiltinNodeUrl(fn, expr) {
                 emit(`${raw} = call ptr @js_url_parse(ptr ${b}, ptr ${a})`);
             } else {
                 const s = emitExpression(expr.args[0]);
-                emit(`${raw} = call ptr @js_url_parse(ptr ${s}, ptr ${internString("")})`);
+                emit(
+                    `${raw} = call ptr @js_url_parse(ptr ${s}, ptr ${internString("")})`,
+                );
             }
-            const objPtr = emitBuildUrlObj(emit, freshTemp, emitInlineAlloc, raw, expr.inferredType);
+            const objPtr = emitBuildUrlObj(
+                emit,
+                freshTemp,
+                emitInlineAlloc,
+                raw,
+                expr.inferredType,
+            );
             const layout = getObjectLayout(expr.inferredType);
             const pn = freshTemp("up_pn");
             const sc = freshTemp("up_sc");
             const pathVal = freshTemp("up_path");
             emit(`${pn} = call ptr @js_url_pathname(ptr ${raw})`);
             emit(`${sc} = call ptr @js_url_search(ptr ${raw})`);
-            emit(`${pathVal} = call ptr @js_string_concat(ptr ${pn}, ptr ${sc})`);
+            emit(
+                `${pathVal} = call ptr @js_string_concat(ptr ${pn}, ptr ${sc})`,
+            );
             const pInfo = layout.fieldMap.get("path");
             const pPtr = freshTemp("up_pp");
-            emit(`${pPtr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${pInfo.offset}`);
+            emit(
+                `${pPtr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${pInfo.offset}`,
+            );
             emit(`store ptr ${pathVal}, ptr ${pPtr}, align 8`);
 
             const qInfo = layout.fieldMap.get("query");
             const qPtr = freshTemp("up_qp");
-            emit(`${qPtr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${qInfo.offset}`);
+            emit(
+                `${qPtr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${qInfo.offset}`,
+            );
             emit(`store ptr ${sc}, ptr ${qPtr}, align 8`);
             return objPtr;
         }
@@ -290,7 +357,8 @@ export function emitBuiltinNodeUrl(fn, expr) {
         case "format": {
             const o = emitExpression(expr.args[0]);
             const t = expr.args[0].inferredType;
-            const f = (k) => loadObjStrField(emit, freshTemp, internString, o, t, k);
+            const f = (k) =>
+                loadObjStrField(emit, freshTemp, internString, o, t, k);
             const tmp = freshTemp("ufmt");
             emit(
                 `${tmp} = call ptr @js_url_format(ptr ${f("protocol")}, ptr ${f("username")}, ptr ${f("password")}, ptr ${f("host")}, ptr ${f("hostname")}, ptr ${f("port")}, ptr ${f("pathname")}, ptr ${f("search")}, ptr ${f("hash")})`,
@@ -300,19 +368,24 @@ export function emitBuiltinNodeUrl(fn, expr) {
         case "urlToHttpOptions": {
             const o = emitExpression(expr.args[0]);
             const t = expr.args[0].inferredType;
-            const f = (k) => loadObjStrField(emit, freshTemp, internString, o, t, k);
+            const f = (k) =>
+                loadObjStrField(emit, freshTemp, internString, o, t, k);
             const layout = getObjectLayout(expr.inferredType);
             const objPtr = emitInlineAlloc(layout.totalSize);
             const setStr = (key, val) => {
                 const info = layout.fieldMap.get(key);
                 const dp = freshTemp(`ho_${key}`);
-                emit(`${dp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+                emit(
+                    `${dp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+                );
                 emit(`store ptr ${val}, ptr ${dp}, align 8`);
             };
             const pn = f("pathname");
             const sc = f("search");
             const fullPath = freshTemp("ho_path");
-            emit(`${fullPath} = call ptr @js_string_concat(ptr ${pn}, ptr ${sc})`);
+            emit(
+                `${fullPath} = call ptr @js_string_concat(ptr ${pn}, ptr ${sc})`,
+            );
             setStr("protocol", f("protocol"));
             setStr("hostname", f("hostname"));
             setStr("host", f("host"));

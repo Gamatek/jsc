@@ -743,7 +743,7 @@ export function createStatementParsers(p) {
         expect(TokenType.LPAREN, "Expected '(' after 'while'");
         const test = parseExpression();
         expect(TokenType.RPAREN, "Expected ')' after 'do...while' condition");
-        consumeOptionalSemicolon();
+        match(TokenType.SEMICOLON);
 
         return {
             type: "DoWhileStmt",

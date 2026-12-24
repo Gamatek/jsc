@@ -312,6 +312,8 @@ export const RUNTIME_DECLS = Object.freeze([
     "declare ptr @js_blob_name(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
     "declare noalias nonnull ptr @js_blob_bytes(ptr nocapture readonly) nounwind willreturn",
     "declare noalias nonnull ptr @js_blob_text(ptr nocapture readonly) nounwind willreturn",
+    "declare noalias nonnull ptr @js_blob_bytes_promise(ptr nocapture readonly) nounwind willreturn",
+    "declare noalias nonnull ptr @js_blob_text_promise(ptr nocapture readonly) nounwind willreturn",
     "declare noalias nonnull ptr @js_blob_slice(ptr nocapture readonly, double, i8 zeroext, double, ptr nocapture readonly) nounwind willreturn",
     "declare noalias nonnull ptr @js_ee_new() nounwind willreturn",
     "declare void @js_ee_add(ptr nocapture, ptr nocapture readonly, ptr nocapture readonly, ptr, i8 zeroext, i8 zeroext) nounwind willreturn",

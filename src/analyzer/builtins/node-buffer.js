@@ -45,7 +45,10 @@ export function createBlobType(isFile = false) {
 export function resolveNodeBufferCallTarget(callee) {
     if (callee.type === "Identifier") {
         if (callee.name.startsWith("__node_buffer__")) {
-            return { ns: "mod", method: callee.name.slice("__node_buffer__".length) };
+            return {
+                ns: "mod",
+                method: callee.name.slice("__node_buffer__".length),
+            };
         }
         if (callee.name === "atob" || callee.name === "btoa") {
             return { ns: "mod", method: callee.name };
@@ -132,7 +135,8 @@ export function tryAnalyzeNodeBufferMember(ctx, expr, objType) {
         return ctx.setNodeType(expr, T_NUMBER);
     }
     const isConstObj =
-        (obj.type === "Identifier" && obj.name === "__node_buffer__constants") ||
+        (obj.type === "Identifier" &&
+            obj.name === "__node_buffer__constants") ||
         (obj.type === "MemberExpr" &&
             obj.object.type === "Identifier" &&
             obj.object.name === "__node_buffer" &&
@@ -186,7 +190,11 @@ export function tryAnalyzeNodeBufferNew(ctx, expr, scope) {
             );
         }
         ctx.analyzeExpression(expr.args[0], scope);
-        unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+        unify(
+            T_STRING,
+            ctx.analyzeExpression(expr.args[1], scope),
+            expr.args[1],
+        );
         if (expr.args.length === 3) {
             const ot = resolve(ctx.analyzeExpression(expr.args[2], scope));
             if (ot.kind === "Object" && ot.fields.has("type")) {
@@ -220,14 +228,26 @@ export function tryAnalyzeBlobMethodCall(ctx, expr, objType, scope) {
     }
     if (m === "slice") {
         for (let i = 0; i < Math.min(2, expr.args.length); i++) {
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[i], scope), expr.args[i]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[i], scope),
+                expr.args[i],
+            );
         }
         if (expr.args.length >= 3) {
-            unify(T_STRING, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[2], scope),
+                expr.args[2],
+            );
         }
         return ctx.setNodeType(expr, createBlobType(false));
     }
-    throw new SemanticError(`Unsupported Blob method '.${m}()'`, expr.line, expr.col);
+    throw new SemanticError(
+        `Unsupported Blob method '.${m}()'`,
+        expr.line,
+        expr.col,
+    );
 }
 
 export function tryAnalyzeNodeBufferCall(ctx, expr, scope) {
@@ -252,15 +272,25 @@ export function tryAnalyzeNodeBufferCall(ctx, expr, scope) {
             case "from": {
                 req(1, 2);
                 const t0 = resolve(ctx.analyzeExpression(expr.args[0], scope));
-                if (t0.kind === "Concrete" && t0.name === PrimitiveType.STRING) {
+                if (
+                    t0.kind === "Concrete" &&
+                    t0.name === PrimitiveType.STRING
+                ) {
                     meta.fromMode = "string";
                     if (expr.args.length === 2) {
-                        unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+                        unify(
+                            T_STRING,
+                            ctx.analyzeExpression(expr.args[1], scope),
+                            expr.args[1],
+                        );
                     }
                 } else if (t0.kind === "Array") {
                     unify(T_NUMBER, t0.elem, expr.args[0]);
                     meta.fromMode = "array";
-                } else if (t0.kind === "Concrete" && t0.name === PrimitiveType.BUFFER) {
+                } else if (
+                    t0.kind === "Concrete" &&
+                    t0.name === PrimitiveType.BUFFER
+                ) {
                     meta.fromMode = "buffer";
                 } else {
                     unify(T_STRING, t0, expr.args[0]);
@@ -271,9 +301,17 @@ export function tryAnalyzeNodeBufferCall(ctx, expr, scope) {
             case "alloc":
             case "allocUnsafe":
                 req(1, 2);
-                unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+                unify(
+                    T_NUMBER,
+                    ctx.analyzeExpression(expr.args[0], scope),
+                    expr.args[0],
+                );
                 if (expr.args.length === 2) {
-                    unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+                    unify(
+                        T_NUMBER,
+                        ctx.analyzeExpression(expr.args[1], scope),
+                        expr.args[1],
+                    );
                 }
                 return ctx.setNodeType(expr, T_BUFFER);
             case "concat": {
@@ -291,15 +329,31 @@ export function tryAnalyzeNodeBufferCall(ctx, expr, scope) {
             }
             case "byteLength":
                 req(1, 2);
-                unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+                unify(
+                    T_STRING,
+                    ctx.analyzeExpression(expr.args[0], scope),
+                    expr.args[0],
+                );
                 if (expr.args.length === 2) {
-                    unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+                    unify(
+                        T_STRING,
+                        ctx.analyzeExpression(expr.args[1], scope),
+                        expr.args[1],
+                    );
                 }
                 return ctx.setNodeType(expr, T_NUMBER);
             case "compare":
                 req(2, 2);
-                unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-                unify(T_BUFFER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+                unify(
+                    T_BUFFER,
+                    ctx.analyzeExpression(expr.args[0], scope),
+                    expr.args[0],
+                );
+                unify(
+                    T_BUFFER,
+                    ctx.analyzeExpression(expr.args[1], scope),
+                    expr.args[1],
+                );
                 return ctx.setNodeType(expr, T_NUMBER);
             default:
                 throw new SemanticError(
@@ -314,23 +368,47 @@ export function tryAnalyzeNodeBufferCall(ctx, expr, scope) {
     switch (method) {
         case "SlowBuffer":
             req(1, 1);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_BUFFER);
         case "atob":
         case "btoa":
             req(1, 1);
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_STRING);
         case "isAscii":
         case "isUtf8":
             req(1, 1);
-            unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_BUFFER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_BOOLEAN);
         case "transcode":
             req(3, 3);
-            unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-            unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
-            unify(T_STRING, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            unify(
+                T_BUFFER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[2], scope),
+                expr.args[2],
+            );
             return ctx.setNodeType(expr, T_BUFFER);
         default:
             throw new SemanticError(

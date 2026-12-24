@@ -39,10 +39,16 @@ test("generates LLVM IR for recursive function (Fibonacci, default double vs --f
         console.log(fib(10));
     `;
     const defaultIr = compileToIR(src);
-    assert.match(defaultIr, /define internal double @js_fn_fib\(ptr %env, double %param_0\)/);
+    assert.match(
+        defaultIr,
+        /define internal double @js_fn_fib\(ptr %env, double %param_0\)/,
+    );
 
     const fastIr = compileToIR(src, { fastInt: true });
-    assert.match(fastIr, /define internal fastcc i64 @js_fn_fib\(i64 %param_0\)/);
+    assert.match(
+        fastIr,
+        /define internal fastcc i64 @js_fn_fib\(i64 %param_0\)/,
+    );
     assert.match(fastIr, /icmp sle i64 %t\d+, 1/);
     assert.match(fastIr, /call fastcc i64 @js_fn_fib\(i64 %t\d+\)/);
     assert.match(fastIr, /call fastcc i64 @js_fn_fib\(i64 10\)/);

@@ -5,7 +5,14 @@ export const NODE_PATH_UNHANDLED = Symbol("node_path_unhandled");
 export function emitBuiltinNodePath(fn, expr) {
     const b = expr.builtin;
     if (!b || b.mod !== "path") return NODE_PATH_UNHANDLED;
-    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
+    const {
+        emit,
+        freshTemp,
+        internString,
+        emitInlineAlloc,
+        emitLoadArrayData,
+        emitExpression,
+    } = fn;
     if (b.kind === "const") {
         const fnName = b.name === "sep" ? "js_path_sep" : "js_path_delimiter";
         const tmp = freshTemp("pconst");
@@ -57,9 +64,7 @@ export function emitBuiltinNodePath(fn, expr) {
         case "isAbsolute": {
             const p = emitExpression(expr.args[0]);
             const tmp = freshTemp("pabs");
-            emit(
-                `${tmp} = call i1 @js_path_is_absolute(ptr ${p}, i8 ${mode})`,
-            );
+            emit(`${tmp} = call i1 @js_path_is_absolute(ptr ${p}, i8 ${mode})`);
             return tmp;
         }
         case "join":
@@ -69,8 +74,7 @@ export function emitBuiltinNodePath(fn, expr) {
                 `${arr} = call ptr @js_array_new_sized(i64 8, i64 ${expr.args.length})`,
             );
             if (expr.args.length > 0) {
-                const dataPtr = freshTemp("pdata");
-                emit(`${dataPtr} = load ptr, ptr ${arr}, align 8`);
+                const dataPtr = emitLoadArrayData(arr);
                 for (let i = 0; i < expr.args.length; i++) {
                     const val = emitExpression(expr.args[i]);
                     const slot = freshTemp("pslot");

@@ -27,7 +27,8 @@ export function emitBuiltinNodeFs(fn, expr) {
     if (b.kind === "numConst") {
         return formatDouble(b.meta.value);
     }
-    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
+    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } =
+        fn;
     const m = b.name;
 
     const toI32 = (node, tag = "fsi") => {
@@ -50,9 +51,13 @@ export function emitBuiltinNodeFs(fn, expr) {
             const sptr = freshTemp("st_sp");
             const sval = freshTemp("st_sv");
             const dptr = freshTemp("st_dp");
-            emit(`${sptr} = getelementptr inbounds i8, ptr ${raw}, i64 ${offset}`);
+            emit(
+                `${sptr} = getelementptr inbounds i8, ptr ${raw}, i64 ${offset}`,
+            );
             emit(`${sval} = load double, ptr ${sptr}, align 8`);
-            emit(`${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+            emit(
+                `${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+            );
             emit(`store double ${sval}, ptr ${dptr}, align 8`);
         };
         copyDouble(0, "size");
@@ -65,7 +70,9 @@ export function emitBuiltinNodeFs(fn, expr) {
             const dptr = freshTemp("st_fp");
             emit(`${c1} = insertvalue { ptr, ptr } poison, ptr @${cFn}, 0`);
             emit(`${c2} = insertvalue { ptr, ptr } ${c1}, ptr ${raw}, 1`);
-            emit(`${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+            emit(
+                `${dptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+            );
             emit(`store { ptr, ptr } ${c2}, ptr ${dptr}, align 8`);
         };
         storeFn("isFile", "js_fs_stat_is_file");
@@ -123,14 +130,22 @@ export function emitBuiltinNodeFs(fn, expr) {
                 modeI32 = freshTemp("fsmode");
                 emit(`${modeI32} = fptosi double ${modeD} to i32`);
             }
-            emit(`call void @js_fs_copy_file_sync(ptr ${a}, ptr ${b}, i32 ${modeI32})`);
+            emit(
+                `call void @js_fs_copy_file_sync(ptr ${a}, ptr ${b}, i32 ${modeI32})`,
+            );
             return null;
         }
         case "mkdirSync": {
             const p = emitExpression(expr.args[0]);
             const rec =
                 expr.args.length === 2
-                    ? emitBoolOpt(emit, freshTemp, emitExpression, expr.args[1], "recursive")
+                    ? emitBoolOpt(
+                          emit,
+                          freshTemp,
+                          emitExpression,
+                          expr.args[1],
+                          "recursive",
+                      )
                     : "0";
             emit(`call void @js_fs_mkdir_sync(ptr ${p}, i8 ${rec})`);
             return null;
@@ -139,11 +154,23 @@ export function emitBuiltinNodeFs(fn, expr) {
             const p = emitExpression(expr.args[0]);
             const rec =
                 expr.args.length === 2
-                    ? emitBoolOpt(emit, freshTemp, emitExpression, expr.args[1], "recursive")
+                    ? emitBoolOpt(
+                          emit,
+                          freshTemp,
+                          emitExpression,
+                          expr.args[1],
+                          "recursive",
+                      )
                     : "0";
             const force =
                 expr.args.length === 2
-                    ? emitBoolOpt(emit, freshTemp, emitExpression, expr.args[1], "force")
+                    ? emitBoolOpt(
+                          emit,
+                          freshTemp,
+                          emitExpression,
+                          expr.args[1],
+                          "force",
+                      )
                     : "0";
             emit(`call void @js_fs_rm_sync(ptr ${p}, i8 ${rec}, i8 ${force})`);
             return null;
@@ -198,25 +225,43 @@ export function emitBuiltinNodeFs(fn, expr) {
             emit(`${raw} = call ptr @js_fs_statfs_sync(ptr ${p})`);
             const layout = getObjectLayout(expr.inferredType);
             const objPtr = emitInlineAlloc(layout.totalSize);
-            const keys = ["type", "bsize", "blocks", "bfree", "bavail", "files", "ffree"];
+            const keys = [
+                "type",
+                "bsize",
+                "blocks",
+                "bfree",
+                "bavail",
+                "files",
+                "ffree",
+            ];
             for (let i = 0; i < keys.length; i++) {
                 const info = layout.fieldMap.get(keys[i]);
                 const sp = freshTemp("sf_sp");
                 const sv = freshTemp("sf_sv");
                 const dp = freshTemp("sf_dp");
-                emit(`${sp} = getelementptr inbounds i8, ptr ${raw}, i64 ${i * 8}`);
+                emit(
+                    `${sp} = getelementptr inbounds i8, ptr ${raw}, i64 ${i * 8}`,
+                );
                 emit(`${sv} = load double, ptr ${sp}, align 8`);
-                emit(`${dp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+                emit(
+                    `${dp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+                );
                 emit(`store double ${sv}, ptr ${dp}, align 8`);
             }
             return objPtr;
         }
         case "openSync": {
             const p = emitExpression(expr.args[0]);
-            const fl = expr.args.length >= 2 ? emitExpression(expr.args[1]) : internString("r");
-            const mode = expr.args.length === 3 ? toI32(expr.args[2], "fsmode") : "0";
+            const fl =
+                expr.args.length >= 2
+                    ? emitExpression(expr.args[1])
+                    : internString("r");
+            const mode =
+                expr.args.length === 3 ? toI32(expr.args[2], "fsmode") : "0";
             const tmp = freshTemp("fsopen");
-            emit(`${tmp} = call double @js_fs_open_sync(ptr ${p}, ptr ${fl}, i32 ${mode})`);
+            emit(
+                `${tmp} = call double @js_fs_open_sync(ptr ${p}, ptr ${fl}, i32 ${mode})`,
+            );
             return tmp;
         }
         case "closeSync": {
@@ -228,7 +273,9 @@ export function emitBuiltinNodeFs(fn, expr) {
             const fd = toI32(expr.args[0], "fsfd");
             const data = emitExpression(expr.args[1]);
             const tmp = freshTemp("fswr");
-            emit(`${tmp} = call double @js_fs_write_sync(i32 ${fd}, ptr ${data})`);
+            emit(
+                `${tmp} = call double @js_fs_write_sync(i32 ${fd}, ptr ${data})`,
+            );
             return tmp;
         }
         case "fsyncSync": {
@@ -243,13 +290,15 @@ export function emitBuiltinNodeFs(fn, expr) {
         }
         case "ftruncateSync": {
             const fd = toI32(expr.args[0], "fsfd");
-            const len = expr.args.length === 2 ? toI64(expr.args[1], "fslen") : "0";
+            const len =
+                expr.args.length === 2 ? toI64(expr.args[1], "fslen") : "0";
             emit(`call void @js_fs_ftruncate_sync(i32 ${fd}, i64 ${len})`);
             return null;
         }
         case "truncateSync": {
             const p = emitExpression(expr.args[0]);
-            const len = expr.args.length === 2 ? toI64(expr.args[1], "fslen") : "0";
+            const len =
+                expr.args.length === 2 ? toI64(expr.args[1], "fslen") : "0";
             emit(`call void @js_fs_truncate_sync(ptr ${p}, i64 ${len})`);
             return null;
         }
@@ -257,7 +306,9 @@ export function emitBuiltinNodeFs(fn, expr) {
         case "lchmodSync": {
             const p = emitExpression(expr.args[0]);
             const mode = toI32(expr.args[1], "fsmode");
-            emit(`call void @${m === "lchmodSync" ? "js_fs_lchmod_sync" : "js_fs_chmod_sync"}(ptr ${p}, i32 ${mode})`);
+            emit(
+                `call void @${m === "lchmodSync" ? "js_fs_lchmod_sync" : "js_fs_chmod_sync"}(ptr ${p}, i32 ${mode})`,
+            );
             return null;
         }
         case "fchmodSync": {
@@ -271,14 +322,18 @@ export function emitBuiltinNodeFs(fn, expr) {
             const p = emitExpression(expr.args[0]);
             const uid = toI32(expr.args[1], "fsuid");
             const gid = toI32(expr.args[2], "fsgid");
-            emit(`call void @${m === "lchownSync" ? "js_fs_lchown_sync" : "js_fs_chown_sync"}(ptr ${p}, i32 ${uid}, i32 ${gid})`);
+            emit(
+                `call void @${m === "lchownSync" ? "js_fs_lchown_sync" : "js_fs_chown_sync"}(ptr ${p}, i32 ${uid}, i32 ${gid})`,
+            );
             return null;
         }
         case "fchownSync": {
             const fd = toI32(expr.args[0], "fsfd");
             const uid = toI32(expr.args[1], "fsuid");
             const gid = toI32(expr.args[2], "fsgid");
-            emit(`call void @js_fs_fchown_sync(i32 ${fd}, i32 ${uid}, i32 ${gid})`);
+            emit(
+                `call void @js_fs_fchown_sync(i32 ${fd}, i32 ${uid}, i32 ${gid})`,
+            );
             return null;
         }
         case "utimesSync":
@@ -286,14 +341,18 @@ export function emitBuiltinNodeFs(fn, expr) {
             const p = emitExpression(expr.args[0]);
             const at = emitExpression(expr.args[1]);
             const mt = emitExpression(expr.args[2]);
-            emit(`call void @${m === "lutimesSync" ? "js_fs_lutimes_sync" : "js_fs_utimes_sync"}(ptr ${p}, double ${at}, double ${mt})`);
+            emit(
+                `call void @${m === "lutimesSync" ? "js_fs_lutimes_sync" : "js_fs_utimes_sync"}(ptr ${p}, double ${at}, double ${mt})`,
+            );
             return null;
         }
         case "futimesSync": {
             const fd = toI32(expr.args[0], "fsfd");
             const at = emitExpression(expr.args[1]);
             const mt = emitExpression(expr.args[2]);
-            emit(`call void @js_fs_futimes_sync(i32 ${fd}, double ${at}, double ${mt})`);
+            emit(
+                `call void @js_fs_futimes_sync(i32 ${fd}, double ${at}, double ${mt})`,
+            );
             return null;
         }
         case "linkSync": {
@@ -319,7 +378,13 @@ export function emitBuiltinNodeFs(fn, expr) {
             const b = emitExpression(expr.args[1]);
             const rec =
                 expr.args.length === 3
-                    ? emitBoolOpt(emit, freshTemp, emitExpression, expr.args[2], "recursive")
+                    ? emitBoolOpt(
+                          emit,
+                          freshTemp,
+                          emitExpression,
+                          expr.args[2],
+                          "recursive",
+                      )
                     : "0";
             emit(`call void @js_fs_cp_sync(ptr ${a}, ptr ${b}, i8 ${rec})`);
             return null;

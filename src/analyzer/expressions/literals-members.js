@@ -10,6 +10,8 @@ import {
     T_STRING,
     T_UNDEFINED,
     T_VOID,
+    analyzeCompoundAssign,
+    analyzeFixedArgs,
     checkAssignable,
     findCommonSuperclass,
     formatType,
@@ -22,7 +24,7 @@ import {
     unify,
 } from "../types.js";
 import { tryAnalyzeBuiltinMember, tryAnalyzeBuiltinNew } from "../builtins.js";
-import { registerClass } from "../hoist.js";
+import { createFnInfo, registerClass } from "../hoist.js";
 import { builtinRegistry } from "../../builtins/registry.js";
 
 const UNHANDLED = Symbol("unhandled");
@@ -249,7 +251,11 @@ export function analyzeLiteralOrMemberExpr(
             );
             if (classItems.length >= 2) {
                 let commonCls = resolve(classItems[0].type).classInfo;
-                for (let i = 1; i < classItems.length && commonCls !== null; i++) {
+                for (
+                    let i = 1;
+                    i < classItems.length && commonCls !== null;
+                    i++
+                ) {
                     commonCls = findCommonSuperclass(
                         commonCls,
                         resolve(classItems[i].type).classInfo,
@@ -438,7 +444,11 @@ export function analyzeLiteralOrMemberExpr(
                 const sSetter = clsInfo.staticSetters?.get(expr.property);
                 if (sSetter && (expr.operator ?? "=") === "=") {
                     const valueType = analyzeExpression(expr.value, scope);
-                    checkAssignable(sSetter.rawParamTypes[0], valueType, expr.value);
+                    checkAssignable(
+                        sSetter.rawParamTypes[0],
+                        valueType,
+                        expr.value,
+                    );
                     expr.staticSetterInfo = sSetter;
                     return ctx.setNodeType(expr, valueType);
                 }
@@ -452,27 +462,14 @@ export function analyzeLiteralOrMemberExpr(
                 }
                 const valueType = analyzeExpression(expr.value, scope);
                 const op = expr.operator ?? "=";
-                if (op === "=") {
-                    checkAssignable(sf.rawType, valueType, expr);
-                } else if (op === "+=") {
-                    unify(sf.rawType, valueType, expr);
-                    constraints.push({
-                        kind: "Addable",
-                        type: sf.rawType,
-                        node: expr,
-                    });
-                } else if (op === "&&=" || op === "||=") {
-                    unify(T_BOOLEAN, sf.rawType, expr);
-                    unify(T_BOOLEAN, valueType, expr.value);
-                } else if (op === "??=") {
-                    const curR = resolve(sf.rawType);
-                    if (curR.kind === "Nullable")
-                        unify(curR.inner, valueType, expr.value);
-                    else unify(sf.rawType, valueType, expr);
-                } else {
-                    unify(T_NUMBER, sf.rawType, expr);
-                    unify(T_NUMBER, valueType, expr.value);
-                }
+                analyzeCompoundAssign(
+                    ctx,
+                    sf.rawType,
+                    valueType,
+                    op,
+                    expr,
+                    expr.value,
+                );
                 expr.isStaticField = true;
                 expr.staticFieldInfo = sf;
                 return ctx.setNodeType(expr, sf.rawType);
@@ -518,7 +515,11 @@ export function analyzeLiteralOrMemberExpr(
                 );
                 if (setter && (expr.operator ?? "=") === "=") {
                     const valueType = analyzeExpression(expr.value, scope);
-                    checkAssignable(setter.rawParamTypes[1], valueType, expr.value);
+                    checkAssignable(
+                        setter.rawParamTypes[1],
+                        valueType,
+                        expr.value,
+                    );
                     expr.setterMethodInfo = setter;
                     return ctx.setNodeType(expr, valueType);
                 }
@@ -576,7 +577,11 @@ export function analyzeLiteralOrMemberExpr(
                     setterFnType.kind === "Fn" &&
                     setterFnType.params.length === 1
                 ) {
-                    checkAssignable(setterFnType.params[0], valueType, expr.value);
+                    checkAssignable(
+                        setterFnType.params[0],
+                        valueType,
+                        expr.value,
+                    );
                 }
                 expr.isObjectSetter = true;
                 return ctx.setNodeType(expr, valueType);
@@ -600,27 +605,14 @@ export function analyzeLiteralOrMemberExpr(
             });
 
             const op = expr.operator ?? "=";
-            if (op === "=") {
-                checkAssignable(fieldType, valueType, expr);
-            } else if (op === "+=") {
-                unify(fieldType, valueType, expr);
-                constraints.push({
-                    kind: "Addable",
-                    type: fieldType,
-                    node: expr,
-                });
-            } else if (op === "&&=" || op === "||=") {
-                unify(T_BOOLEAN, fieldType, expr);
-                unify(T_BOOLEAN, valueType, expr.value);
-            } else if (op === "??=") {
-                const curR = resolve(fieldType);
-                if (curR.kind === "Nullable")
-                    unify(curR.inner, valueType, expr.value);
-                else unify(fieldType, valueType, expr);
-            } else {
-                unify(T_NUMBER, fieldType, expr);
-                unify(T_NUMBER, valueType, expr.value);
-            }
+            analyzeCompoundAssign(
+                ctx,
+                fieldType,
+                valueType,
+                op,
+                expr,
+                expr.value,
+            );
             return ctx.setNodeType(expr, fieldType);
         }
 
@@ -710,7 +702,10 @@ export function analyzeLiteralOrMemberExpr(
         case "IndexAssignExpr": {
             const objType = analyzeExpression(expr.object, scope);
             const resolvedObj = resolve(objType);
-            if (resolvedObj.kind === "Concrete" && resolvedObj.name === PrimitiveType.BUFFER) {
+            if (
+                resolvedObj.kind === "Concrete" &&
+                resolvedObj.name === PrimitiveType.BUFFER
+            ) {
                 const idxType = analyzeExpression(expr.index, scope);
                 unify(T_NUMBER, idxType, expr.index);
                 const valType = analyzeExpression(expr.value, scope);
@@ -742,27 +737,14 @@ export function analyzeLiteralOrMemberExpr(
             });
 
             const op = expr.operator ?? "=";
-            if (op === "=") {
-                checkAssignable(elemType, valueType, expr);
-            } else if (op === "+=") {
-                unify(elemType, valueType, expr);
-                constraints.push({
-                    kind: "Addable",
-                    type: elemType,
-                    node: expr,
-                });
-            } else if (op === "&&=" || op === "||=") {
-                unify(T_BOOLEAN, elemType, expr);
-                unify(T_BOOLEAN, valueType, expr.value);
-            } else if (op === "??=") {
-                const curR = resolve(elemType);
-                if (curR.kind === "Nullable")
-                    unify(curR.inner, valueType, expr.value);
-                else unify(elemType, valueType, expr);
-            } else {
-                unify(T_NUMBER, elemType, expr);
-                unify(T_NUMBER, valueType, expr.value);
-            }
+            analyzeCompoundAssign(
+                ctx,
+                elemType,
+                valueType,
+                op,
+                expr,
+                expr.value,
+            );
 
             return ctx.setNodeType(expr, elemType);
         }
@@ -910,39 +892,17 @@ export function analyzeLiteralOrMemberExpr(
                     spreadArg.col,
                 );
             }
-            const expectedMax = ctor.params.length - 1;
-
-            if (expr.args.length > expectedMax) {
-                throw new SemanticError(
-                    `Constructor '${classInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
-                    expr.line,
-                    expr.col,
-                );
-            }
-
-            const defaultArgNodes = [];
-            for (let i = expr.args.length; i < expectedMax; i++) {
-                const defNode = ctor.paramDefaults[i + 1];
-                if (defNode === null) {
-                    throw new SemanticError(
-                        `Constructor '${classInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
-                        expr.line,
-                        expr.col,
-                    );
-                }
-                defaultArgNodes.push(defNode);
-            }
-
-            for (let i = 0; i < expr.args.length; i++) {
-                const argType = analyzeExpression(expr.args[i], scope);
-                constraints.push({
-                    kind: "NonVoid",
-                    type: argType,
-                    message: `Cannot pass 'void' as argument ${i + 1} to 'new ${classInfo.name}'`,
-                    node: expr.args[i],
-                });
-                checkAssignable(ctor.rawParamTypes[i + 1], argType, expr.args[i]);
-            }
+            const defaultArgNodes = analyzeFixedArgs(
+                ctx,
+                `Constructor '${classInfo.name}'`,
+                ctor.rawParamTypes,
+                ctor.paramDefaults,
+                expr.args,
+                1,
+                scope,
+                expr,
+                { checkNonVoid: true, nonVoidLabel: `new ${classInfo.name}` },
+            );
 
             expr.classInfo = classInfo;
             expr.defaultArgNodes = defaultArgNodes;
@@ -1023,67 +983,19 @@ export function analyzeLiteralOrMemberExpr(
         }
 
         case "FunctionExpr": {
-            const seenParams = new Set();
-            const paramTypes = [];
-            const allParamNames = [...expr.params];
-            const allDefaults = [
-                ...(expr.paramDefaults ?? expr.params.map(() => null)),
-            ];
-            for (const paramName of expr.params) {
-                if (seenParams.has(paramName)) {
-                    throw new SemanticError(
-                        `Duplicate parameter '${paramName}' in function expression`,
-                        expr.line,
-                        expr.col,
-                    );
-                }
-                seenParams.add(paramName);
-                paramTypes.push(ctx.freshTypeVar());
-            }
-            let restElemType = null;
-            if (expr.restParam) {
-                if (seenParams.has(expr.restParam)) {
-                    throw new SemanticError(
-                        `Duplicate parameter '${expr.restParam}' in function expression`,
-                        expr.line,
-                        expr.col,
-                    );
-                }
-                restElemType = ctx.freshTypeVar();
-                allParamNames.push(expr.restParam);
-                allDefaults.push(null);
-                paramTypes.push({ kind: "Array", elem: restElemType });
-            }
-
             const lambdaId = ctx.nextLambdaId++;
-            const innerRet = ctx.freshTypeVar();
-            const isAsync = Boolean(expr.isAsync);
-            const rawRet = isAsync
-                ? { kind: "Promise", value: innerRet }
-                : innerRet;
-            if (isAsync) trackedPromises.push(rawRet);
-            const fnInfo = {
+            const fnInfo = createFnInfo(ctx, {
                 name: expr.name ?? `<lambda#${lambdaId}>`,
                 llvmName: `js_lambda_${lambdaId}`,
-                params: allParamNames,
-                fixedParamCount: expr.params.length,
-                restParam: expr.restParam ?? null,
-                isSyntheticArgsRest: Boolean(expr.isSyntheticArgsRest),
-                restElemType,
-                paramDefaults: allDefaults,
-                rawParamTypes: paramTypes,
-                rawInnerReturnType: innerRet,
-                rawReturnType: rawRet,
-                isAsync,
-                hasValueReturn: false,
-                paramSymbols: [],
-                captures: [],
-                captureSet: new Set(),
-                paramTypes: null,
-                returnType: null,
-                innerReturnType: null,
+                params: expr.params,
+                paramDefaults: expr.paramDefaults,
+                restParam: expr.restParam,
+                isSyntheticArgsRest: expr.isSyntheticArgsRest,
+                isAsync: expr.isAsync,
+                validateDupParams: true,
+                dupErrorContext: "function expression",
                 node: expr,
-            };
+            });
 
             lambdas.push(fnInfo);
             expr.fnInfo = fnInfo;

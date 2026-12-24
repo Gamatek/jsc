@@ -125,13 +125,6 @@ static RENode *re_node(RENodeKind kind) {
     return n;
 }
 
-static int hex_digit(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
 static int re_parse_escape_char(REParser *ps) {
     if (ps->p >= ps->end) {
         js_throw(js_error_new_named("SyntaxError", "Invalid regular expression: trailing backslash"));
@@ -146,8 +139,8 @@ static int re_parse_escape_char(REParser *ps) {
         case '0': return '\0';
         case 'x': {
             if (ps->p + 2 <= ps->end) {
-                int h1 = hex_digit(ps->p[0]);
-                int h2 = hex_digit(ps->p[1]);
+                int h1 = js_hex_val(ps->p[0]);
+                int h2 = js_hex_val(ps->p[1]);
                 if (h1 >= 0 && h2 >= 0) {
                     ps->p += 2;
                     return (h1 << 4) | h2;
@@ -161,7 +154,7 @@ static int re_parse_escape_char(REParser *ps) {
                 unsigned int val = 0;
                 int digits = 0;
                 while (q < ps->end && *q != '}') {
-                    int h = hex_digit(*q++);
+                    int h = js_hex_val(*q++);
                     if (h < 0) { digits = -1; break; }
                     val = (val << 4) | (unsigned int)h;
                     digits++;
@@ -171,10 +164,10 @@ static int re_parse_escape_char(REParser *ps) {
                     return (int)(val & 0xFF);
                 }
             } else if (ps->p + 4 <= ps->end) {
-                int h0 = hex_digit(ps->p[0]);
-                int h1 = hex_digit(ps->p[1]);
-                int h2 = hex_digit(ps->p[2]);
-                int h3 = hex_digit(ps->p[3]);
+                int h0 = js_hex_val(ps->p[0]);
+                int h1 = js_hex_val(ps->p[1]);
+                int h2 = js_hex_val(ps->p[2]);
+                int h3 = js_hex_val(ps->p[3]);
                 if (h0 >= 0 && h1 >= 0 && h2 >= 0 && h3 >= 0) {
                     ps->p += 4;
                     return ((h0 << 12) | (h1 << 8) | (h2 << 4) | h3) & 0xFF;
@@ -441,11 +434,7 @@ static size_t re_save_groups(REMatchCtx *ctx) {
     if (need > ctx->save_cap) {
         size_t new_cap = ctx->save_cap > 0 ? ctx->save_cap * 2 : 128;
         while (new_cap < need) new_cap *= 2;
-        int64_t *next = (int64_t *)realloc(ctx->save_buf, new_cap * sizeof(int64_t));
-        if (!next) {
-            fprintf(stderr, "Fatal error: out of memory in RegExp matcher\n");
-            exit(1);
-        }
+        int64_t *next = (int64_t *)js_xrealloc(ctx->save_buf, new_cap * sizeof(int64_t));
         ctx->save_buf = next;
         ctx->save_cap = new_cap;
     }

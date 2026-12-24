@@ -111,8 +111,7 @@ static char *normalize_core(const char *p, bool w) {
     bool is_abs = rlen > 0 && (is_sep(p[0], w) || (w && rlen >= 3 && is_sep(p[2], true)));
     bool has_drive_rel = w && rlen == 2 && is_drive_letter(p[0]) && p[1] == ':';
 
-    char *root_buf = (char *)malloc(rlen + 2);
-    if (!root_buf) return js_str_dup_len(".", 1);
+    char *root_buf = (char *)js_xmalloc(rlen + 2);
     size_t rout = 0;
     if (w && rlen >= 3 && is_sep(p[0], true) && is_sep(p[1], true)) {
         // UNC root normalized with backslashes
@@ -136,8 +135,8 @@ static char *normalize_core(const char *p, bool w) {
     // Split remainder into segments
     size_t seg_cap = 16;
     size_t seg_count = 0;
-    const char **seg_ptr = (const char **)malloc(seg_cap * sizeof(const char *));
-    size_t *seg_len = (size_t *)malloc(seg_cap * sizeof(size_t));
+    const char **seg_ptr = (const char **)js_xmalloc(seg_cap * sizeof(const char *));
+    size_t *seg_len = (size_t *)js_xmalloc(seg_cap * sizeof(size_t));
 
     size_t pos = rlen;
     while (pos < len) {
@@ -156,8 +155,8 @@ static char *normalize_core(const char *p, bool w) {
             } else if (!is_abs) {
                 if (seg_count == seg_cap) {
                     seg_cap *= 2;
-                    seg_ptr = (const char **)realloc(seg_ptr, seg_cap * sizeof(const char *));
-                    seg_len = (size_t *)realloc(seg_len, seg_cap * sizeof(size_t));
+                    seg_ptr = (const char **)js_xrealloc(seg_ptr, seg_cap * sizeof(const char *));
+                    seg_len = (size_t *)js_xrealloc(seg_len, seg_cap * sizeof(size_t));
                 }
                 seg_ptr[seg_count] = p + start;
                 seg_len[seg_count] = 2;
@@ -167,8 +166,8 @@ static char *normalize_core(const char *p, bool w) {
         }
         if (seg_count == seg_cap) {
             seg_cap *= 2;
-            seg_ptr = (const char **)realloc(seg_ptr, seg_cap * sizeof(const char *));
-            seg_len = (size_t *)realloc(seg_len, seg_cap * sizeof(size_t));
+            seg_ptr = (const char **)js_xrealloc(seg_ptr, seg_cap * sizeof(const char *));
+            seg_len = (size_t *)js_xrealloc(seg_len, seg_cap * sizeof(size_t));
         }
         seg_ptr[seg_count] = p + start;
         seg_len[seg_count] = slen;
@@ -177,7 +176,7 @@ static char *normalize_core(const char *p, bool w) {
 
     // Build output
     size_t out_cap = rout + len + 4;
-    char *out = (char *)malloc(out_cap);
+    char *out = (char *)js_xmalloc(out_cap);
     size_t opos = 0;
     if (rout > 0) {
         memcpy(out, root_buf, rout);
@@ -229,7 +228,7 @@ char *js_path_join(const JSArray *parts, int8_t mode) {
     char **items = (char **)parts->data;
     size_t cap = 64;
     size_t len = 0;
-    char *buf = (char *)malloc(cap);
+    char *buf = (char *)js_xmalloc(cap);
     bool any = false;
 
     for (int64_t i = 0; i < parts->length; i++) {
@@ -239,7 +238,7 @@ char *js_path_join(const JSArray *parts, int8_t mode) {
         size_t need = len + slen + 2;
         if (need > cap) {
             while (cap < need) cap *= 2;
-            buf = (char *)realloc(buf, cap);
+            buf = (char *)js_xrealloc(buf, cap);
         }
         if (any) buf[len++] = sep;
         memcpy(buf + len, s, slen);
@@ -278,7 +277,7 @@ char *js_path_resolve(const JSArray *parts, int8_t mode) {
 
         size_t plen = strlen(part);
         size_t rlen = strlen(resolved);
-        char *combined = (char *)malloc(plen + 1 + rlen + 1);
+        char *combined = (char *)js_xmalloc(plen + 1 + rlen + 1);
         memcpy(combined, part, plen);
         size_t pos = plen;
         if (rlen > 0) {
@@ -482,8 +481,8 @@ char *js_path_relative(const char *from, const char *to, int8_t mode) {
 
     // Split after root into segments
     size_t f_cap = 16, f_cnt = 0;
-    const char **f_s = (const char **)malloc(f_cap * sizeof(const char *));
-    size_t *f_l = (size_t *)malloc(f_cap * sizeof(size_t));
+    const char **f_s = (const char **)js_xmalloc(f_cap * sizeof(const char *));
+    size_t *f_l = (size_t *)js_xmalloc(f_cap * sizeof(size_t));
     size_t pos = frlen;
     while (pos < flen) {
         while (pos < flen && is_sep(f[pos], w)) pos++;
@@ -492,8 +491,8 @@ char *js_path_relative(const char *from, const char *to, int8_t mode) {
         while (pos < flen && !is_sep(f[pos], w)) pos++;
         if (f_cnt == f_cap) {
             f_cap *= 2;
-            f_s = (const char **)realloc(f_s, f_cap * sizeof(const char *));
-            f_l = (size_t *)realloc(f_l, f_cap * sizeof(size_t));
+            f_s = (const char **)js_xrealloc(f_s, f_cap * sizeof(const char *));
+            f_l = (size_t *)js_xrealloc(f_l, f_cap * sizeof(size_t));
         }
         f_s[f_cnt] = f + st;
         f_l[f_cnt] = pos - st;
@@ -501,8 +500,8 @@ char *js_path_relative(const char *from, const char *to, int8_t mode) {
     }
 
     size_t t_cap = 16, t_cnt = 0;
-    const char **t_s = (const char **)malloc(t_cap * sizeof(const char *));
-    size_t *t_l = (size_t *)malloc(t_cap * sizeof(size_t));
+    const char **t_s = (const char **)js_xmalloc(t_cap * sizeof(const char *));
+    size_t *t_l = (size_t *)js_xmalloc(t_cap * sizeof(size_t));
     pos = trlen;
     while (pos < tlen) {
         while (pos < tlen && is_sep(t[pos], w)) pos++;
@@ -511,8 +510,8 @@ char *js_path_relative(const char *from, const char *to, int8_t mode) {
         while (pos < tlen && !is_sep(t[pos], w)) pos++;
         if (t_cnt == t_cap) {
             t_cap *= 2;
-            t_s = (const char **)realloc(t_s, t_cap * sizeof(const char *));
-            t_l = (size_t *)realloc(t_l, t_cap * sizeof(size_t));
+            t_s = (const char **)js_xrealloc(t_s, t_cap * sizeof(const char *));
+            t_l = (size_t *)js_xrealloc(t_l, t_cap * sizeof(size_t));
         }
         t_s[t_cnt] = t + st;
         t_l[t_cnt] = pos - st;
@@ -531,7 +530,7 @@ char *js_path_relative(const char *from, const char *to, int8_t mode) {
 
     char sep = sep_char(w);
     size_t out_cap = (f_cnt - common) * 3 + tlen + 4;
-    char *out = (char *)malloc(out_cap);
+    char *out = (char *)js_xmalloc(out_cap);
     size_t opos = 0;
     for (size_t i = common; i < f_cnt; i++) {
         if (opos > 0) out[opos++] = sep;
@@ -586,7 +585,7 @@ static bool glob_match(const char *p, size_t plen, size_t pi, const char *g, siz
                     else if ((g[k] == ',' && d == 0) || k == close_pos) {
                         size_t alen = k - alt_start;
                         size_t rest = glen - end;
-                        char *sub = (char *)malloc(alen + rest + 1);
+                        char *sub = (char *)js_xmalloc(alen + rest + 1);
                         memcpy(sub, g + alt_start, alen);
                         memcpy(sub + alen, g + end, rest);
                         sub[alen + rest] = '\0';

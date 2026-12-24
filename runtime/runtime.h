@@ -37,6 +37,9 @@ extern uint8_t *js_arena_cur;
 extern uint8_t *js_arena_end;
 void *js_alloc(int64_t size);
 void *js_alloc_slow(int64_t size);
+void *js_xmalloc(size_t size);
+void *js_xrealloc(void *ptr, size_t size);
+int js_hex_val(char c);
 size_t js_i64_to_buf(int64_t val, char *buf);
 void js_init_console(void);
 void js_set_stderr(uint8_t enabled);
@@ -393,6 +396,8 @@ const char *js_blob_type(const JSBlob *bl);
 const char *js_blob_name(const JSBlob *bl);
 JSBuffer *js_blob_bytes(const JSBlob *bl);
 char *js_blob_text(const JSBlob *bl);
+JSPromise *js_blob_bytes_promise(const JSBlob *bl);
+JSPromise *js_blob_text_promise(const JSBlob *bl);
 JSBlob *js_blob_slice(const JSBlob *bl, double start_d, uint8_t has_end, double end_d, const char *type);
 
 // events.c

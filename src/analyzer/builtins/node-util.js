@@ -64,14 +64,19 @@ export function tryAnalyzeNodeUtilMember(ctx, expr, objType) {
 }
 
 export function resolveNodeUtilCallTarget(callee) {
-    if (callee.type === "Identifier" && callee.name.startsWith("__node_util__")) {
+    if (
+        callee.type === "Identifier" &&
+        callee.name.startsWith("__node_util__")
+    ) {
         return { ns: "mod", method: callee.name.slice("__node_util__".length) };
     }
     if (callee.type === "MemberExpr") {
         const obj = callee.object;
         if (obj.type === "Identifier") {
-            if (obj.name === "__node_util") return { ns: "mod", method: callee.property };
-            if (obj.name === "__node_util__types") return { ns: "types", method: callee.property };
+            if (obj.name === "__node_util")
+                return { ns: "mod", method: callee.property };
+            if (obj.name === "__node_util__types")
+                return { ns: "types", method: callee.property };
         }
         if (
             obj.type === "MemberExpr" &&
@@ -105,7 +110,11 @@ export function tryAnalyzeNodeUtilNew(ctx, expr, scope) {
             );
         }
         if (expr.args.length === 1) {
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
         }
         expr.builtin = { mod: "util", kind: "new", name: "TextDecoder" };
         return ctx.setNodeType(expr, createTextDecoderType());
@@ -121,7 +130,11 @@ export function tryAnalyzeNodeUtilNew(ctx, expr, scope) {
                 expr.col,
             );
         }
-        unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+        unify(
+            T_STRING,
+            ctx.analyzeExpression(expr.args[0], scope),
+            expr.args[0],
+        );
         expr.builtin = { mod: "util", kind: "new", name: "MIMEType" };
         return ctx.setNodeType(expr, createMimeTypeObj());
     }
@@ -138,7 +151,11 @@ export function tryAnalyzeTextCodecMethod(ctx, expr, objType, scope) {
                 expr.col,
             );
         }
-        unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+        unify(
+            T_STRING,
+            ctx.analyzeExpression(expr.args[0], scope),
+            expr.args[0],
+        );
         expr.builtin = { mod: "util", kind: "method", name: "encode" };
         return ctx.setNodeType(expr, T_BUFFER);
     }
@@ -150,7 +167,11 @@ export function tryAnalyzeTextCodecMethod(ctx, expr, objType, scope) {
                 expr.col,
             );
         }
-        unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+        unify(
+            T_BUFFER,
+            ctx.analyzeExpression(expr.args[0], scope),
+            expr.args[0],
+        );
         expr.builtin = { mod: "util", kind: "method", name: "decode" };
         return ctx.setNodeType(expr, T_STRING);
     }
@@ -173,7 +194,8 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, scope) {
         let constVal = false;
         switch (method) {
             case "isRegExp":
-                constVal = t.kind === "Concrete" && t.name === PrimitiveType.REGEXP;
+                constVal =
+                    t.kind === "Concrete" && t.name === PrimitiveType.REGEXP;
                 break;
             case "isPromise":
                 constVal = t.kind === "Promise";
@@ -187,10 +209,14 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, scope) {
             case "isUint8Array":
             case "isTypedArray":
             case "isArrayBufferView":
-                constVal = t.kind === "Concrete" && t.name === PrimitiveType.BUFFER;
+                constVal =
+                    t.kind === "Concrete" && t.name === PrimitiveType.BUFFER;
                 break;
             case "isNativeError":
-                constVal = t.kind === "Object" && t.fields.has("name") && t.fields.has("message");
+                constVal =
+                    t.kind === "Object" &&
+                    t.fields.has("name") &&
+                    t.fields.has("message");
                 break;
             case "isDate":
             case "isArrayBuffer":
@@ -221,7 +247,11 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, scope) {
     switch (method) {
         case "format":
             if (expr.args.length < 1) {
-                throw new SemanticError("util.format() expects at least 1 argument", expr.line, expr.col);
+                throw new SemanticError(
+                    "util.format() expects at least 1 argument",
+                    expr.line,
+                    expr.col,
+                );
             }
             if (expr.args[0].type === "SpreadElement") {
                 throw new SemanticError(
@@ -234,7 +264,10 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, scope) {
             for (let i = 1; i < expr.args.length; i++) {
                 const arg = expr.args[i];
                 if (arg.type === "SpreadElement") {
-                    const spreadType = ctx.analyzeExpression(arg.argument, scope);
+                    const spreadType = ctx.analyzeExpression(
+                        arg.argument,
+                        scope,
+                    );
                     unify(
                         spreadType,
                         { kind: "Array", elem: ctx.freshTypeVar() },
@@ -248,14 +281,22 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, scope) {
 
         case "inspect":
             if (expr.args.length < 1) {
-                throw new SemanticError("util.inspect() expects at least 1 argument", expr.line, expr.col);
+                throw new SemanticError(
+                    "util.inspect() expects at least 1 argument",
+                    expr.line,
+                    expr.col,
+                );
             }
             ctx.analyzeExpression(expr.args[0], scope);
             return ctx.setNodeType(expr, T_STRING);
 
         case "isArray": {
             if (expr.args.length !== 1) {
-                throw new SemanticError("util.isArray() expects 1 argument", expr.line, expr.col);
+                throw new SemanticError(
+                    "util.isArray() expects 1 argument",
+                    expr.line,
+                    expr.col,
+                );
             }
             const t = resolve(ctx.analyzeExpression(expr.args[0], scope));
             meta.isArrayResult = t.kind === "Array" || t.kind === "Tuple";
@@ -264,7 +305,11 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, scope) {
 
         case "isDeepStrictEqual": {
             if (expr.args.length !== 2) {
-                throw new SemanticError("util.isDeepStrictEqual() expects 2 arguments", expr.line, expr.col);
+                throw new SemanticError(
+                    "util.isDeepStrictEqual() expects 2 arguments",
+                    expr.line,
+                    expr.col,
+                );
             }
             const a = ctx.analyzeExpression(expr.args[0], scope);
             const b = ctx.analyzeExpression(expr.args[1], scope);
@@ -275,33 +320,73 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, scope) {
         case "stripVTControlCharacters":
         case "toUSVString":
             if (expr.args.length !== 1) {
-                throw new SemanticError(`util.${method}() expects 1 argument`, expr.line, expr.col);
+                throw new SemanticError(
+                    `util.${method}() expects 1 argument`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_STRING);
 
         case "styleText":
             if (expr.args.length !== 2) {
-                throw new SemanticError("util.styleText() expects 2 arguments", expr.line, expr.col);
+                throw new SemanticError(
+                    "util.styleText() expects 2 arguments",
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-            unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
             return ctx.setNodeType(expr, T_STRING);
 
         case "getSystemErrorName":
         case "getSystemErrorMessage":
             if (expr.args.length !== 1) {
-                throw new SemanticError(`util.${method}() expects 1 argument`, expr.line, expr.col);
+                throw new SemanticError(
+                    `util.${method}() expects 1 argument`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_STRING);
 
         case "parseEnv":
             if (expr.args.length !== 1) {
-                throw new SemanticError("util.parseEnv() expects 1 argument", expr.line, expr.col);
+                throw new SemanticError(
+                    "util.parseEnv() expects 1 argument",
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-            return ctx.setNodeType(expr, { kind: "Map", key: T_STRING, val: T_STRING });
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
+            return ctx.setNodeType(expr, {
+                kind: "Map",
+                key: T_STRING,
+                val: T_STRING,
+            });
 
         case "inherits":
         case "setTraceSigInt":

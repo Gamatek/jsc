@@ -680,6 +680,14 @@ export function createValueHelpers(fn) {
             emit(`${out} = load ptr, ptr ${resPtr}, align 8`);
             return out;
         }
+        if (isOpaqueType(type)) {
+            if (type.name === "URLSearchParams") {
+                const tmp = freshTemp("usp_str");
+                emit(`${tmp} = call ptr @js_usp_to_string(ptr ${val})`);
+                return tmp;
+            }
+            return internString(`[object ${type.name}]`);
+        }
         const tmp = freshTemp();
         if (type === PrimitiveType.NUMBER) {
             emit(`${tmp} = call ptr @js_number_to_string(double ${val})`);

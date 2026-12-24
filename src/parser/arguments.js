@@ -1,5 +1,6 @@
 // Lowers non-arrow function references to the ES `arguments` object onto
 // jsc's existing rest-parameter and array/object literal representations.
+import { walkAst } from "../ast-walk.js";
 
 function declaresName(stmt, name, varOnly = false) {
     if (!stmt) return false;
@@ -16,51 +17,35 @@ function declaresName(stmt, name, varOnly = false) {
     );
 }
 
-function hasHoistedVarShadow(node) {
-    if (!node || typeof node !== "object") return false;
-    switch (node.type) {
-        case "VarDecl":
-            return node.kind === "var" && node.name === "arguments";
-        case "DestructureDecl":
-            return node.statements.some((s) => hasHoistedVarShadow(s));
-        case "ForOfStmt":
-            return (
-                (node.kind === "var" && node.name === "arguments") ||
-                hasHoistedVarShadow(node.body)
-            );
-        case "FunctionDecl":
-        case "FunctionExpr":
-        case "ClassDecl":
-        case "ClassExpr":
+function hasHoistedVarShadow(root) {
+    let found = false;
+    walkAst(root, (node) => {
+        if (found) return false;
+        if (
+            node.type === "FunctionDecl" ||
+            node.type === "FunctionExpr" ||
+            node.type === "ClassDecl" ||
+            node.type === "ClassExpr"
+        ) {
             return false;
-        case "BlockStmt":
-            return node.body.some(hasHoistedVarShadow);
-        case "IfStmt":
-            return (
-                hasHoistedVarShadow(node.consequent) ||
-                hasHoistedVarShadow(node.alternate)
-            );
-        case "WhileStmt":
-        case "DoWhileStmt":
-        case "LabeledStmt":
-            return hasHoistedVarShadow(node.body);
-        case "ForStmt":
-            return (
-                hasHoistedVarShadow(node.init) || hasHoistedVarShadow(node.body)
-            );
-        case "SwitchStmt":
-            return node.cases.some((c) =>
-                c.consequent.some(hasHoistedVarShadow),
-            );
-        case "TryStmt":
-            return (
-                hasHoistedVarShadow(node.block) ||
-                hasHoistedVarShadow(node.handler) ||
-                hasHoistedVarShadow(node.finalizer)
-            );
-        default:
+        }
+        if (
+            (node.type === "VarDecl" || node.type === "ForOfStmt") &&
+            node.kind === "var" &&
+            node.name === "arguments"
+        ) {
+            found = true;
             return false;
-    }
+        }
+        if (
+            node.type === "ExprStmt" ||
+            node.type === "ReturnStmt" ||
+            node.type === "ThrowStmt"
+        ) {
+            return false;
+        }
+    });
+    return found;
 }
 
 function hasFunctionLevelShadow(fnNode) {
@@ -537,122 +522,52 @@ export function lowerArgumentsObjects(programBody) {
         prepend(makeConst({ type: "ArrayLiteral", elements, line, col }));
     }
 
-    function visit(node) {
-        if (!node || typeof node !== "object") return;
-
-        if (node.type === "FunctionDecl" || node.type === "FunctionExpr") {
-            for (const def of node.paramDefaults ?? []) {
-                if (def) visit(def);
-            }
-            maybeLowerFunction(node, false);
-            visit(node.body);
-            return;
-        }
-
-        if (node.type === "ClassDecl" || node.type === "ClassExpr") {
-            visit(node.superClass);
-            const members = [
-                node.constructorMethod,
-                ...(node.methods ?? []),
-                ...(node.staticMethods ?? []),
-                ...(node.getters ?? []),
-                ...(node.setters ?? []),
-                ...(node.staticGetters ?? []),
-                ...(node.staticSetters ?? []),
-            ];
-            for (const m of members) {
-                if (!m) continue;
-                for (const def of m.paramDefaults ?? []) {
+    function visit(root) {
+        walkAst(root, (node) => {
+            if (node.type === "FunctionDecl" || node.type === "FunctionExpr") {
+                for (const def of node.paramDefaults ?? []) {
                     if (def) visit(def);
                 }
-                maybeLowerFunction(m, true);
-                visit(m.body);
+                maybeLowerFunction(node, false);
+                visit(node.body);
+                return false;
             }
-            for (const f of node.instanceFields ?? []) visit(f.init);
-            for (const f of node.staticFields ?? []) visit(f.init);
-            for (const b of node.staticBlocks ?? []) visit(b);
-            return;
-        }
 
-        switch (node.type) {
-            case "BlockStmt":
-                for (const stmt of node.body) visit(stmt);
-                break;
-            case "VarDecl":
-                visit(node.init);
-                break;
-            case "DestructureDecl":
-                for (const stmt of node.statements) visit(stmt);
-                break;
-            case "ExprStmt":
-                visit(node.expression);
-                break;
-            case "ReturnStmt":
-            case "ThrowStmt":
-            case "SpreadElement":
-            case "UnaryExpr":
-            case "AwaitExpr":
-                visit(node.argument);
-                break;
-            case "IfStmt":
-                visit(node.test);
-                visit(node.consequent);
-                visit(node.alternate);
-                break;
-            case "WhileStmt":
-            case "DoWhileStmt":
-                visit(node.test);
-                visit(node.body);
-                break;
-            case "ForStmt":
-                visit(node.init);
-                visit(node.test);
-                visit(node.update);
-                visit(node.body);
-                break;
-            case "ForOfStmt":
-                visit(node.iterable);
-                visit(node.body);
-                break;
-            case "SwitchStmt":
-                visit(node.discriminant);
-                for (const c of node.cases) {
-                    visit(c.test);
-                    for (const stmt of c.consequent) visit(stmt);
+            if (node.type === "ClassDecl" || node.type === "ClassExpr") {
+                if (node.superClass && typeof node.superClass === "object") {
+                    visit(node.superClass);
                 }
-                break;
-            case "TryStmt":
-                visit(node.block);
-                visit(node.handler);
-                visit(node.finalizer);
-                break;
-            case "LabeledStmt":
-                visit(node.body);
-                break;
-            case "ExportDecl":
-                visit(node.declaration);
-                break;
-            case "BinaryExpr":
-                visit(node.left);
-                visit(node.right);
-                break;
-            case "TernaryExpr":
-                visit(node.test);
-                visit(node.consequent);
-                visit(node.alternate);
-                break;
-            case "SequenceExpr":
-                for (const expr of node.expressions) visit(expr);
-                break;
-            case "TemplateLiteral":
-                for (const expr of node.expressions) visit(expr);
-                break;
-            case "ArrayLiteral":
-                for (const el of node.elements) {
-                    if (el) visit(el);
+                const members = [
+                    node.constructorMethod,
+                    ...(node.methods ?? []),
+                    ...(node.staticMethods ?? []),
+                    ...(node.getters ?? []),
+                    ...(node.setters ?? []),
+                    ...(node.staticGetters ?? []),
+                    ...(node.staticSetters ?? []),
+                ];
+                for (const m of members) {
+                    if (!m) continue;
+                    if (m.computedKey) visit(m.computedKey);
+                    for (const def of m.paramDefaults ?? []) {
+                        if (def) visit(def);
+                    }
+                    maybeLowerFunction(m, true);
+                    visit(m.body);
                 }
-                break;
-            case "ObjectLiteral":
+                for (const f of node.instanceFields ?? []) {
+                    if (f.computedKey) visit(f.computedKey);
+                    visit(f.init);
+                }
+                for (const f of node.staticFields ?? []) {
+                    if (f.computedKey) visit(f.computedKey);
+                    visit(f.init);
+                }
+                for (const b of node.staticBlocks ?? []) visit(b);
+                return false;
+            }
+
+            if (node.type === "ObjectLiteral") {
                 for (const prop of node.properties) {
                     if (prop.spread) {
                         visit(prop.argument);
@@ -673,49 +588,9 @@ export function lowerArgumentsObjects(programBody) {
                         }
                     }
                 }
-                break;
-            case "IndexExpr":
-            case "IndexUpdateExpr":
-                visit(node.object);
-                visit(node.index);
-                break;
-            case "MemberExpr":
-            case "MemberUpdateExpr":
-            case "ObjectRestExpr":
-                visit(node.object);
-                break;
-            case "AssignExpr":
-            case "DestructureAssignExpr":
-                visit(node.value);
-                break;
-            case "MemberAssignExpr":
-                visit(node.object);
-                visit(node.value);
-                break;
-            case "IndexAssignExpr":
-                visit(node.object);
-                visit(node.index);
-                visit(node.value);
-                break;
-            case "OptionalChainExpr":
-                visit(node.base);
-                for (const step of node.steps) {
-                    if (step.kind === "call") {
-                        for (const arg of step.args) visit(arg);
-                    } else if (step.kind === "index") {
-                        visit(step.index);
-                    }
-                }
-                break;
-            case "CallExpr":
-                visit(node.callee);
-                for (const arg of node.args) visit(arg);
-                break;
-            case "NewExpr":
-                visit(node.classExpr);
-                for (const arg of node.args) visit(arg);
-                break;
-        }
+                return false;
+            }
+        });
     }
 
     for (const stmt of programBody) visit(stmt);

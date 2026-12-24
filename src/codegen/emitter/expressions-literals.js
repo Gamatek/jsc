@@ -47,51 +47,11 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
         i64Symbols,
         emitStatement,
         emitExpression,
+        emitAssignToSlot,
+        emitDirectCall,
         values,
     } = ctx;
-    const { emitCoerceValue, emitToString, emitBitwiseBinary, emitExtractTag } =
-        values;
-
-    const emitNullishAssignSlot = (
-        slotPtr,
-        targetType,
-        llvmType,
-        align,
-        cur,
-        valueExpr,
-    ) => {
-        if (!isNullableType(targetType)) {
-            if (isNullishType(targetType)) {
-                const rhs = emitExpression(valueExpr);
-                emit(
-                    `store ${llvmType} ${rhs}, ptr ${slotPtr}, align ${align}`,
-                );
-                return rhs;
-            }
-            return cur;
-        }
-        const tag = emitExtractTag(cur, targetType);
-        const isPresent = freshTemp("isp");
-        const setLabel = freshLabel("ncassign_set");
-        const keepLabel = freshLabel("ncassign_keep");
-        emit(`${isPresent} = icmp eq i8 ${tag}, 1`);
-        emit(`br i1 ${isPresent}, label %${keepLabel}, label %${setLabel}`);
-
-        emitLabel(setLabel);
-        const rhsRaw = emitExpression(valueExpr);
-        const rhsVal = emitCoerceValue(
-            rhsRaw,
-            valueExpr.inferredType,
-            targetType,
-        );
-        emit(`store ${llvmType} ${rhsVal}, ptr ${slotPtr}, align ${align}`);
-        emit(`br label %${keepLabel}`);
-
-        emitLabel(keepLabel);
-        const res = freshTemp("ncassign_res");
-        emit(`${res} = load ${llvmType}, ptr ${slotPtr}, align ${align}`);
-        return res;
-    };
+    const { emitCoerceValue, emitToString } = values;
 
     switch (expr.type) {
         case "NumberLiteral":
@@ -246,7 +206,9 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 const bufPtr = emitExpression(expr.object);
                 const idxDouble = emitExpression(expr.index);
                 const tmp = freshTemp("bbyte");
-                emit(`${tmp} = call double @js_buffer_at(ptr ${bufPtr}, double ${idxDouble})`);
+                emit(
+                    `${tmp} = call double @js_buffer_at(ptr ${bufPtr}, double ${idxDouble})`,
+                );
                 return tmp;
             }
             if (expr.isStringIndex) {
@@ -295,7 +257,9 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 const bufPtr = emitExpression(expr.object);
                 const idx = emitExpression(expr.index);
                 const val = emitExpression(expr.value);
-                emit(`call void @js_buffer_set(ptr ${bufPtr}, double ${idx}, double ${val})`);
+                emit(
+                    `call void @js_buffer_set(ptr ${bufPtr}, double ${idx}, double ${val})`,
+                );
                 return val;
             }
             let elemPtr;
@@ -319,103 +283,13 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                               expr.inferredType,
                           );
             }
-            const elemType = expr.inferredType;
-            const llvmType = toLlvmType(elemType);
-            const align = alignOf(elemType);
-            const op = expr.operator ?? "=";
-
-            if (op === "=") {
-                const rawVal = emitExpression(expr.value);
-                const val = emitCoerceValue(
-                    rawVal,
-                    expr.value.inferredType,
-                    elemType,
-                );
-                emit(
-                    `store ${llvmType} ${val}, ptr ${elemPtr}, align ${align}, !tbaa !4`,
-                );
-                return val;
-            }
-
-            const cur = freshTemp();
-            emit(
-                `${cur} = load ${llvmType}, ptr ${elemPtr}, align ${align}, !tbaa !4`,
+            return emitAssignToSlot(
+                elemPtr,
+                expr.inferredType,
+                expr.operator ?? "=",
+                expr.value,
+                { tbaa: expr.tupleIndex === undefined ? "!4" : null },
             );
-
-            if (op === "??=") {
-                return emitNullishAssignSlot(
-                    elemPtr,
-                    elemType,
-                    llvmType,
-                    align,
-                    cur,
-                    expr.value,
-                );
-            }
-            if (op === "&&=" || op === "||=") {
-                const rhsLabel = freshLabel("la_rhs");
-                const doneLabel = freshLabel("la_done");
-                const resPtr = emitAlloca(
-                    freshName("la_res"),
-                    PrimitiveType.BOOLEAN,
-                );
-                emit(`store i1 ${cur}, ptr ${resPtr}, align 1`);
-                if (op === "&&=")
-                    emit(
-                        `br i1 ${cur}, label %${rhsLabel}, label %${doneLabel}`,
-                    );
-                else
-                    emit(
-                        `br i1 ${cur}, label %${doneLabel}, label %${rhsLabel}`,
-                    );
-
-                emitLabel(rhsLabel);
-                const rhsVal = emitExpression(expr.value);
-                emit(`store i1 ${rhsVal}, ptr ${elemPtr}, align 1, !tbaa !4`);
-                emit(`store i1 ${rhsVal}, ptr ${resPtr}, align 1`);
-                emit(`br label %${doneLabel}`);
-
-                emitLabel(doneLabel);
-                const out = freshTemp("la_out");
-                emit(`${out} = load i1, ptr ${resPtr}, align 1`);
-                return out;
-            }
-
-            const rhs = emitExpression(expr.value);
-
-            if (
-                op === "&=" ||
-                op === "|=" ||
-                op === "^=" ||
-                op === "<<=" ||
-                op === ">>=" ||
-                op === ">>>="
-            ) {
-                const bitVal = emitBitwiseBinary(op.slice(0, -1), cur, rhs);
-                emit(
-                    `store double ${bitVal}, ptr ${elemPtr}, align 8, !tbaa !4`,
-                );
-                return bitVal;
-            }
-
-            const next = freshTemp();
-            if (op === "+=" && elemType === PrimitiveType.STRING)
-                emit(
-                    `${next} = call ptr @js_string_concat(ptr ${cur}, ptr ${rhs})`,
-                );
-            else if (op === "+=") emit(`${next} = fadd double ${cur}, ${rhs}`);
-            else if (op === "-=") emit(`${next} = fsub double ${cur}, ${rhs}`);
-            else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
-            else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
-            else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
-            else if (op === "**=")
-                emit(
-                    `${next} = call double @js_pow(double ${cur}, double ${rhs})`,
-                );
-            emit(
-                `store ${llvmType} ${next}, ptr ${elemPtr}, align ${align}, !tbaa !4`,
-            );
-            return next;
         }
 
         case "IndexUpdateExpr": {
@@ -748,99 +622,12 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             }
             if (expr.isStaticField) {
                 const sf = expr.staticFieldInfo;
-                const llvmType = toLlvmType(sf.type);
-                const align = alignOf(sf.type);
-                const op = expr.operator ?? "=";
-                if (op === "=") {
-                    const rawVal = emitExpression(expr.value);
-                    const val = emitCoerceValue(
-                        rawVal,
-                        expr.value.inferredType,
-                        sf.type,
-                    );
-                    emit(
-                        `store ${llvmType} ${val}, ptr @${sf.uniqueName}, align ${align}`,
-                    );
-                    return val;
-                }
-                const cur = freshTemp();
-                emit(
-                    `${cur} = load ${llvmType}, ptr @${sf.uniqueName}, align ${align}`,
+                return emitAssignToSlot(
+                    `@${sf.uniqueName}`,
+                    sf.type,
+                    expr.operator ?? "=",
+                    expr.value,
                 );
-                if (op === "??=") {
-                    return emitNullishAssignSlot(
-                        `@${sf.uniqueName}`,
-                        sf.type,
-                        llvmType,
-                        align,
-                        cur,
-                        expr.value,
-                    );
-                }
-                if (op === "&&=" || op === "||=") {
-                    const rhsLabel = freshLabel("sla_rhs");
-                    const doneLabel = freshLabel("sla_done");
-                    const resPtr = emitAlloca(
-                        freshName("sla_res"),
-                        PrimitiveType.BOOLEAN,
-                    );
-                    emit(`store i1 ${cur}, ptr ${resPtr}, align 1`);
-                    if (op === "&&=")
-                        emit(
-                            `br i1 ${cur}, label %${rhsLabel}, label %${doneLabel}`,
-                        );
-                    else
-                        emit(
-                            `br i1 ${cur}, label %${doneLabel}, label %${rhsLabel}`,
-                        );
-                    emitLabel(rhsLabel);
-                    const rhsVal = emitExpression(expr.value);
-                    emit(`store i1 ${rhsVal}, ptr @${sf.uniqueName}, align 1`);
-                    emit(`store i1 ${rhsVal}, ptr ${resPtr}, align 1`);
-                    emit(`br label %${doneLabel}`);
-                    emitLabel(doneLabel);
-                    const out = freshTemp("sla_out");
-                    emit(`${out} = load i1, ptr ${resPtr}, align 1`);
-                    return out;
-                }
-                const rhs = emitExpression(expr.value);
-                if (
-                    op === "&=" ||
-                    op === "|=" ||
-                    op === "^=" ||
-                    op === "<<=" ||
-                    op === ">>=" ||
-                    op === ">>>="
-                ) {
-                    const bitVal = emitBitwiseBinary(op.slice(0, -1), cur, rhs);
-                    emit(
-                        `store double ${bitVal}, ptr @${sf.uniqueName}, align 8`,
-                    );
-                    return bitVal;
-                }
-                const next = freshTemp();
-                if (op === "+=" && sf.type === PrimitiveType.STRING)
-                    emit(
-                        `${next} = call ptr @js_string_concat(ptr ${cur}, ptr ${rhs})`,
-                    );
-                else if (op === "+=")
-                    emit(`${next} = fadd double ${cur}, ${rhs}`);
-                else if (op === "-=")
-                    emit(`${next} = fsub double ${cur}, ${rhs}`);
-                else if (op === "*=")
-                    emit(`${next} = fmul double ${cur}, ${rhs}`);
-                else if (op === "/=")
-                    emit(`${next} = fdiv double ${cur}, ${rhs}`);
-                else if (op === "%=")
-                    emit(`${next} = frem double ${cur}, ${rhs}`);
-                else if (op === "**=")
-                    emit(
-                        `${next} = call double @js_pow(double ${cur}, double ${rhs})`,
-                    );
-                emit(
-                    `store ${llvmType} ${next}, ptr @${sf.uniqueName}, align ${align}`,
-                );
-                return next;
             }
             if (expr.isObjectSetter) {
                 const objPtr = emitExpression(expr.object);
@@ -910,97 +697,12 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 `${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
             );
 
-            const op = expr.operator ?? "=";
-            if (op === "=") {
-                const rawVal = emitExpression(expr.value);
-                const val = emitCoerceValue(
-                    rawVal,
-                    expr.value.inferredType,
-                    info.type,
-                );
-                emit(
-                    `store ${info.llvmType} ${val}, ptr ${fptr}, align ${info.align}`,
-                );
-                return val;
-            }
-
-            const cur = freshTemp();
-            emit(
-                `${cur} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`,
+            return emitAssignToSlot(
+                fptr,
+                info.type,
+                expr.operator ?? "=",
+                expr.value,
             );
-
-            if (op === "??=") {
-                return emitNullishAssignSlot(
-                    fptr,
-                    info.type,
-                    info.llvmType,
-                    info.align,
-                    cur,
-                    expr.value,
-                );
-            }
-            if (op === "&&=" || op === "||=") {
-                const rhsLabel = freshLabel("la_rhs");
-                const doneLabel = freshLabel("la_done");
-                const resPtr = emitAlloca(
-                    freshName("la_res"),
-                    PrimitiveType.BOOLEAN,
-                );
-                emit(`store i1 ${cur}, ptr ${resPtr}, align 1`);
-                if (op === "&&=")
-                    emit(
-                        `br i1 ${cur}, label %${rhsLabel}, label %${doneLabel}`,
-                    );
-                else
-                    emit(
-                        `br i1 ${cur}, label %${doneLabel}, label %${rhsLabel}`,
-                    );
-
-                emitLabel(rhsLabel);
-                const rhsVal = emitExpression(expr.value);
-                emit(`store i1 ${rhsVal}, ptr ${fptr}, align 1`);
-                emit(`store i1 ${rhsVal}, ptr ${resPtr}, align 1`);
-                emit(`br label %${doneLabel}`);
-
-                emitLabel(doneLabel);
-                const out = freshTemp("la_out");
-                emit(`${out} = load i1, ptr ${resPtr}, align 1`);
-                return out;
-            }
-
-            const rhs = emitExpression(expr.value);
-
-            if (
-                op === "&=" ||
-                op === "|=" ||
-                op === "^=" ||
-                op === "<<=" ||
-                op === ">>=" ||
-                op === ">>>="
-            ) {
-                const bitVal = emitBitwiseBinary(op.slice(0, -1), cur, rhs);
-                emit(`store double ${bitVal}, ptr ${fptr}, align 8`);
-                return bitVal;
-            }
-
-            const next = freshTemp();
-            if (op === "+=" && info.type === PrimitiveType.STRING)
-                emit(
-                    `${next} = call ptr @js_string_concat(ptr ${cur}, ptr ${rhs})`,
-                );
-            else if (op === "+=") emit(`${next} = fadd double ${cur}, ${rhs}`);
-            else if (op === "-=") emit(`${next} = fsub double ${cur}, ${rhs}`);
-            else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
-            else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
-            else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
-            else if (op === "**=")
-                emit(
-                    `${next} = call double @js_pow(double ${cur}, double ${rhs})`,
-                );
-            emit(
-                `store ${info.llvmType} ${next}, ptr ${fptr}, align ${info.align}`,
-            );
-            return next;
         }
 
         case "MemberUpdateExpr": {
@@ -1256,19 +958,14 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             emit(`store ptr @${layout.vtableName}, ptr ${instPtr}, align 8`);
 
             const ctor = classInfo.constructorInfo;
-            const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
-            const argParts = ["ptr null", `ptr ${instPtr}`];
-            for (let i = 0; i < allArgs.length; i++) {
-                const rawVal = emitExpression(allArgs[i]);
-                const targetType = ctor.paramTypes[i + 1];
-                const val = emitCoerceValue(
-                    rawVal,
-                    allArgs[i].inferredType,
-                    targetType,
-                );
-                argParts.push(`${toLlvmType(targetType)} ${val}`);
-            }
-            emit(`call void @${ctor.llvmName}(${argParts.join(", ")})`);
+            emitDirectCall(
+                `@${ctor.llvmName}`,
+                ctor.paramTypes,
+                PrimitiveType.VOID,
+                ["ptr null", `ptr ${instPtr}`],
+                expr,
+                1,
+            );
             return instPtr;
         }
 

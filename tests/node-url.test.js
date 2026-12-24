@@ -13,7 +13,9 @@ describe("node:url built-in module", () => {
     }, () => {
         const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-url-"));
         try {
-            const samplePath = path.join(tempDir, "hello world.txt").replace(/\\/g, "/");
+            const samplePath = path
+                .join(tempDir, "hello world.txt")
+                .replace(/\\/g, "/");
             const mainFile = path.join(tempDir, "main.mjs");
             fs.writeFileSync(
                 mainFile,
@@ -105,7 +107,9 @@ describe("node:url built-in module", () => {
     test("supports CommonJS require('node:url') and destructuring", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-url-cjs-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-url-cjs-"),
+        );
         try {
             const mainFile = path.join(tempDir, "main.cjs");
             fs.writeFileSync(

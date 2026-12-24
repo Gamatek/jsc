@@ -13,22 +13,15 @@
 #define JSC_URL_WIN32 0
 #endif
 
-static int hex_val(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
 static char *pct_decode(const char *s, size_t len, bool plus_as_space) {
-    char *buf = (char *)malloc(len + 1);
+    char *buf = (char *)js_xmalloc(len + 1);
     size_t o = 0;
     for (size_t i = 0; i < len; i++) {
         if (plus_as_space && s[i] == '+') {
             buf[o++] = ' ';
         } else if (s[i] == '%' && i + 2 < len) {
-            int h1 = hex_val(s[i + 1]);
-            int h2 = hex_val(s[i + 2]);
+            int h1 = js_hex_val(s[i + 1]);
+            int h2 = js_hex_val(s[i + 2]);
             if (h1 >= 0 && h2 >= 0) {
                 buf[o++] = (char)((h1 << 4) | h2);
                 i += 2;
@@ -47,7 +40,7 @@ static char *pct_decode(const char *s, size_t len, bool plus_as_space) {
 
 static char *pct_encode(const char *s, size_t len, bool is_path, bool is_form) {
     static const char hex[] = "0123456789ABCDEF";
-    char *buf = (char *)malloc(len * 3 + 1);
+    char *buf = (char *)js_xmalloc(len * 3 + 1);
     size_t o = 0;
     for (size_t i = 0; i < len; i++) {
         unsigned char c = (unsigned char)s[i];
@@ -99,7 +92,7 @@ static bool is_valid_scheme_char(char c) {
 }
 
 static char *to_lower_dup(const char *s, size_t len) {
-    char *buf = (char *)malloc(len + 1);
+    char *buf = (char *)js_xmalloc(len + 1);
     for (size_t i = 0; i < len; i++) {
         buf[i] = (char)tolower((unsigned char)s[i]);
     }
@@ -116,8 +109,8 @@ static char *remove_dot_segments(const char *path) {
     bool trailing = (len > 1 && path[len - 1] == '/');
 
     size_t cap = 16, count = 0;
-    const char **segs = (const char **)malloc(cap * sizeof(const char *));
-    size_t *slens = (size_t *)malloc(cap * sizeof(size_t));
+    const char **segs = (const char **)js_xmalloc(cap * sizeof(const char *));
+    size_t *slens = (size_t *)js_xmalloc(cap * sizeof(size_t));
 
     size_t i = 0;
     while (i < len) {
@@ -137,8 +130,8 @@ static char *remove_dot_segments(const char *path) {
         }
         if (count == cap) {
             cap *= 2;
-            segs = (const char **)realloc(segs, cap * sizeof(const char *));
-            slens = (size_t *)realloc(slens, cap * sizeof(size_t));
+            segs = (const char **)js_xrealloc(segs, cap * sizeof(const char *));
+            slens = (size_t *)js_xrealloc(slens, cap * sizeof(size_t));
         }
         segs[count] = path + st;
         slens[count] = sl;
@@ -146,7 +139,7 @@ static char *remove_dot_segments(const char *path) {
     }
 
     size_t out_cap = len + 4;
-    char *buf = (char *)malloc(out_cap);
+    char *buf = (char *)js_xmalloc(out_cap);
     size_t o = 0;
     if (abs) buf[o++] = '/';
     for (size_t k = 0; k < count; k++) {
@@ -459,7 +452,7 @@ char *js_url_file_url_to_path(const char *href) {
             decoded = decoded + 1;
         }
         size_t len = strlen(decoded);
-        char *buf = (char *)malloc(len + 1);
+        char *buf = (char *)js_xmalloc(len + 1);
         for (size_t i = 0; i < len; i++) {
             buf[i] = decoded[i] == '/' ? '\\' : decoded[i];
         }
@@ -476,7 +469,7 @@ JSUrl *js_url_path_to_file_url(const char *p) {
     ((char **)arr->data)[0] = js_str_dup_len(p ? p : "", p ? strlen(p) : 0);
     char *abs = js_path_resolve(arr, -1);
     size_t len = strlen(abs);
-    char *norm = (char *)malloc(len + 2);
+    char *norm = (char *)js_xmalloc(len + 2);
     size_t o = 0;
     if (JSC_URL_WIN32 && abs[0] != '\\' && abs[0] != '/') {
         norm[o++] = '/';

@@ -65,10 +65,7 @@ describe("node:os built-in module", () => {
                 "",
             ].join("\n");
 
-            assert.equal(
-                nativeRes.stdout.replace(/\r\n/g, "\n"),
-                expected,
-            );
+            assert.equal(nativeRes.stdout.replace(/\r\n/g, "\n"), expected);
         } finally {
             cleanupTempDir(tempDir);
         }
@@ -77,7 +74,9 @@ describe("node:os built-in module", () => {
     test("supports CommonJS require('node:os') and destructuring", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-os-cjs-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-os-cjs-"),
+        );
         try {
             const mainFile = path.join(tempDir, "main.cjs");
             fs.writeFileSync(

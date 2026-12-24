@@ -4,6 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { tokenize } from "./lexer.js";
 import { parse } from "./parser.js";
+import { walkAst } from "./ast-walk.js";
 import { builtinRegistry } from "./builtins/registry.js";
 
 const NODE_BUILTINS = new Set(builtinModules);
@@ -120,14 +121,18 @@ function pickExportTarget(target, preferRequire) {
 
 function resolvePackageExports(exportsField, subpath, preferRequire) {
     if (typeof exportsField === "string" || Array.isArray(exportsField)) {
-        return subpath === "." ? pickExportTarget(exportsField, preferRequire) : null;
+        return subpath === "."
+            ? pickExportTarget(exportsField, preferRequire)
+            : null;
     }
     if (!exportsField || typeof exportsField !== "object") return null;
 
     const keys = Object.keys(exportsField);
     const hasSubpathKeys = keys.some((k) => k.startsWith("."));
     if (!hasSubpathKeys) {
-        return subpath === "." ? pickExportTarget(exportsField, preferRequire) : null;
+        return subpath === "."
+            ? pickExportTarget(exportsField, preferRequire)
+            : null;
     }
     if (Object.hasOwn(exportsField, subpath)) {
         return pickExportTarget(exportsField[subpath], preferRequire);
@@ -144,15 +149,25 @@ function resolvePackageExports(exportsField, subpath, preferRequire) {
             subpath.endsWith(suffix) &&
             subpath.length >= prefix.length + suffix.length
         ) {
-            const matched = subpath.slice(prefix.length, subpath.length - suffix.length);
-            const rawTarget = pickExportTarget(exportsField[key], preferRequire);
+            const matched = subpath.slice(
+                prefix.length,
+                subpath.length - suffix.length,
+            );
+            const rawTarget = pickExportTarget(
+                exportsField[key],
+                preferRequire,
+            );
             if (rawTarget) return rawTarget.replaceAll("*", matched);
         }
     }
     return null;
 }
 
-function resolveImportPath(fromFile, specifier, { preferRequire = false } = {}) {
+function resolveImportPath(
+    fromFile,
+    specifier,
+    { preferRequire = false } = {},
+) {
     if (specifier.startsWith("node:")) {
         const bare = specifier.slice(5);
         if (builtinRegistry.resolveModule(bare)) {
@@ -185,9 +200,15 @@ function resolveImportPath(fromFile, specifier, { preferRequire = false } = {}) 
             if (isDirectory(pkgDir)) {
                 const pkg = readPackageJson(pkgDir);
                 if (pkg && pkg.exports !== undefined && pkg.exports !== null) {
-                    const target = resolvePackageExports(pkg.exports, subpath, preferRequire);
+                    const target = resolvePackageExports(
+                        pkg.exports,
+                        subpath,
+                        preferRequire,
+                    );
                     if (target) {
-                        const resolved = resolveFileOrDir(path.resolve(pkgDir, target));
+                        const resolved = resolveFileOrDir(
+                            path.resolve(pkgDir, target),
+                        );
                         if (resolved) return resolved;
                     }
                     throw new ModuleError(
@@ -195,14 +216,23 @@ function resolveImportPath(fromFile, specifier, { preferRequire = false } = {}) 
                     );
                 }
                 if (subpath === ".") {
-                    if (pkg && !preferRequire && typeof pkg.module === "string" && pkg.module.length > 0) {
-                        const modResolved = resolveFileOrDir(path.resolve(pkgDir, pkg.module));
+                    if (
+                        pkg &&
+                        !preferRequire &&
+                        typeof pkg.module === "string" &&
+                        pkg.module.length > 0
+                    ) {
+                        const modResolved = resolveFileOrDir(
+                            path.resolve(pkgDir, pkg.module),
+                        );
                         if (modResolved) return modResolved;
                     }
                     const resolved = resolveFileOrDir(pkgDir);
                     if (resolved) return resolved;
                 } else {
-                    const resolved = resolveFileOrDir(path.resolve(pkgDir, rest));
+                    const resolved = resolveFileOrDir(
+                        path.resolve(pkgDir, rest),
+                    );
                     if (resolved) return resolved;
                 }
             }
@@ -254,27 +284,17 @@ function isStaticRequireCall(node) {
     );
 }
 
-function scanModuleSyntax(node, reqOut, state) {
-    if (!node || typeof node !== "object") return;
-    if (node.type === "ImportMetaExpr") {
-        state.hasImportMeta = true;
-        return;
-    }
-    if (isStaticRequireCall(node)) {
-        reqOut.add(node.args[0].value);
-        return;
-    }
-    for (const val of Object.values(node)) {
-        if (Array.isArray(val)) {
-            for (const item of val) {
-                if (item && typeof item === "object" && item.type) {
-                    scanModuleSyntax(item, reqOut, state);
-                }
-            }
-        } else if (val && typeof val === "object" && val.type) {
-            scanModuleSyntax(val, reqOut, state);
+function scanModuleSyntax(root, reqOut, state) {
+    walkAst(root, (node) => {
+        if (node.type === "ImportMetaExpr") {
+            state.hasImportMeta = true;
+            return false;
         }
-    }
+        if (isStaticRequireCall(node)) {
+            reqOut.add(node.args[0].value);
+            return false;
+        }
+    });
 }
 
 function isCjsExportsMember(expr) {
@@ -837,24 +857,45 @@ function renameNode(
     }
 }
 
-function shiftNodeLines(node, lineOffset, seen = new WeakSet()) {
-    if (!node || typeof node !== "object" || seen.has(node)) return node;
-    seen.add(node);
-    if (Array.isArray(node)) {
-        for (const item of node) {
-            shiftNodeLines(item, lineOffset, seen);
+function shiftLine(obj, lineOffset, seen) {
+    if (!obj || typeof obj !== "object" || seen.has(obj)) return;
+    seen.add(obj);
+    if (typeof obj.line === "number" && obj.line >= 1) {
+        obj.line += lineOffset;
+    }
+}
+
+function shiftNodeLines(root, lineOffset, seen = new WeakSet()) {
+    walkAst(root, (node) => {
+        if (seen.has(node)) return false;
+        seen.add(node);
+        if (typeof node.line === "number" && node.line >= 1) {
+            node.line += lineOffset;
         }
-        return node;
-    }
-    if (typeof node.line === "number" && node.line >= 1) {
-        node.line += lineOffset;
-    }
-    for (const val of Object.values(node)) {
-        if (val && typeof val === "object") {
-            shiftNodeLines(val, lineOffset, seen);
+        if (
+            node.type === "ObjectLiteral" ||
+            node.type === "ObjectAssignPattern"
+        ) {
+            for (const prop of node.properties)
+                shiftLine(prop, lineOffset, seen);
+        } else if (node.type === "SwitchStmt") {
+            for (const c of node.cases) shiftLine(c, lineOffset, seen);
+        } else if (node.type === "ClassDecl" || node.type === "ClassExpr") {
+            const entries = [
+                node.constructorMethod,
+                ...(node.methods ?? []),
+                ...(node.staticMethods ?? []),
+                ...(node.getters ?? []),
+                ...(node.setters ?? []),
+                ...(node.staticGetters ?? []),
+                ...(node.staticSetters ?? []),
+                ...(node.instanceFields ?? []),
+                ...(node.staticFields ?? []),
+            ];
+            for (const entry of entries) shiftLine(entry, lineOffset, seen);
         }
-    }
-    return node;
+    });
+    return root;
 }
 
 /**
@@ -958,7 +999,9 @@ export function bundleEntryFile(entryPath) {
         scanModuleSyntax(ast, reqSpecs, scanState);
         mod.hasImportMeta = scanState.hasImportMeta;
         for (const spec of reqSpecs) {
-            const depPath = resolveImportPath(absPath, spec, { preferRequire: true });
+            const depPath = resolveImportPath(absPath, spec, {
+                preferRequire: true,
+            });
             const depMod = loadModule(depPath);
             mod.cjsDeps.set(spec, depMod);
         }

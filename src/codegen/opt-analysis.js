@@ -1,4 +1,5 @@
 import { PrimitiveType } from "../analyzer.js";
+import { walkAst } from "../ast-walk.js";
 
 const SIGNED_BITWISE_BINARY = new Set(["&", "|", "^", "<<", ">>"]);
 const SIGNED_BITWISE_ASSIGN = new Set(["&=", "|=", "^=", "<<=", ">>="]);
@@ -46,42 +47,6 @@ function isSignedInt32Expr(node, i32CandidateSet = null) {
     )
         return true;
     return false;
-}
-
-function walkAst(node, visitor) {
-    if (!node || typeof node !== "object") return;
-    visitor(node);
-    for (const [k, val] of Object.entries(node)) {
-        if (
-            k === "symbol" ||
-            k === "fnInfo" ||
-            k === "fnRef" ||
-            k === "classInfo" ||
-            k === "inferredType" ||
-            k === "rawType" ||
-            k === "classMethodInfo" ||
-            k === "getterMethodInfo" ||
-            k === "setterMethodInfo" ||
-            k === "staticFieldInfo" ||
-            k === "tryFnInfo" ||
-            k === "catchFnInfo" ||
-            k === "tryRetState" ||
-            k === "tryReturnState" ||
-            k === "tryControlState" ||
-            k === "tryJump" ||
-            k === "builtin"
-        ) {
-            continue;
-        }
-        if (Array.isArray(val)) {
-            for (const item of val) {
-                if (item && typeof item === "object" && item.type)
-                    walkAst(item, visitor);
-            }
-        } else if (val && typeof val === "object" && val.type) {
-            walkAst(val, visitor);
-        }
-    }
 }
 
 export function collectConstInts(ast) {

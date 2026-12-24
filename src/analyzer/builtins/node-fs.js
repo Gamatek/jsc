@@ -308,7 +308,11 @@ export function tryAnalyzeNodeFsCall(ctx, expr, scope) {
             strArg(0);
             if (expr.args.length >= 2) strArg(1);
             if (expr.args.length === 3) {
-                unify(T_NUMBER, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+                unify(
+                    T_NUMBER,
+                    ctx.analyzeExpression(expr.args[2], scope),
+                    expr.args[2],
+                );
             }
             return ctx.setNodeType(expr, T_NUMBER);
 
@@ -316,18 +320,30 @@ export function tryAnalyzeNodeFsCall(ctx, expr, scope) {
         case "fsyncSync":
         case "fdatasyncSync":
             reqArgs(1, 1);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_VOID);
 
         case "writeSync":
             reqArgs(2, 2);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             strArg(1);
             return ctx.setNodeType(expr, T_NUMBER);
 
         case "fstatSync":
             reqArgs(1, 1);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, createStatsType());
 
         case "statfsSync":
@@ -337,9 +353,17 @@ export function tryAnalyzeNodeFsCall(ctx, expr, scope) {
 
         case "ftruncateSync":
             reqArgs(1, 2);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             if (expr.args.length === 2) {
-                unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+                unify(
+                    T_NUMBER,
+                    ctx.analyzeExpression(expr.args[1], scope),
+                    expr.args[1],
+                );
             }
             return ctx.setNodeType(expr, T_VOID);
 
@@ -347,7 +371,11 @@ export function tryAnalyzeNodeFsCall(ctx, expr, scope) {
             reqArgs(1, 2);
             strArg(0);
             if (expr.args.length === 2) {
-                unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+                unify(
+                    T_NUMBER,
+                    ctx.analyzeExpression(expr.args[1], scope),
+                    expr.args[1],
+                );
             }
             return ctx.setNodeType(expr, T_VOID);
 
@@ -355,43 +383,95 @@ export function tryAnalyzeNodeFsCall(ctx, expr, scope) {
         case "lchmodSync":
             reqArgs(2, 2);
             strArg(0);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
             return ctx.setNodeType(expr, T_VOID);
 
         case "fchmodSync":
             reqArgs(2, 2);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
             return ctx.setNodeType(expr, T_VOID);
 
         case "chownSync":
         case "lchownSync":
             reqArgs(3, 3);
             strArg(0);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[2], scope),
+                expr.args[2],
+            );
             return ctx.setNodeType(expr, T_VOID);
 
         case "fchownSync":
             reqArgs(3, 3);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[2], scope),
+                expr.args[2],
+            );
             return ctx.setNodeType(expr, T_VOID);
 
         case "utimesSync":
         case "lutimesSync":
             reqArgs(3, 3);
             strArg(0);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[2], scope),
+                expr.args[2],
+            );
             return ctx.setNodeType(expr, T_VOID);
 
         case "futimesSync":
             reqArgs(3, 3);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[2], scope),
+                expr.args[2],
+            );
             return ctx.setNodeType(expr, T_VOID);
 
         case "linkSync":

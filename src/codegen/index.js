@@ -1,4 +1,5 @@
 import { PrimitiveType } from "../analyzer.js";
+import { walkAst } from "../ast-walk.js";
 import {
     alignOf,
     encodeLlvmString,
@@ -118,7 +119,10 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
             callArgs.push(`${t} %p${i}`);
         }
         const isVoid = mInfo.returnType === PrimitiveType.VOID;
-        const bodyLines = [`define internal ${retType} @${fnName}(${paramSig.join(", ")}) {`, "entry:"];
+        const bodyLines = [
+            `define internal ${retType} @${fnName}(${paramSig.join(", ")}) {`,
+            "entry:",
+        ];
         if (virtualSlot) {
             bodyLines.push(
                 "    %vt = load ptr, ptr %env, align 8",
@@ -135,7 +139,10 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
                     : `    %res = call ${retType} @${mInfo.llvmName}(${callArgs.join(", ")})`,
             );
         }
-        bodyLines.push(isVoid ? "    ret void" : `    ret ${retType} %res`, "}");
+        bodyLines.push(
+            isVoid ? "    ret void" : `    ret ${retType} %res`,
+            "}",
+        );
         helperDefs.push(bodyLines.join("\n"));
         const ref = `@${fnName}`;
         boundMethodTrampolines.set(cacheKey, ref);
@@ -347,6 +354,25 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
         }
     }
 
+    function emitUnpackCaptures(emitter, fnInfo, envReg = "%env") {
+        for (let i = 0; i < fnInfo.captures.length; i++) {
+            const capSym = fnInfo.captures[i];
+            emitter.emitAlloca(
+                `${capSym.uniqueName}_cellslot`,
+                PrimitiveType.STRING,
+            );
+            const slot = emitter.freshTemp("env_slot");
+            const cell = emitter.freshTemp("cap_cell");
+            emitter.emit(
+                `${slot} = getelementptr inbounds ptr, ptr ${envReg}, i64 ${i}`,
+            );
+            emitter.emit(`${cell} = load ptr, ptr ${slot}, align 8`);
+            emitter.emit(
+                `store ptr ${cell}, ptr %${capSym.uniqueName}_cellslot, align 8`,
+            );
+        }
+    }
+
     function emitCompiledFunction(fnInfo, bodyStmts) {
         const isInt64Fn = int64Fns.has(fnInfo);
         if (isInt64Fn) {
@@ -449,22 +475,7 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
             );
             bodyEmitter.emit("%aprom_out = load ptr, ptr %aprom_slot, align 8");
 
-            for (let i = 0; i < fnInfo.captures.length; i++) {
-                const capSym = fnInfo.captures[i];
-                bodyEmitter.emitAlloca(
-                    `${capSym.uniqueName}_cellslot`,
-                    PrimitiveType.STRING,
-                );
-                const slot = bodyEmitter.freshTemp("env_slot");
-                const cell = bodyEmitter.freshTemp("cap_cell");
-                bodyEmitter.emit(
-                    `${slot} = getelementptr inbounds ptr, ptr %orig_env, i64 ${i}`,
-                );
-                bodyEmitter.emit(`${cell} = load ptr, ptr ${slot}, align 8`);
-                bodyEmitter.emit(
-                    `store ptr ${cell}, ptr %${capSym.uniqueName}_cellslot, align 8`,
-                );
-            }
+            emitUnpackCaptures(bodyEmitter, fnInfo, "%orig_env");
 
             for (let i = 0; i < params.length; i++) {
                 const p = params[i];
@@ -518,22 +529,7 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
             true,
         );
 
-        for (let i = 0; i < fnInfo.captures.length; i++) {
-            const capSym = fnInfo.captures[i];
-            emitter.emitAlloca(
-                `${capSym.uniqueName}_cellslot`,
-                PrimitiveType.STRING,
-            );
-            const slot = emitter.freshTemp("env_slot");
-            const cell = emitter.freshTemp("cap_cell");
-            emitter.emit(
-                `${slot} = getelementptr inbounds ptr, ptr %env, i64 ${i}`,
-            );
-            emitter.emit(`${cell} = load ptr, ptr ${slot}, align 8`);
-            emitter.emit(
-                `store ptr ${cell}, ptr %${capSym.uniqueName}_cellslot, align 8`,
-            );
-        }
+        emitUnpackCaptures(emitter, fnInfo);
 
         for (const p of params) {
             if (p.sym.isCaptured) {
@@ -610,20 +606,11 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
 
     // Map catchParamSym initialization for lifted catch blocks
     const catchParamByFn = new Map();
-    function collectCatchFnParams(node) {
-        if (!node || typeof node !== "object") return;
+    walkAst(ast, (node) => {
         if (node.type === "TryStmt" && node.catchFnInfo && node.catchParamSym) {
             catchParamByFn.set(node.catchFnInfo, node.catchParamSym);
         }
-        for (const val of Object.values(node)) {
-            if (Array.isArray(val)) {
-                for (const item of val) collectCatchFnParams(item);
-            } else if (val && typeof val === "object" && val.type) {
-                collectCatchFnParams(val);
-            }
-        }
-    }
-    collectCatchFnParams(ast);
+    });
 
     for (const lambdaInfo of lambdas) {
         const bodyStmts =
@@ -640,22 +627,7 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
                 [],
                 true,
             );
-            for (let i = 0; i < lambdaInfo.captures.length; i++) {
-                const capSym = lambdaInfo.captures[i];
-                emitter.emitAlloca(
-                    `${capSym.uniqueName}_cellslot`,
-                    PrimitiveType.STRING,
-                );
-                const slot = emitter.freshTemp("env_slot");
-                const cell = emitter.freshTemp("cap_cell");
-                emitter.emit(
-                    `${slot} = getelementptr inbounds ptr, ptr %env, i64 ${i}`,
-                );
-                emitter.emit(`${cell} = load ptr, ptr ${slot}, align 8`);
-                emitter.emit(
-                    `store ptr ${cell}, ptr %${capSym.uniqueName}_cellslot, align 8`,
-                );
-            }
+            emitUnpackCaptures(emitter, lambdaInfo);
             const errPtr = emitter.freshTemp("caught");
             emitter.emit(`${errPtr} = call ptr @js_get_exception()`);
             if (catchSym.isCaptured) {

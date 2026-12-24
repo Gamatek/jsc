@@ -39,7 +39,7 @@ export function emitOperatorExpr(ctx, expr) {
         i64Symbols,
         isInt64Fn,
         emitExpression,
-        fnCtx,
+        emitAssignToSlot,
         values,
     } = ctx;
     const { emitCoerceValue, emitExtractTag, emitToString, emitBitwiseBinary } =
@@ -70,8 +70,6 @@ export function emitOperatorExpr(ctx, expr) {
 
         case "AssignExpr": {
             const sym = expr.symbol;
-            const llvmType = toLlvmType(sym.type);
-            const align = alignOf(sym.type);
             const op = expr.operator ?? "=";
 
             if (i64Symbols.has(sym)) {
@@ -117,122 +115,7 @@ export function emitOperatorExpr(ctx, expr) {
                 return asD;
             }
 
-            if (op === "=") {
-                const rawVal = emitExpression(expr.value);
-                const val = emitCoerceValue(
-                    rawVal,
-                    expr.value.inferredType,
-                    sym.type,
-                );
-                const ptr = emitSymPtr(sym);
-                emit(`store ${llvmType} ${val}, ptr ${ptr}, align ${align}`);
-                return val;
-            }
-
-            if (op === "??=") {
-                const ptr = emitSymPtr(sym);
-                const cur = freshTemp();
-                emit(`${cur} = load ${llvmType}, ptr ${ptr}, align ${align}`);
-                if (!isNullableType(sym.type)) {
-                    if (isNullishType(sym.type)) {
-                        const rhs = emitExpression(expr.value);
-                        emit(
-                            `store ${llvmType} ${rhs}, ptr ${ptr}, align ${align}`,
-                        );
-                        return rhs;
-                    }
-                    return cur;
-                }
-                const tag = emitExtractTag(cur, sym.type);
-                const isPresent = freshTemp("isp");
-                const setLabel = freshLabel("ncassign_set");
-                const keepLabel = freshLabel("ncassign_keep");
-                emit(`${isPresent} = icmp eq i8 ${tag}, 1`);
-                emit(
-                    `br i1 ${isPresent}, label %${keepLabel}, label %${setLabel}`,
-                );
-
-                emitLabel(setLabel);
-                const rhsRaw = emitExpression(expr.value);
-                const rhsVal = emitCoerceValue(
-                    rhsRaw,
-                    expr.value.inferredType,
-                    sym.type,
-                );
-                emit(`store ${llvmType} ${rhsVal}, ptr ${ptr}, align ${align}`);
-                emit(`br label %${keepLabel}`);
-
-                emitLabel(keepLabel);
-                const res = freshTemp("ncassign_res");
-                emit(`${res} = load ${llvmType}, ptr ${ptr}, align ${align}`);
-                return res;
-            }
-
-            const ptr = emitSymPtr(sym);
-            const cur = freshTemp();
-            emit(`${cur} = load ${llvmType}, ptr ${ptr}, align ${align}`);
-
-            if (op === "&&=" || op === "||=") {
-                const rhsLabel = freshLabel("la_rhs");
-                const doneLabel = freshLabel("la_done");
-                const resPtr = emitAlloca(
-                    freshName("la_res"),
-                    PrimitiveType.BOOLEAN,
-                );
-                emit(`store i1 ${cur}, ptr ${resPtr}, align 1`);
-                if (op === "&&=")
-                    emit(
-                        `br i1 ${cur}, label %${rhsLabel}, label %${doneLabel}`,
-                    );
-                else
-                    emit(
-                        `br i1 ${cur}, label %${doneLabel}, label %${rhsLabel}`,
-                    );
-
-                emitLabel(rhsLabel);
-                const rhsVal = emitExpression(expr.value);
-                emit(`store i1 ${rhsVal}, ptr ${ptr}, align 1`);
-                emit(`store i1 ${rhsVal}, ptr ${resPtr}, align 1`);
-                emit(`br label %${doneLabel}`);
-
-                emitLabel(doneLabel);
-                const out = freshTemp("la_out");
-                emit(`${out} = load i1, ptr ${resPtr}, align 1`);
-                return out;
-            }
-
-            const rhs = emitExpression(expr.value);
-
-            if (
-                op === "&=" ||
-                op === "|=" ||
-                op === "^=" ||
-                op === "<<=" ||
-                op === ">>=" ||
-                op === ">>>="
-            ) {
-                const bitVal = emitBitwiseBinary(op.slice(0, -1), cur, rhs);
-                emit(`store double ${bitVal}, ptr ${ptr}, align 8`);
-                return bitVal;
-            }
-
-            const next = freshTemp();
-            if (op === "+=" && sym.type === PrimitiveType.STRING)
-                emit(
-                    `${next} = call ptr @js_string_concat(ptr ${cur}, ptr ${rhs})`,
-                );
-            else if (op === "+=") emit(`${next} = fadd double ${cur}, ${rhs}`);
-            else if (op === "-=") emit(`${next} = fsub double ${cur}, ${rhs}`);
-            else if (op === "*=") emit(`${next} = fmul double ${cur}, ${rhs}`);
-            else if (op === "/=") emit(`${next} = fdiv double ${cur}, ${rhs}`);
-            else if (op === "%=") emit(`${next} = frem double ${cur}, ${rhs}`);
-            else if (op === "**=")
-                emit(
-                    `${next} = call double @js_pow(double ${cur}, double ${rhs})`,
-                );
-
-            emit(`store ${llvmType} ${next}, ptr ${ptr}, align ${align}`);
-            return next;
+            return emitAssignToSlot(emitSymPtr(sym), sym.type, op, expr.value);
         }
 
         case "AwaitExpr": {
@@ -431,7 +314,9 @@ export function emitOperatorExpr(ctx, expr) {
                     const ge0 = freshTemp("in_ge");
                     const ltL = freshTemp("in_lt");
                     const res = freshTemp("in_res");
-                    emit(`${lenD} = call double @js_array_length(ptr ${arrPtr})`);
+                    emit(
+                        `${lenD} = call double @js_array_length(ptr ${arrPtr})`,
+                    );
                     emit(`${ge0} = fcmp oge double ${idxD}, 0.0`);
                     emit(`${ltL} = fcmp olt double ${idxD}, ${lenD}`);
                     emit(`${res} = and i1 ${ge0}, ${ltL}`);
@@ -444,7 +329,9 @@ export function emitOperatorExpr(ctx, expr) {
                     const ltL = freshTemp("in_lt");
                     const res = freshTemp("in_res");
                     emit(`${ge0} = fcmp oge double ${idxD}, 0.0`);
-                    emit(`${ltL} = fcmp olt double ${idxD}, ${expr.inTupleLen}.0`);
+                    emit(
+                        `${ltL} = fcmp olt double ${idxD}, ${expr.inTupleLen}.0`,
+                    );
                     emit(`${res} = and i1 ${ge0}, ${ltL}`);
                     return res;
                 }
@@ -918,7 +805,7 @@ export function emitOperatorExpr(ctx, expr) {
         }
 
         case "CallExpr":
-            return emitCallExpr(fnCtx, expr);
+            return emitCallExpr(ctx, expr);
 
         case "UpdateExpr": {
             const ptr = emitSymPtr(expr.symbol);

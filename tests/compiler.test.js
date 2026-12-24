@@ -146,6 +146,24 @@ describe("compiler async & cross-compile paths", () => {
                 }).stdout.trim(),
                 "v2",
             );
+
+            // Switching --fast-int or --native-cpu invalidates cache
+            const fourth = await compileFileAsync({
+                inputPath: entryFile,
+                outputPath: outFile,
+                optLevel: "O0",
+                fastInt: true,
+            });
+            assert.equal(fourth.cached, false);
+
+            const fifth = await compileFileAsync({
+                inputPath: entryFile,
+                outputPath: outFile,
+                optLevel: "O0",
+                fastInt: true,
+                nativeCpu: true,
+            });
+            assert.equal(fifth.cached, false);
         } finally {
             cleanupTempDir(tempDir);
         }

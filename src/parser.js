@@ -209,7 +209,16 @@ export function parse(tokens) {
     }
 
     function consumeOptionalSemicolon() {
-        match(TokenType.SEMICOLON);
+        if (match(TokenType.SEMICOLON)) return;
+        const next = peek();
+        if (next.type === TokenType.EOF || next.type === TokenType.RBRACE) {
+            return;
+        }
+        const prev = previous();
+        if (prev && next.line !== prev.line) {
+            return;
+        }
+        throw new ParseError("Expected ';' or newline", next.line, next.col);
     }
 
     function isIdentLike(tok = peek()) {

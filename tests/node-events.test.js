@@ -11,7 +11,9 @@ describe("node:events built-in module", () => {
     test("EventEmitter on/once/off/prepend/removeAll/listenerCount/eventNames/maxListeners and async once()", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-events-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-events-"),
+        );
         try {
             const mainFile = path.join(tempDir, "main.mjs");
             fs.writeFileSync(
@@ -106,10 +108,7 @@ describe("node:events built-in module", () => {
                 "awaited: 42",
                 "",
             ].join("\n");
-            assert.equal(
-                nativeRes.stdout.replace(/\r\n/g, "\n"),
-                expected,
-            );
+            assert.equal(nativeRes.stdout.replace(/\r\n/g, "\n"), expected);
         } finally {
             cleanupTempDir(tempDir);
         }
@@ -118,7 +117,9 @@ describe("node:events built-in module", () => {
     test("supports CommonJS require('node:events') and destructuring", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-events-cjs-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-events-cjs-"),
+        );
         try {
             const mainFile = path.join(tempDir, "main.cjs");
             fs.writeFileSync(
@@ -147,10 +148,7 @@ describe("node:events built-in module", () => {
                 0,
                 `Native binary failed: ${nativeRes.stderr}`,
             );
-            assert.equal(
-                nativeRes.stdout.replace(/\r\n/g, "\n"),
-                "42 10\n",
-            );
+            assert.equal(nativeRes.stdout.replace(/\r\n/g, "\n"), "42 10\n");
         } finally {
             cleanupTempDir(tempDir);
         }

@@ -33,6 +33,7 @@ export function emitCallExpr(fn, expr) {
         tryEmitExprAsI64,
         int64Fns,
         emitExpression,
+        emitDirectCall,
         values,
     } = fn;
     const { emitCoerceValue, emitToString } = values;
@@ -90,24 +91,34 @@ export function emitCallExpr(fn, expr) {
                 expr.args.length === 1
                     ? emitExpression(expr.args[0])
                     : internString("utf8");
-            emit(`${tmp} = call ptr @js_buffer_to_string(ptr ${recv}, ptr ${enc})`);
+            emit(
+                `${tmp} = call ptr @js_buffer_to_string(ptr ${recv}, ptr ${enc})`,
+            );
             return tmp;
         }
         if (bm === "equals") {
             const other = emitExpression(expr.args[0]);
-            emit(`${tmp} = call i1 @js_buffer_equals(ptr ${recv}, ptr ${other})`);
+            emit(
+                `${tmp} = call i1 @js_buffer_equals(ptr ${recv}, ptr ${other})`,
+            );
             return tmp;
         }
         if (bm === "compare") {
             const other = emitExpression(expr.args[0]);
-            emit(`${tmp} = call double @js_buffer_compare(ptr ${recv}, ptr ${other})`);
+            emit(
+                `${tmp} = call double @js_buffer_compare(ptr ${recv}, ptr ${other})`,
+            );
             return tmp;
         }
         if (bm === "subarray" || bm === "slice") {
-            const st = expr.args.length >= 1 ? emitExpression(expr.args[0]) : "0.0";
+            const st =
+                expr.args.length >= 1 ? emitExpression(expr.args[0]) : "0.0";
             const hasEnd = expr.args.length >= 2 ? 1 : 0;
-            const en = expr.args.length >= 2 ? emitExpression(expr.args[1]) : "0.0";
-            emit(`${tmp} = call ptr @js_buffer_subarray(ptr ${recv}, double ${st}, i8 ${hasEnd}, double ${en})`);
+            const en =
+                expr.args.length >= 2 ? emitExpression(expr.args[1]) : "0.0";
+            emit(
+                `${tmp} = call ptr @js_buffer_subarray(ptr ${recv}, double ${st}, i8 ${hasEnd}, double ${en})`,
+            );
             return tmp;
         }
         if (bm === "copy") {
@@ -122,7 +133,9 @@ export function emitCallExpr(fn, expr) {
             const ss = expr.args.length >= 3 ? toI64(expr.args[2]) : "0";
             const hasEnd = expr.args.length >= 4 ? 1 : 0;
             const se = expr.args.length >= 4 ? toI64(expr.args[3]) : "0";
-            emit(`${tmp} = call double @js_buffer_copy(ptr ${recv}, ptr ${dst}, i64 ${ds}, i64 ${ss}, i8 ${hasEnd}, i64 ${se})`);
+            emit(
+                `${tmp} = call double @js_buffer_copy(ptr ${recv}, ptr ${dst}, i64 ${ds}, i64 ${ss}, i8 ${hasEnd}, i64 ${se})`,
+            );
             return tmp;
         }
         if (bm === "fill") {
@@ -140,13 +153,20 @@ export function emitCallExpr(fn, expr) {
                 off = freshTemp("bwo");
                 emit(`${off} = fptosi double ${od} to i64`);
             }
-            const enc = expr.args.length >= 3 ? emitExpression(expr.args[2]) : internString("utf8");
-            emit(`${tmp} = call double @js_buffer_write(ptr ${recv}, ptr ${s}, i64 ${off}, ptr ${enc})`);
+            const enc =
+                expr.args.length >= 3
+                    ? emitExpression(expr.args[2])
+                    : internString("utf8");
+            emit(
+                `${tmp} = call double @js_buffer_write(ptr ${recv}, ptr ${s}, i64 ${off}, ptr ${enc})`,
+            );
             return tmp;
         }
         if (bm === "indexOf") {
             const s = emitExpression(expr.args[0]);
-            emit(`${tmp} = call double @js_buffer_index_of(ptr ${recv}, ptr ${s})`);
+            emit(
+                `${tmp} = call double @js_buffer_index_of(ptr ${recv}, ptr ${s})`,
+            );
             return tmp;
         }
         if (bm === "includes") {
@@ -170,21 +190,14 @@ export function emitCallExpr(fn, expr) {
         const thisPtr = emitSymPtr(expr.callee.thisSymbol);
         const thisVal = freshTemp("this");
         emit(`${thisVal} = load ptr, ptr ${thisPtr}, align 8`);
-
-        const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
-        const argParts = ["ptr null", `ptr ${thisVal}`];
-        for (let i = 0; i < allArgs.length; i++) {
-            const rawVal = emitExpression(allArgs[i]);
-            const targetType = ctor.paramTypes[i + 1];
-            const val = emitCoerceValue(
-                rawVal,
-                allArgs[i].inferredType,
-                targetType,
-            );
-            argParts.push(`${toLlvmType(targetType)} ${val}`);
-        }
-        emit(`call void @${ctor.llvmName}(${argParts.join(", ")})`);
-        return null;
+        return emitDirectCall(
+            `@${ctor.llvmName}`,
+            ctor.paramTypes,
+            PrimitiveType.VOID,
+            ["ptr null", `ptr ${thisVal}`],
+            expr,
+            1,
+        );
     }
 
     if (expr.isSuperMethodCall) {
@@ -192,72 +205,31 @@ export function emitCallExpr(fn, expr) {
         const thisPtr = emitSymPtr(expr.superThisSymbol);
         const thisVal = freshTemp("this");
         emit(`${thisVal} = load ptr, ptr ${thisPtr}, align 8`);
-
-        const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
-        const argParts = ["ptr null", `ptr ${thisVal}`];
-        for (let i = 0; i < allArgs.length; i++) {
-            const rawVal = emitExpression(allArgs[i]);
-            const targetType = mInfo.paramTypes[i + 1];
-            const val = emitCoerceValue(
-                rawVal,
-                allArgs[i].inferredType,
-                targetType,
-            );
-            argParts.push(`${toLlvmType(targetType)} ${val}`);
-        }
-        const retLlvm = toLlvmType(mInfo.returnType);
-        if (mInfo.returnType === PrimitiveType.VOID) {
-            emit(`call void @${mInfo.llvmName}(${argParts.join(", ")})`);
-            return null;
-        }
-        const tmp = freshTemp();
-        emit(
-            `${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`,
+        return emitDirectCall(
+            `@${mInfo.llvmName}`,
+            mInfo.paramTypes,
+            mInfo.returnType,
+            ["ptr null", `ptr ${thisVal}`],
+            expr,
+            1,
         );
-        return tmp;
     }
 
     if (expr.isStaticMethodCall) {
         const mInfo = expr.classMethodInfo;
-        const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
-        const argParts = ["ptr null"];
-        for (let i = 0; i < allArgs.length; i++) {
-            const rawVal = emitExpression(allArgs[i]);
-            const targetType = mInfo.paramTypes[i];
-            const val = emitCoerceValue(
-                rawVal,
-                allArgs[i].inferredType,
-                targetType,
-            );
-            argParts.push(`${toLlvmType(targetType)} ${val}`);
-        }
-        const retLlvm = toLlvmType(mInfo.returnType);
-        if (mInfo.returnType === PrimitiveType.VOID) {
-            emit(`call void @${mInfo.llvmName}(${argParts.join(", ")})`);
-            return null;
-        }
-        const tmp = freshTemp();
-        emit(
-            `${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`,
+        return emitDirectCall(
+            `@${mInfo.llvmName}`,
+            mInfo.paramTypes,
+            mInfo.returnType,
+            ["ptr null"],
+            expr,
+            0,
         );
-        return tmp;
     }
 
     if (expr.classMethodInfo) {
         const mInfo = expr.classMethodInfo;
         const recvVal = emitExpression(expr.classReceiver);
-        const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
-        const argParts = ["ptr null", `ptr ${recvVal}`];
-        for (let i = 0; i < allArgs.length; i++) {
-            const rawVal = emitExpression(allArgs[i]);
-            const targetType = mInfo.paramTypes[i + 1];
-            const val = emitCoerceValue(
-                rawVal,
-                allArgs[i].inferredType,
-                targetType,
-            );
-            argParts.push(`${toLlvmType(targetType)} ${val}`);
-        }
         const vslot = getVirtualSlot(
             expr.classReceiver.inferredType?.classInfo,
             "method",
@@ -275,14 +247,14 @@ export function emitCallExpr(fn, expr) {
             emit(`${vfn} = load ptr, ptr ${sp}, align 8`);
             target = vfn;
         }
-        const retLlvm = toLlvmType(mInfo.returnType);
-        if (mInfo.returnType === PrimitiveType.VOID) {
-            emit(`call void ${target}(${argParts.join(", ")})`);
-            return null;
-        }
-        const tmp = freshTemp();
-        emit(`${tmp} = call ${retLlvm} ${target}(${argParts.join(", ")})`);
-        return tmp;
+        return emitDirectCall(
+            target,
+            mInfo.paramTypes,
+            mInfo.returnType,
+            ["ptr null", `ptr ${recvVal}`],
+            expr,
+            1,
+        );
     }
 
     if (expr.isBuiltinRegExp) {

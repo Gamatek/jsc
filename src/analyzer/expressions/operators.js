@@ -1,4 +1,5 @@
 import {
+    BUILTIN_ERROR_NAMES,
     MATH_UNARY_METHODS,
     PrimitiveType,
     SemanticError,
@@ -10,6 +11,8 @@ import {
     T_STRING,
     T_UNDEFINED,
     T_VOID,
+    analyzeCompoundAssign,
+    analyzeFixedArgs,
     checkAssignable,
     findCommonSuperclass,
     formatType,
@@ -56,16 +59,6 @@ const BUILTIN_TYPEOF = new Map([
     ["isFinite", "function"],
     ["setTimeout", "function"],
     ["clearTimeout", "function"],
-]);
-
-const ERROR_NAMES = new Set([
-    "Error",
-    "TypeError",
-    "ReferenceError",
-    "SyntaxError",
-    "RangeError",
-    "EvalError",
-    "URIError",
 ]);
 
 export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
@@ -302,29 +295,14 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
             });
 
             const op = expr.operator ?? "=";
-            if (op === "=") {
-                checkAssignable(sym.rawType, valueType, expr);
-            } else if (op === "??=") {
-                const resolvedSym = resolve(sym.rawType);
-                if (resolvedSym.kind === "Nullable") {
-                    unify(resolvedSym.inner, valueType, expr);
-                } else {
-                    unify(sym.rawType, valueType, expr);
-                }
-            } else if (op === "+=") {
-                unify(sym.rawType, valueType, expr);
-                constraints.push({
-                    kind: "Addable",
-                    type: sym.rawType,
-                    node: expr,
-                });
-            } else if (op === "&&=" || op === "||=") {
-                unify(T_BOOLEAN, sym.rawType, expr);
-                unify(T_BOOLEAN, valueType, expr.value);
-            } else {
-                unify(T_NUMBER, sym.rawType, expr);
-                unify(T_NUMBER, valueType, expr.value);
-            }
+            analyzeCompoundAssign(
+                ctx,
+                sym.rawType,
+                valueType,
+                op,
+                expr,
+                expr.value,
+            );
 
             expr.symbol = sym;
             return ctx.setNodeType(expr, sym.rawType);
@@ -479,7 +457,7 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                     rhsName === "Promise" ||
                     rhsName === "Function" ||
                     rhsName === "RegExp" ||
-                    ERROR_NAMES.has(rhsName);
+                    BUILTIN_ERROR_NAMES.has(rhsName);
                 const targetCls = rhsSymCls ?? classes.get(rhsName) ?? null;
                 if (!targetCls && !isBuiltinCtor) {
                     throw new SemanticError(
@@ -612,10 +590,11 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
             const staticBuiltin = tryAnalyzeStaticBuiltinCall(ctx, expr, scope);
             if (staticBuiltin !== null) return staticBuiltin;
 
+            let preAnalyzedMemberObjType = null;
             const memberCall = tryAnalyzeMemberMethodCall(ctx, expr, scope);
             if (memberCall !== null) {
-                ctx.cachedMemberObj = null;
-                return memberCall;
+                if (!memberCall.missed) return memberCall;
+                preAnalyzedMemberObjType = memberCall.objType;
             }
 
             const globalBuiltin = tryAnalyzeGlobalBuiltinCall(ctx, expr, scope);
@@ -663,39 +642,51 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                     }
                 }
 
-                if (!hasRest && expr.args.length > fixedCount) {
-                    throw new SemanticError(
-                        `Function '${fnName}' expects ${fixedCount} argument(s), got ${expr.args.length}`,
-                        expr.line,
-                        expr.col,
+                let defaultArgNodes;
+                if (!hasRest) {
+                    defaultArgNodes = analyzeFixedArgs(
+                        ctx,
+                        `Function '${fnName}'`,
+                        fnInfo.rawParamTypes,
+                        fnInfo.paramDefaults,
+                        expr.args,
+                        0,
+                        scope,
+                        expr,
+                        { checkNonVoid: true, nonVoidLabel: fnName },
                     );
-                }
+                } else {
+                    defaultArgNodes = [];
+                    for (let i = expr.args.length; i < fixedCount; i++) {
+                        if (fnInfo.paramDefaults[i] === null) {
+                            throw new SemanticError(
+                                `Function '${fnName}' expects ${fixedCount} argument(s), got ${expr.args.length}`,
+                                expr.line,
+                                expr.col,
+                            );
+                        }
+                        defaultArgNodes.push(fnInfo.paramDefaults[i]);
+                    }
 
-                const defaultArgNodes = [];
-                for (let i = expr.args.length; i < fixedCount; i++) {
-                    if (fnInfo.paramDefaults[i] === null) {
-                        throw new SemanticError(
-                            `Function '${fnName}' expects ${fixedCount} argument(s), got ${expr.args.length}`,
-                            expr.line,
-                            expr.col,
+                    const fixedProvided = Math.min(
+                        expr.args.length,
+                        fixedCount,
+                    );
+                    for (let i = 0; i < fixedProvided; i++) {
+                        const argType = analyzeExpression(expr.args[i], scope);
+                        constraints.push({
+                            kind: "NonVoid",
+                            type: argType,
+                            message: `Cannot pass 'void' as argument ${i + 1} to '${fnName}'`,
+                            node: expr.args[i],
+                        });
+                        checkAssignable(
+                            fnInfo.rawParamTypes[i],
+                            argType,
+                            expr.args[i],
                         );
                     }
-                    defaultArgNodes.push(fnInfo.paramDefaults[i]);
-                }
 
-                const fixedProvided = Math.min(expr.args.length, fixedCount);
-                for (let i = 0; i < fixedProvided; i++) {
-                    const argType = analyzeExpression(expr.args[i], scope);
-                    constraints.push({
-                        kind: "NonVoid",
-                        type: argType,
-                        message: `Cannot pass 'void' as argument ${i + 1} to '${fnName}'`,
-                        node: expr.args[i],
-                    });
-                    checkAssignable(fnInfo.rawParamTypes[i], argType, expr.args[i]);
-                }
-
-                if (hasRest) {
                     for (let i = fixedCount; i < expr.args.length; i++) {
                         const arg = expr.args[i];
                         if (arg.type === "SpreadElement") {
@@ -728,7 +719,17 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
             }
 
             // Indirect call (variable, callback parameter, arrow IIFE, object closure field, etc.)
-            const calleeType = analyzeExpression(expr.callee, scope);
+            const calleeType =
+                preAnalyzedMemberObjType !== null &&
+                expr.callee.type === "MemberExpr"
+                    ? analyzeMemberExpr(
+                          ctx,
+                          expr.callee,
+                          scope,
+                          analyzeExpression,
+                          preAnalyzedMemberObjType,
+                      )
+                    : analyzeExpression(expr.callee, scope);
             const firstSpreadIdx = expr.args.findIndex(
                 (a) => a.type === "SpreadElement",
             );
@@ -867,187 +868,8 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
             return ctx.setNodeType(expr, retType);
         }
 
-        case "MemberExpr": {
-            const builtinMember = tryAnalyzeBuiltinMember(ctx, expr, scope);
-            if (builtinMember !== null) return builtinMember;
-
-            const objType =
-                ctx.cachedMemberObj && ctx.cachedMemberObj.node === expr.object
-                    ? (() => {
-                          const t = ctx.cachedMemberObj.type;
-                          ctx.cachedMemberObj = null;
-                          return t;
-                      })()
-                    : analyzeExpression(expr.object, scope);
-            const resolvedObj = resolve(objType);
-
-            if (isNullishType(resolvedObj) || resolvedObj.kind === "Nullable") {
-                throw new SemanticError(
-                    `Cannot read property '${expr.property}' of '${formatType(resolvedObj)}'`,
-                    expr.line,
-                    expr.col,
-                );
-            }
-
-            if (resolvedObj.kind === "Opaque") {
-                const opaqueProp = builtinRegistry.tryAnalyzeMember(
-                    ctx,
-                    expr,
-                    resolvedObj,
-                );
-                if (opaqueProp !== null) return opaqueProp;
-                throw new SemanticError(
-                    `Property '${expr.property}' does not exist on '${formatType(resolvedObj)}'`,
-                    expr.line,
-                    expr.col,
-                );
-            }
-
-            if (
-                expr.property === "size" &&
-                (resolvedObj.kind === "Map" || resolvedObj.kind === "Set")
-            ) {
-                expr.isCollectionSize = true;
-                return ctx.setNodeType(expr, T_NUMBER);
-            }
-
-            if (
-                resolvedObj.kind === "Concrete" &&
-                resolvedObj.name === PrimitiveType.REGEXP
-            ) {
-                const prop = expr.property;
-                if (prop === "source" || prop === "flags") {
-                    expr.regExpProp = prop;
-                    return ctx.setNodeType(expr, T_STRING);
-                }
-                if (
-                    prop === "global" ||
-                    prop === "ignoreCase" ||
-                    prop === "multiline" ||
-                    prop === "dotAll" ||
-                    prop === "unicode" ||
-                    prop === "sticky" ||
-                    prop === "hasIndices"
-                ) {
-                    expr.regExpProp = prop;
-                    return ctx.setNodeType(expr, T_BOOLEAN);
-                }
-                if (prop === "lastIndex") {
-                    expr.regExpProp = "lastIndex";
-                    return ctx.setNodeType(expr, T_NUMBER);
-                }
-            }
-
-            if (
-                expr.property === "length" &&
-                resolvedObj.kind === "Concrete" &&
-                resolvedObj.name === PrimitiveType.BUFFER
-            ) {
-                expr.isBufferLength = true;
-                return ctx.setNodeType(expr, T_NUMBER);
-            }
-
-            if (
-                expr.property === "length" &&
-                resolvedObj.kind === "Concrete" &&
-                resolvedObj.name === PrimitiveType.STRING
-            ) {
-                expr.isStringLength = true;
-                return ctx.setNodeType(expr, T_NUMBER);
-            }
-
-            if (resolvedObj.kind === "Class") {
-                ctx.assertPrivateAccess(
-                    resolvedObj.classInfo,
-                    expr.property,
-                    expr,
-                );
-                const getter = lookupClassGetter(
-                    resolvedObj.classInfo,
-                    expr.property,
-                );
-                if (getter) {
-                    expr.getterMethodInfo = getter;
-                    return ctx.setNodeType(expr, getter.rawReturnType);
-                }
-                let fieldType = lookupClassField(
-                    resolvedObj.classInfo,
-                    expr.property,
-                );
-                if (fieldType === null) {
-                    const mInfo = lookupClassMethod(
-                        resolvedObj.classInfo,
-                        expr.property,
-                    );
-                    if (mInfo) {
-                        expr.boundMethodInfo = mInfo;
-                        return ctx.setNodeType(expr, {
-                            kind: "Fn",
-                            params: mInfo.rawParamTypes.slice(1),
-                            ret: mInfo.rawReturnType,
-                        });
-                    }
-                    if (
-                        expr.object.type === "ThisExpr" &&
-                        ctx.currentClass === resolvedObj.classInfo
-                    ) {
-                        fieldType = ctx.freshTypeVar();
-                        resolvedObj.classInfo.ownFields.set(
-                            expr.property,
-                            fieldType,
-                        );
-                    } else {
-                        throw new SemanticError(
-                            `Property '${expr.property}' does not exist on class '${resolvedObj.classInfo.name}'`,
-                            expr.line,
-                            expr.col,
-                        );
-                    }
-                }
-                expr.isObjectField = true;
-                return ctx.setNodeType(expr, fieldType);
-            }
-
-            if (expr.property === "length" && resolvedObj.kind === "Array") {
-                expr.isArrayLength = true;
-                return ctx.setNodeType(expr, T_NUMBER);
-            }
-
-            if (expr.property === "length" && resolvedObj.kind === "Tuple") {
-                expr.isTupleLength = true;
-                return ctx.setNodeType(expr, T_NUMBER);
-            }
-
-            if (expr.property === "length" && resolvedObj.kind === "TypeVar") {
-                constraints.push({
-                    kind: "HasLength",
-                    type: objType,
-                    expr,
-                    node: expr,
-                });
-                return ctx.setNodeType(expr, T_NUMBER);
-            }
-
-            if (
-                resolvedObj.kind === "Object" &&
-                resolvedObj.getterKeys?.has(expr.property)
-            ) {
-                const fnType = resolvedObj.fields.get(expr.property);
-                expr.isObjectGetter = true;
-                return ctx.setNodeType(expr, fnType.ret);
-            }
-
-            const fieldType = ctx.freshTypeVar();
-            const reqObj = {
-                kind: "Object",
-                fields: new Map([[expr.property, fieldType]]),
-                open: true,
-                redirect: null,
-            };
-            unify(objType, reqObj, expr.object);
-            expr.isObjectField = true;
-            return ctx.setNodeType(expr, fieldType);
-        }
+        case "MemberExpr":
+            return analyzeMemberExpr(ctx, expr, scope, analyzeExpression);
 
         case "UpdateExpr": {
             const sym = scope.lookup(expr.name);
@@ -1275,10 +1097,7 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 ra.kind === "Class" &&
                 rc.classInfo !== ra.classInfo
             ) {
-                const common = findCommonSuperclass(
-                    rc.classInfo,
-                    ra.classInfo,
-                );
+                const common = findCommonSuperclass(rc.classInfo, ra.classInfo);
                 if (common !== null) {
                     return ctx.setNodeType(expr, common.instanceType);
                 }
@@ -1294,4 +1113,176 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 expr.col,
             );
     }
+}
+
+function analyzeMemberExpr(
+    ctx,
+    expr,
+    scope,
+    analyzeExpression,
+    preAnalyzedObjType = null,
+) {
+    const { constraints } = ctx;
+    const builtinMember = tryAnalyzeBuiltinMember(ctx, expr, scope);
+    if (builtinMember !== null) return builtinMember;
+
+    const objType =
+        preAnalyzedObjType !== null
+            ? preAnalyzedObjType
+            : analyzeExpression(expr.object, scope);
+    const resolvedObj = resolve(objType);
+
+    if (isNullishType(resolvedObj) || resolvedObj.kind === "Nullable") {
+        throw new SemanticError(
+            `Cannot read property '${expr.property}' of '${formatType(resolvedObj)}'`,
+            expr.line,
+            expr.col,
+        );
+    }
+
+    if (resolvedObj.kind === "Opaque") {
+        const opaqueProp = builtinRegistry.tryAnalyzeMember(
+            ctx,
+            expr,
+            resolvedObj,
+        );
+        if (opaqueProp !== null) return opaqueProp;
+        throw new SemanticError(
+            `Property '${expr.property}' does not exist on '${formatType(resolvedObj)}'`,
+            expr.line,
+            expr.col,
+        );
+    }
+
+    if (
+        expr.property === "size" &&
+        (resolvedObj.kind === "Map" || resolvedObj.kind === "Set")
+    ) {
+        expr.isCollectionSize = true;
+        return ctx.setNodeType(expr, T_NUMBER);
+    }
+
+    if (
+        resolvedObj.kind === "Concrete" &&
+        resolvedObj.name === PrimitiveType.REGEXP
+    ) {
+        const prop = expr.property;
+        if (prop === "source" || prop === "flags") {
+            expr.regExpProp = prop;
+            return ctx.setNodeType(expr, T_STRING);
+        }
+        if (
+            prop === "global" ||
+            prop === "ignoreCase" ||
+            prop === "multiline" ||
+            prop === "dotAll" ||
+            prop === "unicode" ||
+            prop === "sticky" ||
+            prop === "hasIndices"
+        ) {
+            expr.regExpProp = prop;
+            return ctx.setNodeType(expr, T_BOOLEAN);
+        }
+        if (prop === "lastIndex") {
+            expr.regExpProp = "lastIndex";
+            return ctx.setNodeType(expr, T_NUMBER);
+        }
+    }
+
+    if (
+        expr.property === "length" &&
+        resolvedObj.kind === "Concrete" &&
+        resolvedObj.name === PrimitiveType.BUFFER
+    ) {
+        expr.isBufferLength = true;
+        return ctx.setNodeType(expr, T_NUMBER);
+    }
+
+    if (
+        expr.property === "length" &&
+        resolvedObj.kind === "Concrete" &&
+        resolvedObj.name === PrimitiveType.STRING
+    ) {
+        expr.isStringLength = true;
+        return ctx.setNodeType(expr, T_NUMBER);
+    }
+
+    if (resolvedObj.kind === "Class") {
+        ctx.assertPrivateAccess(resolvedObj.classInfo, expr.property, expr);
+        const getter = lookupClassGetter(resolvedObj.classInfo, expr.property);
+        if (getter) {
+            expr.getterMethodInfo = getter;
+            return ctx.setNodeType(expr, getter.rawReturnType);
+        }
+        let fieldType = lookupClassField(resolvedObj.classInfo, expr.property);
+        if (fieldType === null) {
+            const mInfo = lookupClassMethod(
+                resolvedObj.classInfo,
+                expr.property,
+            );
+            if (mInfo) {
+                expr.boundMethodInfo = mInfo;
+                return ctx.setNodeType(expr, {
+                    kind: "Fn",
+                    params: mInfo.rawParamTypes.slice(1),
+                    ret: mInfo.rawReturnType,
+                });
+            }
+            if (
+                expr.object.type === "ThisExpr" &&
+                ctx.currentClass === resolvedObj.classInfo
+            ) {
+                fieldType = ctx.freshTypeVar();
+                resolvedObj.classInfo.ownFields.set(expr.property, fieldType);
+            } else {
+                throw new SemanticError(
+                    `Property '${expr.property}' does not exist on class '${resolvedObj.classInfo.name}'`,
+                    expr.line,
+                    expr.col,
+                );
+            }
+        }
+        expr.isObjectField = true;
+        return ctx.setNodeType(expr, fieldType);
+    }
+
+    if (expr.property === "length" && resolvedObj.kind === "Array") {
+        expr.isArrayLength = true;
+        return ctx.setNodeType(expr, T_NUMBER);
+    }
+
+    if (expr.property === "length" && resolvedObj.kind === "Tuple") {
+        expr.isTupleLength = true;
+        return ctx.setNodeType(expr, T_NUMBER);
+    }
+
+    if (expr.property === "length" && resolvedObj.kind === "TypeVar") {
+        constraints.push({
+            kind: "HasLength",
+            type: objType,
+            expr,
+            node: expr,
+        });
+        return ctx.setNodeType(expr, T_NUMBER);
+    }
+
+    if (
+        resolvedObj.kind === "Object" &&
+        resolvedObj.getterKeys?.has(expr.property)
+    ) {
+        const fnType = resolvedObj.fields.get(expr.property);
+        expr.isObjectGetter = true;
+        return ctx.setNodeType(expr, fnType.ret);
+    }
+
+    const fieldType = ctx.freshTypeVar();
+    const reqObj = {
+        kind: "Object",
+        fields: new Map([[expr.property, fieldType]]),
+        open: true,
+        redirect: null,
+    };
+    unify(objType, reqObj, expr.object);
+    expr.isObjectField = true;
+    return ctx.setNodeType(expr, fieldType);
 }

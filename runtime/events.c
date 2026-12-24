@@ -43,10 +43,7 @@ static JSEventEntry *get_or_create_entry(JSEventEmitter *ee, const char *event) 
     if (e) return e;
     if (ee->len == ee->cap) {
         int64_t new_cap = ee->cap > 0 ? ee->cap * 2 : 8;
-        JSEventEntry *next = (JSEventEntry *)malloc((size_t)new_cap * sizeof(JSEventEntry));
-        if (ee->len > 0) memcpy(next, ee->entries, (size_t)ee->len * sizeof(JSEventEntry));
-        if (ee->entries) free(ee->entries);
-        ee->entries = next;
+        ee->entries = (JSEventEntry *)js_xrealloc(ee->entries, (size_t)new_cap * sizeof(JSEventEntry));
         ee->cap = new_cap;
     }
     e = &ee->entries[ee->len++];
@@ -63,10 +60,7 @@ static JSEventEntry *get_or_create_entry(JSEventEmitter *ee, const char *event) 
 static void grow_listeners(JSEventEntry *e) {
     if (e->len < e->cap) return;
     int64_t new_cap = e->cap > 0 ? e->cap * 2 : 4;
-    JSEventListener *next = (JSEventListener *)malloc((size_t)new_cap * sizeof(JSEventListener));
-    if (e->len > 0) memcpy(next, e->listeners, (size_t)e->len * sizeof(JSEventListener));
-    if (e->listeners) free(e->listeners);
-    e->listeners = next;
+    e->listeners = (JSEventListener *)js_xrealloc(e->listeners, (size_t)new_cap * sizeof(JSEventListener));
     e->cap = new_cap;
 }
 
@@ -151,10 +145,7 @@ JSPromise *js_ee_once_promise(JSEventEmitter *ee, const char *event, int64_t val
     JSEventEntry *e = get_or_create_entry(ee, event);
     if (e->waiter_len == e->waiter_cap) {
         int64_t new_cap = e->waiter_cap > 0 ? e->waiter_cap * 2 : 4;
-        JSPromise **next = (JSPromise **)malloc((size_t)new_cap * sizeof(JSPromise *));
-        if (e->waiter_len > 0) memcpy(next, e->waiters, (size_t)e->waiter_len * sizeof(JSPromise *));
-        if (e->waiters) free(e->waiters);
-        e->waiters = next;
+        e->waiters = (JSPromise **)js_xrealloc(e->waiters, (size_t)new_cap * sizeof(JSPromise *));
         e->waiter_cap = new_cap;
     }
     e->waiters[e->waiter_len++] = p;
@@ -208,7 +199,7 @@ bool js_ee_emit(
     // Fulfill any `once(emitter, event)` promise waiters
     if (e->waiter_len > 0) {
         int64_t wn = e->waiter_len;
-        JSPromise **wsnap = (JSPromise **)malloc((size_t)wn * sizeof(JSPromise *));
+        JSPromise **wsnap = (JSPromise **)js_xmalloc((size_t)wn * sizeof(JSPromise *));
         memcpy(wsnap, e->waiters, (size_t)wn * sizeof(JSPromise *));
         e->waiter_len = 0;
         JSWaiterEmitCtx wctx = { wsnap, wn, payload, payload_size };
@@ -221,7 +212,7 @@ bool js_ee_emit(
 
     // Snapshot listeners and strip `once` entries before invoking (re-entrancy safe)
     int64_t n = e->len;
-    JSEventListener *snap = (JSEventListener *)malloc((size_t)n * sizeof(JSEventListener));
+    JSEventListener *snap = (JSEventListener *)js_xmalloc((size_t)n * sizeof(JSEventListener));
     memcpy(snap, e->listeners, (size_t)n * sizeof(JSEventListener));
     int64_t w = 0;
     for (int64_t i = 0; i < n; i++) {

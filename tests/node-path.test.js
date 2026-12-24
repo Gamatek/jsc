@@ -11,7 +11,9 @@ describe("node:path built-in module", () => {
     test("matches Node.js across posix, win32, and default exports", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-path-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-path-"),
+        );
         try {
             const mainFile = path.join(tempDir, "main.mjs");
             fs.writeFileSync(
@@ -92,7 +94,9 @@ describe("node:path built-in module", () => {
     test("supports CommonJS require('node:path') and destructuring", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-path-cjs-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-path-cjs-"),
+        );
         try {
             const mainFile = path.join(tempDir, "main.cjs");
             fs.writeFileSync(

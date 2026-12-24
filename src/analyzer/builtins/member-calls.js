@@ -14,6 +14,7 @@ import {
     T_STRING,
     T_UNDEFINED,
     T_VOID,
+    analyzeFixedArgs,
     checkAssignable,
     createErrorType,
     formatType,
@@ -43,30 +44,16 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
         ctx.analyzeExpression(expr.callee, scope);
         const superCls = ctx.currentClass.superClass;
         const ctor = superCls.constructorInfo;
-        const expectedMax = ctor.params.length - 1;
-
-        if (expr.args.length > expectedMax) {
-            throw new SemanticError(
-                `Super constructor '${superCls.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
-                expr.line,
-                expr.col,
-            );
-        }
-        const defaultArgNodes = [];
-        for (let i = expr.args.length; i < expectedMax; i++) {
-            if (ctor.paramDefaults[i + 1] === null) {
-                throw new SemanticError(
-                    `Super constructor '${superCls.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
-                    expr.line,
-                    expr.col,
-                );
-            }
-            defaultArgNodes.push(ctor.paramDefaults[i + 1]);
-        }
-        for (let i = 0; i < expr.args.length; i++) {
-            const argType = ctx.analyzeExpression(expr.args[i], scope);
-            checkAssignable(ctor.rawParamTypes[i + 1], argType, expr.args[i]);
-        }
+        const defaultArgNodes = analyzeFixedArgs(
+            ctx,
+            `Super constructor '${superCls.name}'`,
+            ctor.rawParamTypes,
+            ctor.paramDefaults,
+            expr.args,
+            1,
+            scope,
+            expr,
+        );
         expr.isSuperCtorCall = true;
         expr.superClassInfo = superCls;
         expr.defaultArgNodes = defaultArgNodes;
@@ -97,29 +84,16 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                 expr.col,
             );
         }
-        const expectedMax = mInfo.params.length - 1;
-        if (expr.args.length > expectedMax) {
-            throw new SemanticError(
-                `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
-                expr.line,
-                expr.col,
-            );
-        }
-        const defaultArgNodes = [];
-        for (let i = expr.args.length; i < expectedMax; i++) {
-            if (mInfo.paramDefaults[i + 1] === null) {
-                throw new SemanticError(
-                    `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
-                    expr.line,
-                    expr.col,
-                );
-            }
-            defaultArgNodes.push(mInfo.paramDefaults[i + 1]);
-        }
-        for (let i = 0; i < expr.args.length; i++) {
-            const argType = ctx.analyzeExpression(expr.args[i], scope);
-            checkAssignable(mInfo.rawParamTypes[i + 1], argType, expr.args[i]);
-        }
+        const defaultArgNodes = analyzeFixedArgs(
+            ctx,
+            `Method '${mInfo.name}'`,
+            mInfo.rawParamTypes,
+            mInfo.paramDefaults,
+            expr.args,
+            1,
+            scope,
+            expr,
+        );
         expr.isSuperMethodCall = true;
         expr.classMethodInfo = mInfo;
         expr.superThisSymbol = expr.callee.object.thisSymbol;
@@ -168,29 +142,16 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             }
         }
         if (mInfo) {
-            const expectedMax = mInfo.params.length;
-            if (expr.args.length > expectedMax) {
-                throw new SemanticError(
-                    `Static method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
-                    expr.line,
-                    expr.col,
-                );
-            }
-            const defaultArgNodes = [];
-            for (let i = expr.args.length; i < expectedMax; i++) {
-                if (mInfo.paramDefaults[i] === null) {
-                    throw new SemanticError(
-                        `Static method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
-                        expr.line,
-                        expr.col,
-                    );
-                }
-                defaultArgNodes.push(mInfo.paramDefaults[i]);
-            }
-            for (let i = 0; i < expr.args.length; i++) {
-                const argType = ctx.analyzeExpression(expr.args[i], scope);
-                checkAssignable(mInfo.rawParamTypes[i], argType, expr.args[i]);
-            }
+            const defaultArgNodes = analyzeFixedArgs(
+                ctx,
+                `Static method '${mInfo.name}'`,
+                mInfo.rawParamTypes,
+                mInfo.paramDefaults,
+                expr.args,
+                0,
+                scope,
+                expr,
+            );
             expr.isStaticMethodCall = true;
             expr.classMethodInfo = mInfo;
             expr.defaultArgNodes = defaultArgNodes;
@@ -200,7 +161,6 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
     const prop = expr.callee.property;
     const peekObjType = ctx.analyzeExpression(expr.callee.object, scope);
-    ctx.cachedMemberObj = { node: expr.callee.object, type: peekObjType };
     const resolvedObj = resolve(peekObjType);
 
     // Class instance methods
@@ -208,35 +168,17 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
         ctx.assertPrivateAccess(resolvedObj.classInfo, prop, expr);
         const mInfo = lookupClassMethod(resolvedObj.classInfo, prop);
         if (mInfo) {
-            const expectedMax = mInfo.params.length - 1;
-            if (expr.args.length > expectedMax) {
-                throw new SemanticError(
-                    `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
-                    expr.line,
-                    expr.col,
-                );
-            }
-            const defaultArgNodes = [];
-            for (let i = expr.args.length; i < expectedMax; i++) {
-                if (mInfo.paramDefaults[i + 1] === null) {
-                    throw new SemanticError(
-                        `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
-                        expr.line,
-                        expr.col,
-                    );
-                }
-                defaultArgNodes.push(mInfo.paramDefaults[i + 1]);
-            }
-            for (let i = 0; i < expr.args.length; i++) {
-                const argType = ctx.analyzeExpression(expr.args[i], scope);
-                constraints.push({
-                    kind: "NonVoid",
-                    type: argType,
-                    message: `Cannot pass 'void' as argument ${i + 1} to '${mInfo.name}'`,
-                    node: expr.args[i],
-                });
-                checkAssignable(mInfo.rawParamTypes[i + 1], argType, expr.args[i]);
-            }
+            const defaultArgNodes = analyzeFixedArgs(
+                ctx,
+                `Method '${mInfo.name}'`,
+                mInfo.rawParamTypes,
+                mInfo.paramDefaults,
+                expr.args,
+                1,
+                scope,
+                expr,
+                { checkNonVoid: true, nonVoidLabel: mInfo.name },
+            );
             expr.classMethodInfo = mInfo;
             expr.classReceiver = expr.callee.object;
             expr.defaultArgNodes = defaultArgNodes;
@@ -372,7 +314,11 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                 );
             }
             if (expr.args.length === 1) {
-                unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+                unify(
+                    T_STRING,
+                    ctx.analyzeExpression(expr.args[0], scope),
+                    expr.args[0],
+                );
             }
             return ctx.setNodeType(expr, T_STRING);
         }
@@ -384,45 +330,95 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                     expr.col,
                 );
             }
-            unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_BUFFER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
         if (prop === "compare") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Buffer.compare() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Buffer.compare() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_BUFFER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_NUMBER);
         }
         if (prop === "subarray" || prop === "slice") {
             for (let i = 0; i < Math.min(2, expr.args.length); i++) {
-                unify(T_NUMBER, ctx.analyzeExpression(expr.args[i], scope), expr.args[i]);
+                unify(
+                    T_NUMBER,
+                    ctx.analyzeExpression(expr.args[i], scope),
+                    expr.args[i],
+                );
             }
             return ctx.setNodeType(expr, T_BUFFER);
         }
         if (prop === "copy") {
-            unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_BUFFER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             for (let i = 1; i < Math.min(4, expr.args.length); i++) {
-                unify(T_NUMBER, ctx.analyzeExpression(expr.args[i], scope), expr.args[i]);
+                unify(
+                    T_NUMBER,
+                    ctx.analyzeExpression(expr.args[i], scope),
+                    expr.args[i],
+                );
             }
             return ctx.setNodeType(expr, T_NUMBER);
         }
         if (prop === "fill") {
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_BUFFER);
         }
         if (prop === "write") {
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-            if (expr.args.length >= 2) unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
-            if (expr.args.length >= 3) unify(T_STRING, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
+            if (expr.args.length >= 2)
+                unify(
+                    T_NUMBER,
+                    ctx.analyzeExpression(expr.args[1], scope),
+                    expr.args[1],
+                );
+            if (expr.args.length >= 3)
+                unify(
+                    T_STRING,
+                    ctx.analyzeExpression(expr.args[2], scope),
+                    expr.args[2],
+                );
             return ctx.setNodeType(expr, T_NUMBER);
         }
         if (prop === "indexOf") {
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_NUMBER);
         }
         if (prop === "includes") {
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
         throw new SemanticError(
@@ -1095,7 +1091,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
         return ctx.setNodeType(expr, retType);
     }
 
-    return null;
+    return { missed: true, objType: peekObjType };
 }
 
 export function tryAnalyzeBuiltinMember(ctx, expr, scope) {

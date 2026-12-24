@@ -119,9 +119,7 @@ async function collectModuleStats() {
 
         const isImp = OUT_OF_SCOPE_MODULES.has(name);
         const implSet = IMPLEMENTED_MODULES.get(name);
-        const passed = implSet
-            ? keys.filter((k) => implSet.has(k)).length
-            : 0;
+        const passed = implSet ? keys.filter((k) => implSet.has(k)).length : 0;
         const unimpl = isImp ? 0 : total - passed;
         const imp = isImp ? total : 0;
 
@@ -277,9 +275,14 @@ function generateNodeSVG({
         const gx = tx + innerPad;
         const gy = ty + headerH + (showHeader ? 2 : innerPad);
         const gw = Math.max(0, tw - innerPad * 2);
-        const gh = Math.max(0, th - headerH - innerPad - (showHeader ? 2 : innerPad));
+        const gh = Math.max(
+            0,
+            th - headerH - innerPad - (showHeader ? 2 : innerPad),
+        );
         if (gw >= 4 && gh >= 4) {
-            parts.push(renderCellGrid(gx, gy, gw, gh, r.passed, 0, 0, r.oos, r.imp));
+            parts.push(
+                renderCellGrid(gx, gy, gw, gh, r.passed, 0, 0, r.oos, r.imp),
+            );
         }
         parts.push("</g>");
     }
@@ -336,7 +339,11 @@ function generateNodeSVG({
         for (let i = 0; i < implModules.length; i++) {
             const m = implModules[i];
             const y = implStartY + i * implRowH + 12;
-            const exportsStr = truncateLabel(m.implExports.join(", "), W - 110, 5.7);
+            const exportsStr = truncateLabel(
+                m.implExports.join(", "),
+                W - 110,
+                5.7,
+            );
             parts.push(
                 `<text x="0" y="${y}" font-size="11" font-weight="600" class="mono cell-pass">${escXml(m.name)}</text>`,
             );

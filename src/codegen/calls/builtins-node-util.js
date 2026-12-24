@@ -29,7 +29,9 @@ export function emitBuiltinMimeTypeNew(fn, expr) {
         const val = freshTemp(`mt_${key}`);
         const dp = freshTemp(`mtd_${key}`);
         emit(`${val} = call ptr @${getter}(ptr ${raw})`);
-        emit(`${dp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
+        emit(
+            `${dp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+        );
         emit(`store ptr ${val}, ptr ${dp}, align 8`);
     }
     return objPtr;
@@ -61,7 +63,8 @@ export function emitBuiltinNodeUtil(fn, expr) {
 
     if (b.kind === "new") {
         if (b.name === "TextEncoder") return emitBuiltinTextEncoderNew(fn);
-        if (b.name === "TextDecoder") return emitBuiltinTextDecoderNew(fn, expr);
+        if (b.name === "TextDecoder")
+            return emitBuiltinTextDecoderNew(fn, expr);
         if (b.name === "MIMEType") return emitBuiltinMimeTypeNew(fn, expr);
         return NODE_UTIL_UNHANDLED;
     }
@@ -83,7 +86,9 @@ export function emitBuiltinNodeUtil(fn, expr) {
             emitExpression(expr.callee.object);
             const bVal = emitExpression(expr.args[0]);
             const tmp = freshTemp("td_out");
-            emit(`${tmp} = call ptr @js_buffer_to_string(ptr ${bVal}, ptr ${internString("utf8")})`);
+            emit(
+                `${tmp} = call ptr @js_buffer_to_string(ptr ${bVal}, ptr ${internString("utf8")})`,
+            );
             return tmp;
         }
         return NODE_UTIL_UNHANDLED;
@@ -166,8 +171,7 @@ export function emitBuiltinNodeUtil(fn, expr) {
                     `${arr} = call ptr @js_array_new_sized(i64 8, i64 ${restCount})`,
                 );
                 if (restCount > 0) {
-                    const dp = freshTemp("uf_dp");
-                    emit(`${dp} = load ptr, ptr ${arr}, align 8`);
+                    const dp = emitLoadArrayData(arr);
                     for (let i = 0; i < restCount; i++) {
                         const arg = restArgs[i];
                         const val = emitExpression(arg);
@@ -181,7 +185,9 @@ export function emitBuiltinNodeUtil(fn, expr) {
                 }
             }
             const tmp = freshTemp("ufmt");
-            emit(`${tmp} = call ptr @js_util_format_args(ptr ${fmtStr}, ptr ${arr})`);
+            emit(
+                `${tmp} = call ptr @js_util_format_args(ptr ${fmtStr}, ptr ${arr})`,
+            );
             return tmp;
         }
         case "inspect": {
@@ -198,7 +204,9 @@ export function emitBuiltinNodeUtil(fn, expr) {
             const t = expr.args[0].inferredType;
             if (t === PrimitiveType.BUFFER) {
                 const tmp = freshTemp("dseq");
-                emit(`${tmp} = call i1 @js_buffer_equals(ptr ${av}, ptr ${bv})`);
+                emit(
+                    `${tmp} = call i1 @js_buffer_equals(ptr ${av}, ptr ${bv})`,
+                );
                 return tmp;
             }
             if (t === PrimitiveType.NUMBER) {

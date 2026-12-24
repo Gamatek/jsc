@@ -118,7 +118,11 @@ export function tryAnalyzeUspMethodCall(ctx, expr, objType, scope) {
         }
     };
     const strArg = (i) => {
-        unify(T_STRING, ctx.analyzeExpression(expr.args[i], scope), expr.args[i]);
+        unify(
+            T_STRING,
+            ctx.analyzeExpression(expr.args[i], scope),
+            expr.args[i],
+        );
     };
     expr.builtin = { mod: "url", kind: "method", name: `usp.${m}` };
     switch (m) {
@@ -153,7 +157,10 @@ export function tryAnalyzeUspMethodCall(ctx, expr, objType, scope) {
 }
 
 export function resolveNodeUrlCallTarget(callee) {
-    if (callee.type === "Identifier" && callee.name.startsWith("__node_url__")) {
+    if (
+        callee.type === "Identifier" &&
+        callee.name.startsWith("__node_url__")
+    ) {
         return callee.name.slice("__node_url__".length);
     }
     if (
@@ -183,9 +190,17 @@ export function tryAnalyzeUrlPatMethodCall(ctx, expr, objType, scope) {
                 expr.col,
             );
         }
-        unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+        unify(
+            T_STRING,
+            ctx.analyzeExpression(expr.args[0], scope),
+            expr.args[0],
+        );
         if (expr.args.length === 2) {
-            unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
         }
         expr.builtin = { mod: "url", kind: "method", name: "urlpat.test" };
         return ctx.setNodeType(expr, T_BOOLEAN);
@@ -230,15 +245,27 @@ export function tryAnalyzeNodeUrlNew(ctx, expr, scope) {
         let initIsObj = false;
         const t = resolve(ctx.analyzeExpression(expr.args[0], scope));
         if (t.kind === "Object") {
-            for (const key of ["protocol", "hostname", "port", "pathname", "search", "hash"]) {
-                if (t.fields.has(key)) unify(T_STRING, t.fields.get(key), expr.args[0]);
+            for (const key of [
+                "protocol",
+                "hostname",
+                "port",
+                "pathname",
+                "search",
+                "hash",
+            ]) {
+                if (t.fields.has(key))
+                    unify(T_STRING, t.fields.get(key), expr.args[0]);
             }
             initIsObj = true;
         } else {
             unify(T_STRING, t, expr.args[0]);
         }
         if (expr.args.length === 2) {
-            unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
         }
         expr.builtin = {
             mod: "url",
@@ -256,7 +283,11 @@ export function tryAnalyzeNodeUrlNew(ctx, expr, scope) {
                 expr.col,
             );
         }
-        unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+        unify(
+            T_STRING,
+            ctx.analyzeExpression(expr.args[0], scope),
+            expr.args[0],
+        );
         let baseIsObj = false;
         if (expr.args.length === 2) {
             const bt = resolve(ctx.analyzeExpression(expr.args[1], scope));
@@ -286,7 +317,11 @@ export function tryAnalyzeNodeUrlNew(ctx, expr, scope) {
             );
         }
         if (expr.args.length === 1) {
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
         }
         expr.builtin = { mod: "url", kind: "new", name: "URLSearchParams" };
         return ctx.setNodeType(expr, createUrlSearchParamsType());
@@ -308,7 +343,11 @@ export function tryAnalyzeNodeUrlCall(ctx, expr, scope) {
         }
     };
     const strArg = (i) => {
-        unify(T_STRING, ctx.analyzeExpression(expr.args[i], scope), expr.args[i]);
+        unify(
+            T_STRING,
+            ctx.analyzeExpression(expr.args[i], scope),
+            expr.args[i],
+        );
     };
 
     const meta = {};
@@ -379,7 +418,11 @@ export function tryAnalyzeNodeUrlCall(ctx, expr, scope) {
         case "urlToHttpOptions": {
             reqArgs(1, 1);
             const t = resolve(ctx.analyzeExpression(expr.args[0], scope));
-            if (t.kind !== "Object" || !t.fields.has("protocol") || !t.fields.has("hostname")) {
+            if (
+                t.kind !== "Object" ||
+                !t.fields.has("protocol") ||
+                !t.fields.has("hostname")
+            ) {
                 throw new SemanticError(
                     "url.urlToHttpOptions() expects a URL object",
                     expr.args[0].line,

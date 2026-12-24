@@ -11,7 +11,9 @@ describe("node:buffer built-in module", () => {
     test("matches Node.js across Buffer, encodings, isAscii, isUtf8, atob/btoa, transcode, Blob, and File", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-buffer-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-buffer-"),
+        );
         try {
             const mainFile = path.join(tempDir, "main.mjs");
             fs.writeFileSync(
@@ -65,6 +67,7 @@ describe("node:buffer built-in module", () => {
 
                 const file = new File(["data"], "note.txt", { type: "text/plain" });
                 console.log("file:", file.name, file.size, file.type, await file.text());
+                console.log("tpl:", \`\${blob} \${String(file)}\`);
                 `,
                 "utf8",
             );
@@ -101,12 +104,10 @@ describe("node:buffer built-in module", () => {
                 "blob: 6 text/plain hi ABC hi ABC ABC",
                 "blobNested: 10 hi ABC end",
                 "file: note.txt 4 text/plain data",
+                "tpl: [object Blob] [object File]",
                 "",
             ].join("\n");
-            assert.equal(
-                nativeRes.stdout.replace(/\r\n/g, "\n"),
-                expected,
-            );
+            assert.equal(nativeRes.stdout.replace(/\r\n/g, "\n"), expected);
         } finally {
             cleanupTempDir(tempDir);
         }
@@ -115,7 +116,9 @@ describe("node:buffer built-in module", () => {
     test("supports CommonJS require('node:buffer') and destructuring", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-buffer-cjs-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-buffer-cjs-"),
+        );
         try {
             const mainFile = path.join(tempDir, "main.cjs");
             fs.writeFileSync(
@@ -154,6 +157,14 @@ describe("node:buffer built-in module", () => {
                 compileSourceToIR(`
                     let p = new URLSearchParams("a=1");
                     p = { size: 1 };
+                `),
+            /Type mismatch/,
+        );
+        assert.throws(
+            () =>
+                compileSourceToIR(`
+                    const xs = [new URLSearchParams("a=1")];
+                    xs.push({ size: 1 });
                 `),
             /Type mismatch/,
         );

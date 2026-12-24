@@ -34,8 +34,12 @@ export function emitBuiltinNodeEvents(fn, expr, helpers = {}) {
             case "prependOnceListener": {
                 const ev = emitExpression(expr.args[0]);
                 const { fnTarget, envPtr } = emitCallbackTarget(expr.args[1]);
-                const isOnce = m === "once" || m === "prependOnceListener" ? 1 : 0;
-                const isPrepend = m === "prependListener" || m === "prependOnceListener" ? 1 : 0;
+                const isOnce =
+                    m === "once" || m === "prependOnceListener" ? 1 : 0;
+                const isPrepend =
+                    m === "prependListener" || m === "prependOnceListener"
+                        ? 1
+                        : 0;
                 emit(
                     `call void @js_ee_add(ptr ${recv}, ptr ${ev}, ptr ${fnTarget}, ptr ${envPtr}, i8 ${isOnce}, i8 ${isPrepend})`,
                 );
@@ -61,7 +65,9 @@ export function emitBuiltinNodeEvents(fn, expr, helpers = {}) {
             case "listenerCount": {
                 const ev = emitExpression(expr.args[0]);
                 const tmp = freshTemp("eelc");
-                emit(`${tmp} = call double @js_ee_listener_count(ptr ${recv}, ptr ${ev})`);
+                emit(
+                    `${tmp} = call double @js_ee_listener_count(ptr ${recv}, ptr ${ev})`,
+                );
                 return tmp;
             }
             case "eventNames": {
@@ -73,12 +79,16 @@ export function emitBuiltinNodeEvents(fn, expr, helpers = {}) {
                 const nd = emitExpression(expr.args[0]);
                 const ni = freshTemp("eemax");
                 emit(`${ni} = fptosi double ${nd} to i32`);
-                emit(`call void @js_ee_set_max_listeners(ptr ${recv}, i32 ${ni})`);
+                emit(
+                    `call void @js_ee_set_max_listeners(ptr ${recv}, i32 ${ni})`,
+                );
                 return recv;
             }
             case "getMaxListeners": {
                 const tmp = freshTemp("eegmax");
-                emit(`${tmp} = call double @js_ee_get_max_listeners(ptr ${recv})`);
+                emit(
+                    `${tmp} = call double @js_ee_get_max_listeners(ptr ${recv})`,
+                );
                 return tmp;
             }
             case "emit": {
@@ -110,13 +120,17 @@ export function emitBuiltinNodeEvents(fn, expr, helpers = {}) {
                 const ee = emitExpression(expr.args[0]);
                 const ev = emitExpression(expr.args[1]);
                 const tmp = freshTemp("eelc");
-                emit(`${tmp} = call double @js_ee_listener_count(ptr ${ee}, ptr ${ev})`);
+                emit(
+                    `${tmp} = call double @js_ee_listener_count(ptr ${ee}, ptr ${ev})`,
+                );
                 return tmp;
             }
             case "getMaxListeners": {
                 const ee = emitExpression(expr.args[0]);
                 const tmp = freshTemp("eegmax");
-                emit(`${tmp} = call double @js_ee_get_max_listeners(ptr ${ee})`);
+                emit(
+                    `${tmp} = call double @js_ee_get_max_listeners(ptr ${ee})`,
+                );
                 return tmp;
             }
             case "setMaxListeners": {
@@ -124,7 +138,9 @@ export function emitBuiltinNodeEvents(fn, expr, helpers = {}) {
                 const ee = emitExpression(expr.args[1]);
                 const ni = freshTemp("eemax");
                 emit(`${ni} = fptosi double ${nd} to i32`);
-                emit(`call void @js_ee_set_max_listeners(ptr ${ee}, i32 ${ni})`);
+                emit(
+                    `call void @js_ee_set_max_listeners(ptr ${ee}, i32 ${ni})`,
+                );
                 return null;
             }
             case "once": {

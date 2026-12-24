@@ -6,13 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int hex_digit(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-    return -1;
-}
-
 static int b64_val(unsigned char c) {
     if (c >= 'A' && c <= 'Z') return c - 'A';
     if (c >= 'a' && c <= 'z') return c - 'a' + 26;
@@ -37,8 +30,8 @@ static JSBuffer *decode_hex(const char *str) {
     JSBuffer *b = alloc_buf((int64_t)n);
     size_t out = 0;
     for (size_t i = 0; i + 1 < slen; i += 2) {
-        int h1 = hex_digit(str[i]);
-        int h2 = hex_digit(str[i + 1]);
+        int h1 = js_hex_val(str[i]);
+        int h2 = js_hex_val(str[i + 1]);
         if (h1 < 0 || h2 < 0) break;
         b->data[out++] = (uint8_t)((h1 << 4) | h2);
     }
@@ -48,7 +41,7 @@ static JSBuffer *decode_hex(const char *str) {
 
 static JSBuffer *decode_base64(const char *str) {
     size_t slen = strlen(str);
-    uint8_t *tmp = (uint8_t *)malloc(slen + 4);
+    uint8_t *tmp = (uint8_t *)js_xmalloc(slen + 4);
     size_t out = 0;
     uint32_t acc = 0;
     int bits = 0;
@@ -295,7 +288,7 @@ char *js_buffer_to_string(const JSBuffer *b, const char *encoding) {
     }
     if (strcmp(encoding, "hex") == 0) {
         static const char hex[] = "0123456789abcdef";
-        char *buf = (char *)malloc(len * 2 + 1);
+        char *buf = (char *)js_xmalloc(len * 2 + 1);
         for (size_t i = 0; i < len; i++) {
             buf[i * 2] = hex[(b->data[i] >> 4) & 0xF];
             buf[i * 2 + 1] = hex[b->data[i] & 0xF];
@@ -311,7 +304,7 @@ char *js_buffer_to_string(const JSBuffer *b, const char *encoding) {
         static const char b64_url[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
         const char *b64 = is_url ? b64_url : b64_std;
         size_t out_len = ((len + 2) / 3) * 4;
-        char *buf = (char *)malloc(out_len + 1);
+        char *buf = (char *)js_xmalloc(out_len + 1);
         size_t o = 0;
         for (size_t i = 0; i < len; i += 3) {
             uint32_t v = (uint32_t)b->data[i] << 16;
@@ -382,6 +375,15 @@ const char *js_blob_type(const JSBlob *bl) { return bl ? bl->type : ""; }
 const char *js_blob_name(const JSBlob *bl) { return bl ? bl->name : ""; }
 JSBuffer *js_blob_bytes(const JSBlob *bl) { return bl ? js_buffer_from_buffer(bl->data) : alloc_buf(0); }
 char *js_blob_text(const JSBlob *bl) { return bl ? js_buffer_to_string(bl->data, "utf8") : js_str_dup_len("", 0); }
+static JSPromise *make_fulfilled_ptr_promise(void *ptr) {
+    JSPromise *p = js_promise_new((int64_t)sizeof(void *));
+    void **slot = (void **)js_promise_fulfill_slot(p);
+    *slot = ptr;
+    js_promise_notify_fulfilled(p);
+    return p;
+}
+JSPromise *js_blob_bytes_promise(const JSBlob *bl) { return make_fulfilled_ptr_promise(js_blob_bytes(bl)); }
+JSPromise *js_blob_text_promise(const JSBlob *bl) { return make_fulfilled_ptr_promise(js_blob_text(bl)); }
 JSBlob *js_blob_slice(const JSBlob *bl, double start_d, uint8_t has_end, double end_d, const char *type) {
     JSBuffer *sub = bl ? js_buffer_subarray(bl->data, start_d, has_end, end_d) : alloc_buf(0);
     return js_blob_new(sub, type ? type : "", "");

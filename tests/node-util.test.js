@@ -11,7 +11,9 @@ describe("node:util built-in module", () => {
     test("format, inspect, isArray, isDeepStrictEqual, ANSI helpers, parseEnv, errors, TextEncoder/TextDecoder, MIMEType, types", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-util-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-util-"),
+        );
         try {
             const mainFile = path.join(tempDir, "main.mjs");
             fs.writeFileSync(
@@ -123,10 +125,7 @@ describe("node:util built-in module", () => {
                 "done",
                 "",
             ].join("\n");
-            assert.equal(
-                nativeRes.stdout.replace(/\r\n/g, "\n"),
-                expected,
-            );
+            assert.equal(nativeRes.stdout.replace(/\r\n/g, "\n"), expected);
         } finally {
             cleanupTempDir(tempDir);
         }
@@ -135,7 +134,9 @@ describe("node:util built-in module", () => {
     test("supports CommonJS require('node:util') and destructuring", {
         skip: !hasToolchain,
     }, () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-node-util-cjs-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-node-util-cjs-"),
+        );
         try {
             const mainFile = path.join(tempDir, "main.cjs");
             fs.writeFileSync(

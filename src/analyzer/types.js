@@ -124,6 +124,16 @@ export const NUMBER_CONSTANTS = new Map([
     ["NEGATIVE_INFINITY", Number.NEGATIVE_INFINITY],
 ]);
 
+export const BUILTIN_ERROR_NAMES = new Set([
+    "Error",
+    "TypeError",
+    "ReferenceError",
+    "SyntaxError",
+    "RangeError",
+    "EvalError",
+    "URIError",
+]);
+
 export const MATH_UNARY_METHODS = new Set([
     "abs",
     "floor",
@@ -662,6 +672,102 @@ export function checkAssignable(target, source, node) {
         );
     }
     unify(t, s, node);
+}
+
+export function analyzeCompoundAssign(
+    ctx,
+    targetType,
+    valueType,
+    op,
+    node,
+    valueNode = node,
+) {
+    if (op === "=") {
+        checkAssignable(targetType, valueType, node);
+    } else if (op === "??=") {
+        const resolvedTarget = resolve(targetType);
+        if (resolvedTarget.kind === "Nullable") {
+            unify(resolvedTarget.inner, valueType, valueNode);
+        } else {
+            unify(targetType, valueType, node);
+        }
+    } else if (op === "+=") {
+        unify(targetType, valueType, node);
+        ctx.constraints.push({
+            kind: "Addable",
+            type: targetType,
+            node,
+        });
+    } else if (op === "&&=" || op === "||=") {
+        unify(T_BOOLEAN, targetType, node);
+        unify(T_BOOLEAN, valueType, valueNode);
+    } else {
+        unify(T_NUMBER, targetType, node);
+        unify(T_NUMBER, valueType, valueNode);
+    }
+}
+
+export function analyzeFixedArgs(
+    ctx,
+    label,
+    rawParamTypes,
+    paramDefaults,
+    args,
+    paramOffset,
+    scope,
+    node,
+    { argTypes = null, checkNonVoid = false, nonVoidLabel = null } = {},
+) {
+    const expectedMax = rawParamTypes.length - paramOffset;
+    if (args.length > expectedMax) {
+        throw new SemanticError(
+            `${label} expects ${expectedMax} argument(s), got ${args.length}`,
+            node.line,
+            node.col,
+        );
+    }
+    const defaultArgNodes = [];
+    for (let i = args.length; i < expectedMax; i++) {
+        const defNode = paramDefaults[i + paramOffset];
+        if (defNode === null) {
+            throw new SemanticError(
+                `${label} expects ${expectedMax} argument(s), got ${args.length}`,
+                node.line,
+                node.col,
+            );
+        }
+        defaultArgNodes.push(defNode);
+    }
+    for (let i = 0; i < args.length; i++) {
+        const argType =
+            argTypes !== null
+                ? argTypes[i]
+                : ctx.analyzeExpression(args[i], scope);
+        if (checkNonVoid) {
+            if (argTypes !== null) {
+                const resolvedArg = resolve(argType);
+                if (
+                    resolvedArg.kind === "Concrete" &&
+                    resolvedArg.name === PrimitiveType.VOID
+                ) {
+                    throw new SemanticError(
+                        `Cannot pass 'void' as argument ${i + 1} to '${nonVoidLabel}'`,
+                        args[i].line,
+                        args[i].col,
+                    );
+                }
+            } else {
+                ctx.constraints.push({
+                    kind: "NonVoid",
+                    type: argType,
+                    message: `Cannot pass 'void' as argument ${i + 1} to '${nonVoidLabel}'`,
+                    node: args[i],
+                });
+            }
+        }
+        checkAssignable(rawParamTypes[i + paramOffset], argType, args[i]);
+    }
+    return defaultArgNodes;
 }
 
 export function finalizeType(raw, node, errMsg) {
