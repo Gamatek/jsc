@@ -509,4 +509,12 @@ JSEventEmitter *js_cp_stdout(JSChildProcess *cp);
 JSEventEmitter *js_cp_stderr(JSChildProcess *cp);
 bool js_cp_kill(JSChildProcess *cp, const char *signal_name);
 
+// module.c
+JSArray *js_module_builtin_modules(void);
+bool js_module_is_builtin(const char *name);
+JSArray *js_module_global_paths(void);
+char *js_module_find_package_json(const char *specifier, const char *base);
+const char *js_module_get_compile_cache_dir(void);
+void js_module_noop(void);
+
 #endif

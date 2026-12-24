@@ -57,6 +57,12 @@ import {
     tryAnalyzeNodeChildProcessMember,
     tryAnalyzeNodeChildProcessOpaqueMethod,
 } from "../analyzer/builtins/node-child-process.js";
+import {
+    NODE_MODULE_EXPORTS,
+    tryAnalyzeNodeModuleCall,
+    tryAnalyzeNodeModuleIdent,
+    tryAnalyzeNodeModuleMember,
+} from "../analyzer/builtins/node-module.js";
 
 import { emitBuiltinNodeFs } from "../codegen/calls/builtins-node-fs.js";
 import { emitBuiltinNodePath } from "../codegen/calls/builtins-node-path.js";
@@ -67,6 +73,7 @@ import { emitBuiltinNodeEvents } from "../codegen/calls/builtins-node-events.js"
 import { emitBuiltinNodeUtil } from "../codegen/calls/builtins-node-util.js";
 import { emitBuiltinNodeCrypto } from "../codegen/calls/builtins-node-crypto.js";
 import { emitBuiltinNodeChildProcess } from "../codegen/calls/builtins-node-child-process.js";
+import { emitBuiltinNodeModule } from "../codegen/calls/builtins-node-module.js";
 
 const BUILTIN_MODULES = [
     {
@@ -201,6 +208,18 @@ const BUILTIN_MODULES = [
         tryAnalyzeCall: tryAnalyzeNodeChildProcessCall,
         tryAnalyzeOpaqueMethod: tryAnalyzeNodeChildProcessOpaqueMethod,
         emitBuiltin: emitBuiltinNodeChildProcess,
+    },
+    {
+        id: "module",
+        absPath: "node:module",
+        defaultIdent: "__node_module",
+        prefix: "__node_module__",
+        exports: NODE_MODULE_EXPORTS,
+        runtimeFiles: ["module.c"],
+        tryAnalyzeIdent: tryAnalyzeNodeModuleIdent,
+        tryAnalyzeMember: tryAnalyzeNodeModuleMember,
+        tryAnalyzeCall: tryAnalyzeNodeModuleCall,
+        emitBuiltin: emitBuiltinNodeModule,
     },
 ];
 

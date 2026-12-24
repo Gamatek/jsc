@@ -395,6 +395,12 @@ export const RUNTIME_DECLS = Object.freeze([
     "declare ptr @js_cp_stdout(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
     "declare ptr @js_cp_stderr(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
     "declare zeroext i1 @js_cp_kill(ptr nocapture, ptr nocapture readonly) nounwind willreturn",
+    "declare noalias nonnull ptr @js_module_builtin_modules() nounwind willreturn",
+    "declare zeroext i1 @js_module_is_builtin(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare noalias nonnull ptr @js_module_global_paths() nounwind willreturn",
+    "declare ptr @js_module_find_package_json(ptr nocapture readonly, ptr nocapture readonly) nounwind willreturn",
+    "declare ptr @js_module_get_compile_cache_dir() nounwind willreturn memory(none)",
+    "declare void @js_module_noop() nounwind willreturn memory(none)",
 ]);
 
 export const CORE_RUNTIME_FILES = Object.freeze([
@@ -409,6 +415,7 @@ export const RUNTIME_FILE_DEPS = Object.freeze({
     "util.c": ["collections.c"],
     "crypto.c": ["buffer.c"],
     "child_process.c": ["buffer.c", "events.c"],
+    "module.c": ["path.c", "url.c"],
 });
 
 function ownerFileForSymbol(sym) {
@@ -446,6 +453,7 @@ function ownerFileForSymbol(sym) {
     if (sym.startsWith("js_util_")) return "util.c";
     if (sym.startsWith("js_crypto_")) return "crypto.c";
     if (sym.startsWith("js_cp_")) return "child_process.c";
+    if (sym.startsWith("js_module_")) return "module.c";
     return null;
 }
 
