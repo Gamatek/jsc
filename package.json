@@ -18,7 +18,8 @@
         "fmt": "biome format --write .",
         "test": "node --test tests/*.test.js",
         "test262svg": "node scripts/test262.js test/language --check-only --svg assets/test262.svg",
-        "test262json": "node scripts/test262.js test/language --check-only --json t262-check.json"
+        "test262json": "node scripts/test262.js test/language --check-only --json t262-check.json",
+        "nodesvg": "node --no-warnings scripts/nodejs-svg.js --svg assets/nodejs.svg"
     },
     "bin": {
         "jsc": "./bin/jsc.js"
