@@ -556,6 +556,12 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 emit(`${tmp} = call ptr @${fnName}(i8 ${mode})`);
                 return tmp;
             }
+            if (expr.nodeOsConst) {
+                const fnName = expr.nodeOsConst === "EOL" ? "js_os_eol" : "js_os_dev_null";
+                const tmp = freshTemp("osconst");
+                emit(`${tmp} = call ptr @${fnName}()`);
+                return tmp;
+            }
             if (expr.isCollectionSize) {
                 const colPtr = emitExpression(expr.object);
                 const tmp = freshTemp("size");
@@ -1184,6 +1190,12 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 const fnName = prop === "sep" ? "js_path_sep" : "js_path_delimiter";
                 const tmp = freshTemp("pconst");
                 emit(`${tmp} = call ptr @${fnName}(i8 ${mode})`);
+                return tmp;
+            }
+            if (expr.nodeOsConst) {
+                const fnName = expr.nodeOsConst === "EOL" ? "js_os_eol" : "js_os_dev_null";
+                const tmp = freshTemp("osconst");
+                emit(`${tmp} = call ptr @${fnName}()`);
                 return tmp;
             }
             if (expr.fnRef) return `{ ptr @${expr.fnRef.llvmName}, ptr null }`;

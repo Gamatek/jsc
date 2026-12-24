@@ -22,6 +22,7 @@ import {
 import { tryAnalyzeBuiltinMember, tryAnalyzeBuiltinNew } from "../builtins.js";
 import { registerClass } from "../hoist.js";
 import { tryAnalyzeNodePathConstIdent } from "../builtins/node-path.js";
+import { tryAnalyzeNodeOsConstIdent } from "../builtins/node-os.js";
 
 const UNHANDLED = Symbol("unhandled");
 
@@ -830,6 +831,8 @@ export function analyzeLiteralOrMemberExpr(
             }
             const pathConst = tryAnalyzeNodePathConstIdent(ctx, expr);
             if (pathConst !== null) return pathConst;
+            const osConst = tryAnalyzeNodeOsConstIdent(ctx, expr);
+            if (osConst !== null) return osConst;
             const sym = scope.lookup(expr.name);
             if (sym) {
                 ctx.captureVariable(sym);

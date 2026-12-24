@@ -207,4 +207,63 @@ char *js_path_relative(const char *from, const char *to, int8_t mode);
 char *js_path_to_namespaced_path(const char *p, int8_t mode);
 bool js_path_matches_glob(const char *p, const char *pattern, int8_t mode);
 
+// os.c
+const char *js_os_eol(void);
+const char *js_os_dev_null(void);
+const char *js_os_platform(void);
+const char *js_os_arch(void);
+const char *js_os_type(void);
+const char *js_os_machine(void);
+char *js_os_release(void);
+char *js_os_version(void);
+const char *js_os_endianness(void);
+char *js_os_hostname(void);
+char *js_os_homedir(void);
+char *js_os_tmpdir(void);
+double js_os_totalmem(void);
+double js_os_freemem(void);
+double js_os_available_parallelism(void);
+double js_os_uptime(void);
+JSArray *js_os_loadavg(void);
+double js_os_get_priority(int32_t pid);
+void js_os_set_priority(int32_t pid, int32_t priority);
+char *js_os_username(void);
+double js_os_uid(void);
+double js_os_gid(void);
+char *js_os_shell(void);
+typedef struct {
+    const char *model;
+    double speed;
+    double user;
+    double nice;
+    double sys;
+    double idle;
+    double irq;
+} JSOsCpu;
+JSArray *js_os_cpus(void);
+const char *js_os_cpu_model(const JSOsCpu *c);
+double js_os_cpu_speed(const JSOsCpu *c);
+double js_os_cpu_user(const JSOsCpu *c);
+double js_os_cpu_nice(const JSOsCpu *c);
+double js_os_cpu_sys(const JSOsCpu *c);
+double js_os_cpu_idle(const JSOsCpu *c);
+double js_os_cpu_irq(const JSOsCpu *c);
+typedef struct {
+    const char *name;
+    const char *address;
+    const char *netmask;
+    const char *family;
+    const char *mac;
+    const char *cidr;
+    uint8_t internal;
+} JSOsNetIface;
+JSArray *js_os_net_interfaces_raw(void);
+const char *js_os_ni_name(const JSOsNetIface *n);
+const char *js_os_ni_address(const JSOsNetIface *n);
+const char *js_os_ni_netmask(const JSOsNetIface *n);
+const char *js_os_ni_family(const JSOsNetIface *n);
+const char *js_os_ni_mac(const JSOsNetIface *n);
+const char *js_os_ni_cidr(const JSOsNetIface *n);
+bool js_os_ni_internal(const JSOsNetIface *n);
+
 #endif

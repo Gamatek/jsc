@@ -19,6 +19,10 @@ import {
     resolveNodePathCallTarget,
     tryAnalyzeNodePathCall,
 } from "./node-path.js";
+import {
+    resolveNodeOsCallTarget,
+    tryAnalyzeNodeOsCall,
+} from "./node-os.js";
 
 export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -210,6 +214,10 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
     const pathTarget = resolveNodePathCallTarget(expr.callee);
     if (pathTarget !== null) {
         return tryAnalyzeNodePathCall(ctx, expr, pathTarget, scope);
+    }
+    const osMethod = resolveNodeOsCallTarget(expr.callee);
+    if (osMethod !== null) {
+        return tryAnalyzeNodeOsCall(ctx, expr, osMethod, scope);
     }
     if (
         expr.callee.type !== "MemberExpr" ||
