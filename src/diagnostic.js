@@ -55,6 +55,15 @@ export function getDiagnosticHint(cleanMsg, err = null) {
     if (/Operator '\+' cannot be applied to type/.test(cleanMsg)) {
         return "operator '+' only supports 'number' or 'string'; convert operands explicitly with String(...) or Number(...)";
     }
+    if (/Node\.js built-in module/.test(cleanMsg)) {
+        return "Node.js built-in modules are not implemented in jsc's C99 runtime yet";
+    }
+    if (/Cannot resolve module/.test(cleanMsg)) {
+        return "check the import path or verify the package is installed in node_modules";
+    }
+    if (/Package subpath .* is not exported/.test(cleanMsg)) {
+        return "check the package's 'exports' field in package.json";
+    }
     if (/Only relative ES module imports are supported/.test(cleanMsg)) {
         return "use a relative module path starting with './' or '../'";
     }

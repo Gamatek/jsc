@@ -1,8 +1,12 @@
 import fs from "node:fs";
+import { builtinModules } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { tokenize } from "./lexer.js";
 import { parse } from "./parser.js";
+
+const NODE_BUILTINS = new Set(builtinModules);
+const MODULE_EXTENSIONS = [".js", ".mjs", ".cjs"];
 
 export class ModuleError extends Error {
     constructor(message) {
@@ -11,26 +15,186 @@ export class ModuleError extends Error {
     }
 }
 
-function resolveImportPath(fromFile, specifier) {
-    if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
-        throw new ModuleError(
-            `Only relative ES module imports are supported (got '${specifier}' in '${fromFile}')`,
-        );
-    }
-    const base = path.resolve(path.dirname(fromFile), specifier);
+function isFile(filePath) {
     try {
-        if (fs.statSync(base).isFile()) return base;
+        return fs.statSync(filePath).isFile();
     } catch {
-        /* try .js suffix */
+        return false;
     }
-    if (!base.endsWith(".js")) {
-        const withJs = `${base}.js`;
-        try {
-            if (fs.statSync(withJs).isFile()) return withJs;
-        } catch {
-            /* fall through */
+}
+
+function isDirectory(dirPath) {
+    try {
+        return fs.statSync(dirPath).isDirectory();
+    } catch {
+        return false;
+    }
+}
+
+function readPackageJson(dirPath) {
+    const pkgPath = path.join(dirPath, "package.json");
+    if (!isFile(pkgPath)) return null;
+    try {
+        return JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    } catch {
+        return null;
+    }
+}
+
+function resolveFileOrDir(base) {
+    if (isFile(base)) return base;
+    for (const ext of MODULE_EXTENSIONS) {
+        if (!base.endsWith(ext) && isFile(base + ext)) return base + ext;
+    }
+    if (isDirectory(base)) {
+        const pkg = readPackageJson(base);
+        if (pkg && typeof pkg.main === "string" && pkg.main.length > 0) {
+            const mainResolved = resolveFileOrDir(path.resolve(base, pkg.main));
+            if (mainResolved) return mainResolved;
+        }
+        for (const ext of MODULE_EXTENSIONS) {
+            const idx = path.join(base, `index${ext}`);
+            if (isFile(idx)) return idx;
         }
     }
+    return null;
+}
+
+function splitPackageSpecifier(specifier) {
+    if (!specifier || specifier.startsWith(".") || path.isAbsolute(specifier)) {
+        return null;
+    }
+    const parts = specifier.split("/");
+    if (specifier.startsWith("@")) {
+        if (parts.length < 2) return null;
+        const pkgName = `${parts[0]}/${parts[1]}`;
+        const rest = parts.slice(2).join("/");
+        return { pkgName, rest, subpath: rest ? `./${rest}` : "." };
+    }
+    const pkgName = parts[0];
+    const rest = parts.slice(1).join("/");
+    return { pkgName, rest, subpath: rest ? `./${rest}` : "." };
+}
+
+function pickExportTarget(target, preferRequire) {
+    if (typeof target === "string") return target;
+    if (Array.isArray(target)) {
+        for (const entry of target) {
+            const picked = pickExportTarget(entry, preferRequire);
+            if (picked) return picked;
+        }
+        return null;
+    }
+    if (target && typeof target === "object") {
+        const conditions = preferRequire
+            ? ["require", "node", "default", "module", "import"]
+            : ["import", "module", "node", "default", "require"];
+        for (const cond of conditions) {
+            if (Object.hasOwn(target, cond)) {
+                const picked = pickExportTarget(target[cond], preferRequire);
+                if (picked) return picked;
+            }
+        }
+    }
+    return null;
+}
+
+function resolvePackageExports(exportsField, subpath, preferRequire) {
+    if (typeof exportsField === "string" || Array.isArray(exportsField)) {
+        return subpath === "." ? pickExportTarget(exportsField, preferRequire) : null;
+    }
+    if (!exportsField || typeof exportsField !== "object") return null;
+
+    const keys = Object.keys(exportsField);
+    const hasSubpathKeys = keys.some((k) => k.startsWith("."));
+    if (!hasSubpathKeys) {
+        return subpath === "." ? pickExportTarget(exportsField, preferRequire) : null;
+    }
+    if (Object.hasOwn(exportsField, subpath)) {
+        return pickExportTarget(exportsField[subpath], preferRequire);
+    }
+
+    // Wildcard pattern exports (e.g. "./*": "./src/*.js")
+    for (const key of keys) {
+        const starIdx = key.indexOf("*");
+        if (starIdx === -1) continue;
+        const prefix = key.slice(0, starIdx);
+        const suffix = key.slice(starIdx + 1);
+        if (
+            subpath.startsWith(prefix) &&
+            subpath.endsWith(suffix) &&
+            subpath.length >= prefix.length + suffix.length
+        ) {
+            const matched = subpath.slice(prefix.length, subpath.length - suffix.length);
+            const rawTarget = pickExportTarget(exportsField[key], preferRequire);
+            if (rawTarget) return rawTarget.replaceAll("*", matched);
+        }
+    }
+    return null;
+}
+
+function resolveImportPath(fromFile, specifier, { preferRequire = false } = {}) {
+    if (specifier.startsWith("node:")) {
+        throw new ModuleError(
+            `Node.js built-in module '${specifier}' is not supported yet (imported from '${fromFile}')`,
+        );
+    }
+
+    if (
+        specifier.startsWith("./") ||
+        specifier.startsWith("../") ||
+        path.isAbsolute(specifier)
+    ) {
+        const base = path.resolve(path.dirname(fromFile), specifier);
+        const resolved = resolveFileOrDir(base);
+        if (resolved) return resolved;
+        throw new ModuleError(
+            `Cannot resolve module '${specifier}' from '${fromFile}'`,
+        );
+    }
+
+    const pkgSpec = splitPackageSpecifier(specifier);
+    if (pkgSpec) {
+        const { pkgName, rest, subpath } = pkgSpec;
+        let curDir = path.dirname(path.resolve(fromFile));
+        while (true) {
+            const pkgDir = path.join(curDir, "node_modules", pkgName);
+            if (isDirectory(pkgDir)) {
+                const pkg = readPackageJson(pkgDir);
+                if (pkg && pkg.exports !== undefined && pkg.exports !== null) {
+                    const target = resolvePackageExports(pkg.exports, subpath, preferRequire);
+                    if (target) {
+                        const resolved = resolveFileOrDir(path.resolve(pkgDir, target));
+                        if (resolved) return resolved;
+                    }
+                    throw new ModuleError(
+                        `Package subpath '${subpath}' is not exported by '${pkgName}' (imported from '${fromFile}')`,
+                    );
+                }
+                if (subpath === ".") {
+                    if (pkg && !preferRequire && typeof pkg.module === "string" && pkg.module.length > 0) {
+                        const modResolved = resolveFileOrDir(path.resolve(pkgDir, pkg.module));
+                        if (modResolved) return modResolved;
+                    }
+                    const resolved = resolveFileOrDir(pkgDir);
+                    if (resolved) return resolved;
+                } else {
+                    const resolved = resolveFileOrDir(path.resolve(pkgDir, rest));
+                    if (resolved) return resolved;
+                }
+            }
+            const parent = path.dirname(curDir);
+            if (parent === curDir) break;
+            curDir = parent;
+        }
+    }
+
+    if (NODE_BUILTINS.has(specifier)) {
+        throw new ModuleError(
+            `Node.js built-in module '${specifier}' is not supported yet (imported from '${fromFile}')`,
+        );
+    }
+
     throw new ModuleError(
         `Cannot resolve module '${specifier}' from '${fromFile}'`,
     );
@@ -59,8 +223,7 @@ function isStaticRequireCall(node) {
         node.callee.name === "require" &&
         node.args.length === 1 &&
         node.args[0].type === "StringLiteral" &&
-        (node.args[0].value.startsWith("./") ||
-            node.args[0].value.startsWith("../"))
+        node.args[0].value.length > 0
     );
 }
 
@@ -747,7 +910,7 @@ export function bundleEntryFile(entryPath) {
         scanModuleSyntax(ast, reqSpecs, scanState);
         mod.hasImportMeta = scanState.hasImportMeta;
         for (const spec of reqSpecs) {
-            const depPath = resolveImportPath(absPath, spec);
+            const depPath = resolveImportPath(absPath, spec, { preferRequire: true });
             const depMod = loadModule(depPath);
             mod.cjsDeps.set(spec, depMod);
         }

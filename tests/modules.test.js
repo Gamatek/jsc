@@ -392,4 +392,121 @@ describe("ES modules", () => {
             cleanupTempDir(tempDir);
         }
     });
+
+    test("resolves directory index.js, node_modules packages, subpaths, and exports", {
+        skip: !hasToolchain,
+    }, () => {
+        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-mod-nm-"));
+        try {
+            fs.writeFileSync(
+                path.join(tempDir, "package.json"),
+                JSON.stringify({ type: "module" }),
+                "utf8",
+            );
+
+            // Relative directory with index.js
+            const dirUtil = path.join(tempDir, "utils");
+            fs.mkdirSync(dirUtil, { recursive: true });
+            fs.writeFileSync(
+                path.join(dirUtil, "index.js"),
+                "export const tag = 'dir-index';\n",
+                "utf8",
+            );
+
+            // Bare package with side-effect subpath (like dotenv/config)
+            const pkgDot = path.join(tempDir, "node_modules", "fake-dotenv");
+            fs.mkdirSync(pkgDot, { recursive: true });
+            fs.writeFileSync(
+                path.join(pkgDot, "package.json"),
+                JSON.stringify({ name: "fake-dotenv", main: "index.js" }),
+                "utf8",
+            );
+            fs.writeFileSync(
+                path.join(pkgDot, "index.js"),
+                "export const loaded = 1;\n",
+                "utf8",
+            );
+            fs.writeFileSync(
+                path.join(pkgDot, "config.js"),
+                "console.log('side-effect-config');\n",
+                "utf8",
+            );
+
+            // Scoped package with conditional exports
+            const pkgScoped = path.join(tempDir, "node_modules", "@acme", "math");
+            fs.mkdirSync(pkgScoped, { recursive: true });
+            fs.writeFileSync(
+                path.join(pkgScoped, "package.json"),
+                JSON.stringify({
+                    name: "@acme/math",
+                    type: "module",
+                    exports: {
+                        ".": { import: "./esm.js", require: "./cjs.js" },
+                        "./sub/*": "./sub/*.js",
+                    },
+                }),
+                "utf8",
+            );
+            fs.writeFileSync(
+                path.join(pkgScoped, "esm.js"),
+                "export function triple(n) { return n * 3; }\n",
+                "utf8",
+            );
+            fs.mkdirSync(path.join(pkgScoped, "sub"), { recursive: true });
+            fs.writeFileSync(
+                path.join(pkgScoped, "sub", "inc.js"),
+                "export function inc(n) { return n + 1; }\n",
+                "utf8",
+            );
+
+            const mainFile = path.join(tempDir, "main.js");
+            fs.writeFileSync(
+                mainFile,
+                `
+                import "fake-dotenv/config";
+                import { tag } from "./utils";
+                import { loaded } from "fake-dotenv";
+                import { triple } from "@acme/math";
+                import { inc } from "@acme/math/sub/inc";
+
+                console.log(tag, loaded, triple(inc(6)));
+            `,
+                "utf8",
+            );
+
+            const compiled = compileFile({
+                inputPath: mainFile,
+                outputPath: path.join(tempDir, "app"),
+                noCache: true,
+            });
+            const nativeRes = spawnSync(compiled.outputPath, [], {
+                encoding: "utf8",
+            });
+            assert.equal(
+                nativeRes.status,
+                0,
+                `Native binary failed: ${nativeRes.stderr}`,
+            );
+            assert.equal(
+                nativeRes.stdout.replace(/\r\n/g, "\n"),
+                "side-effect-config\ndir-index 1 21\n",
+            );
+
+            // Node built-ins report a clear ModuleError
+            const builtinFile = path.join(tempDir, "builtin.js");
+            fs.writeFileSync(builtinFile, 'import fs from "node:fs";\n', "utf8");
+            assert.throws(
+                () => bundleEntryFile(builtinFile),
+                /Node\.js built-in module 'node:fs' is not supported yet/,
+            );
+            const bareBuiltinFile = path.join(tempDir, "bare-builtin.js");
+            fs.writeFileSync(bareBuiltinFile, 'import path from "path";\n', "utf8");
+            assert.throws(
+                () => bundleEntryFile(bareBuiltinFile),
+                /Node\.js built-in module 'path' is not supported yet/,
+            );
+        } finally {
+            cleanupTempDir(tempDir);
+        }
+    });
 });
