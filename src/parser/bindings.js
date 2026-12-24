@@ -18,7 +18,12 @@ export function createBindingParsers(p) {
         const tok = peek();
         if (p.isIdentLike(tok)) {
             advance();
-            return { type: "IdentPattern", name: tok.value, line: tok.line, col: tok.col };
+            return {
+                type: "IdentPattern",
+                name: tok.value,
+                line: tok.line,
+                col: tok.col,
+            };
         }
         if (match(TokenType.LBRACKET)) {
             const elements = [];
@@ -30,7 +35,12 @@ export function createBindingParsers(p) {
                 if (match(TokenType.DOT_DOT_DOT)) {
                     const restTok = previous();
                     const argument = parseBindingPattern();
-                    elements.push({ type: "RestPattern", argument, line: restTok.line, col: restTok.col });
+                    elements.push({
+                        type: "RestPattern",
+                        argument,
+                        line: restTok.line,
+                        col: restTok.col,
+                    });
                     match(TokenType.COMMA);
                     break;
                 }
@@ -39,11 +49,24 @@ export function createBindingParsers(p) {
                 if (match(TokenType.ASSIGN)) {
                     defaultValue = parseAssignment();
                 }
-                elements.push({ pattern: pat, defaultValue, line: pat.line, col: pat.col });
+                elements.push({
+                    pattern: pat,
+                    defaultValue,
+                    line: pat.line,
+                    col: pat.col,
+                });
                 if (!match(TokenType.COMMA)) break;
             }
-            expect(TokenType.RBRACKET, "Expected ']' after array destructuring pattern");
-            return { type: "ArrayPattern", elements, line: tok.line, col: tok.col };
+            expect(
+                TokenType.RBRACKET,
+                "Expected ']' after array destructuring pattern",
+            );
+            return {
+                type: "ArrayPattern",
+                elements,
+                line: tok.line,
+                col: tok.col,
+            };
         }
         if (match(TokenType.LBRACE)) {
             const properties = [];
@@ -53,7 +76,8 @@ export function createBindingParsers(p) {
                     keyTok.type !== TokenType.EOF &&
                     keyTok.type !== TokenType.TEMPLATE_NO_SUB &&
                     keyTok.type !== TokenType.TEMPLATE_HEAD &&
-                    (typeof keyTok.value === "string" || typeof keyTok.value === "boolean") &&
+                    (typeof keyTok.value === "string" ||
+                        typeof keyTok.value === "boolean") &&
                     /^[a-zA-Z_$]/.test(String(keyTok.value));
                 if (
                     !check(TokenType.IDENT) &&
@@ -61,7 +85,11 @@ export function createBindingParsers(p) {
                     !check(TokenType.NUMBER) &&
                     !isKwPropName
                 ) {
-                    throw new ParseError("Expected property name in object destructuring", keyTok.line, keyTok.col);
+                    throw new ParseError(
+                        "Expected property name in object destructuring",
+                        keyTok.line,
+                        keyTok.col,
+                    );
                 }
                 advance();
                 const key = String(keyTok.value);
@@ -69,20 +97,43 @@ export function createBindingParsers(p) {
                 if (match(TokenType.COLON)) {
                     valuePattern = parseBindingPattern();
                 } else if (p.isIdentLike(keyTok)) {
-                    valuePattern = { type: "IdentPattern", name: key, line: keyTok.line, col: keyTok.col };
+                    valuePattern = {
+                        type: "IdentPattern",
+                        name: key,
+                        line: keyTok.line,
+                        col: keyTok.col,
+                    };
                 } else {
                     const bad = peek();
-                    throw new ParseError("Expected ':' after property name in destructuring", bad.line, bad.col);
+                    throw new ParseError(
+                        "Expected ':' after property name in destructuring",
+                        bad.line,
+                        bad.col,
+                    );
                 }
                 let defaultValue = null;
                 if (match(TokenType.ASSIGN)) {
                     defaultValue = parseAssignment();
                 }
-                properties.push({ key, value: valuePattern, defaultValue, line: keyTok.line, col: keyTok.col });
+                properties.push({
+                    key,
+                    value: valuePattern,
+                    defaultValue,
+                    line: keyTok.line,
+                    col: keyTok.col,
+                });
                 if (!match(TokenType.COMMA)) break;
             }
-            expect(TokenType.RBRACE, "Expected '}' after object destructuring pattern");
-            return { type: "ObjectPattern", properties, line: tok.line, col: tok.col };
+            expect(
+                TokenType.RBRACE,
+                "Expected '}' after object destructuring pattern",
+            );
+            return {
+                type: "ObjectPattern",
+                properties,
+                line: tok.line,
+                col: tok.col,
+            };
         }
         throw new ParseError("Expected parameter name", tok.line, tok.col);
     }
@@ -117,12 +168,30 @@ export function createBindingParsers(p) {
             for (let i = 0; i < pattern.elements.length; i++) {
                 const elem = pattern.elements[i];
                 if (elem === null) continue;
-                const tmpIdent = { type: "Identifier", name: tmpName, line: elem.line, col: elem.col };
+                const tmpIdent = {
+                    type: "Identifier",
+                    name: tmpName,
+                    line: elem.line,
+                    col: elem.col,
+                };
                 if (elem.type === "RestPattern") {
                     const sliceExpr = {
                         type: "CallExpr",
-                        callee: { type: "MemberExpr", object: tmpIdent, property: "slice", line: elem.line, col: elem.col },
-                        args: [{ type: "NumberLiteral", value: i, line: elem.line, col: elem.col }],
+                        callee: {
+                            type: "MemberExpr",
+                            object: tmpIdent,
+                            property: "slice",
+                            line: elem.line,
+                            col: elem.col,
+                        },
+                        args: [
+                            {
+                                type: "NumberLiteral",
+                                value: i,
+                                line: elem.line,
+                                col: elem.col,
+                            },
+                        ],
                         line: elem.line,
                         col: elem.col,
                     };
@@ -131,7 +200,12 @@ export function createBindingParsers(p) {
                     const idxExpr = {
                         type: "IndexExpr",
                         object: tmpIdent,
-                        index: { type: "NumberLiteral", value: i, line: elem.line, col: elem.col },
+                        index: {
+                            type: "NumberLiteral",
+                            value: i,
+                            line: elem.line,
+                            col: elem.col,
+                        },
                         line: elem.line,
                         col: elem.col,
                     };
@@ -146,14 +220,24 @@ export function createBindingParsers(p) {
                             line: elem.line,
                             col: elem.col,
                         });
-                        const defIdent = { type: "Identifier", name: defTmp, line: elem.line, col: elem.col };
+                        const defIdent = {
+                            type: "Identifier",
+                            name: defTmp,
+                            line: elem.line,
+                            col: elem.col,
+                        };
                         rhsExpr = {
                             type: "TernaryExpr",
                             test: {
                                 type: "BinaryExpr",
                                 operator: "===",
                                 left: defIdent,
-                                right: { type: "Identifier", name: "undefined", line: elem.line, col: elem.col },
+                                right: {
+                                    type: "Identifier",
+                                    name: "undefined",
+                                    line: elem.line,
+                                    col: elem.col,
+                                },
                                 line: elem.line,
                                 col: elem.col,
                             },
@@ -187,7 +271,12 @@ export function createBindingParsers(p) {
             for (const prop of pattern.properties) {
                 const memberExpr = {
                     type: "MemberExpr",
-                    object: { type: "Identifier", name: tmpName, line: prop.line, col: prop.col },
+                    object: {
+                        type: "Identifier",
+                        name: tmpName,
+                        line: prop.line,
+                        col: prop.col,
+                    },
                     property: prop.key,
                     line: prop.line,
                     col: prop.col,
@@ -203,14 +292,24 @@ export function createBindingParsers(p) {
                         line: prop.line,
                         col: prop.col,
                     });
-                    const defIdent = { type: "Identifier", name: defTmp, line: prop.line, col: prop.col };
+                    const defIdent = {
+                        type: "Identifier",
+                        name: defTmp,
+                        line: prop.line,
+                        col: prop.col,
+                    };
                     rhsExpr = {
                         type: "TernaryExpr",
                         test: {
                             type: "BinaryExpr",
                             operator: "===",
                             left: defIdent,
-                            right: { type: "Identifier", name: "undefined", line: prop.line, col: prop.col },
+                            right: {
+                                type: "Identifier",
+                                name: "undefined",
+                                line: prop.line,
+                                col: prop.col,
+                            },
                             line: prop.line,
                             col: prop.col,
                         },
@@ -254,15 +353,22 @@ export function createBindingParsers(p) {
                         restParam = tmpName;
                         desugarBinding(
                             pat,
-                            { type: "Identifier", name: tmpName, line: pat.line, col: pat.col },
+                            {
+                                type: "Identifier",
+                                name: tmpName,
+                                line: pat.line,
+                                col: pat.col,
+                            },
                             "const",
-                            prelude
+                            prelude,
                         );
                     }
                     break;
                 }
                 const pat = parseBindingPattern();
-                const defVal = match(TokenType.ASSIGN) ? parseAssignment() : null;
+                const defVal = match(TokenType.ASSIGN)
+                    ? parseAssignment()
+                    : null;
                 if (pat.type === "IdentPattern") {
                     params.push(pat.name);
                     paramDefaults.push(defVal);
@@ -272,9 +378,14 @@ export function createBindingParsers(p) {
                     paramDefaults.push(defVal);
                     desugarBinding(
                         pat,
-                        { type: "Identifier", name: tmpName, line: pat.line, col: pat.col },
+                        {
+                            type: "Identifier",
+                            name: tmpName,
+                            line: pat.line,
+                            col: pat.col,
+                        },
                         "const",
-                        prelude
+                        prelude,
                     );
                 }
             } while (match(TokenType.COMMA));
@@ -284,6 +395,10 @@ export function createBindingParsers(p) {
         return { params, paramDefaults, restParam, prelude };
     }
 
-
-    return { parseBindingPattern, desugarBinding, prependPrelude, parseParamList };
+    return {
+        parseBindingPattern,
+        desugarBinding,
+        prependPrelude,
+        parseParamList,
+    };
 }

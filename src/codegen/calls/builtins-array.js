@@ -36,7 +36,9 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
                 const rawVal = emitExpression(arg);
                 const val = emitCoerceValue(rawVal, arg.inferredType, elemType);
                 const slot = emitInlinePushSlot(arrPtr, elemType);
-                emit(`store ${elemLlvm} ${val}, ptr ${slot}, align ${elemAlign}, !tbaa !4`);
+                emit(
+                    `store ${elemLlvm} ${val}, ptr ${slot}, align ${elemAlign}, !tbaa !4`,
+                );
             }
             const newLenI64 = emitLoadArrayLen(arrPtr);
             const newLen = freshTemp("len");
@@ -64,9 +66,17 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             const vals = expr.args.map((arg) => emitExpression(arg));
             for (let i = vals.length - 1; i >= 0; i--) {
                 const slot = freshTemp("slot");
-                const coerced = emitCoerceValue(vals[i], expr.args[i].inferredType, elemType);
-                emit(`${slot} = call ptr @js_array_unshift_slot(ptr ${arrPtr})`);
-                emit(`store ${elemLlvm} ${coerced}, ptr ${slot}, align ${elemAlign}, !tbaa !4`);
+                const coerced = emitCoerceValue(
+                    vals[i],
+                    expr.args[i].inferredType,
+                    elemType,
+                );
+                emit(
+                    `${slot} = call ptr @js_array_unshift_slot(ptr ${arrPtr})`,
+                );
+                emit(
+                    `store ${elemLlvm} ${coerced}, ptr ${slot}, align ${elemAlign}, !tbaa !4`,
+                );
             }
             const lenI64 = emitLoadArrayLen(arrPtr);
             const newLen = freshTemp("len");
@@ -77,10 +87,18 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
         if (method === "some" || method === "every") {
             const { fnTarget, envPtr } = emitCallbackTarget(expr.args[0]);
             const len = emitLoadArrayLen(arrPtr);
-            const idxPtr = emitAlloca(freshName("se_idx"), PrimitiveType.STRING);
-            const resPtr = emitAlloca(freshName("se_res"), PrimitiveType.BOOLEAN);
+            const idxPtr = emitAlloca(
+                freshName("se_idx"),
+                PrimitiveType.STRING,
+            );
+            const resPtr = emitAlloca(
+                freshName("se_res"),
+                PrimitiveType.BOOLEAN,
+            );
             emit(`store i64 0, ptr ${idxPtr}, align 8`);
-            emit(`store i1 ${method === "every" ? "true" : "false"}, ptr ${resPtr}, align 1`);
+            emit(
+                `store i1 ${method === "every" ? "true" : "false"}, ptr ${resPtr}, align 1`,
+            );
 
             const condLabel = freshLabel("se_cond");
             const bodyLabel = freshLabel("se_body");
@@ -100,7 +118,9 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             const dataPtr = emitLoadArrayData(arrPtr);
             const eptr = emitUncheckedElemPtr(dataPtr, curIdx, elemType);
             const itemVal = freshTemp("sitem");
-            emit(`${itemVal} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}, !tbaa !4`);
+            emit(
+                `${itemVal} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}, !tbaa !4`,
+            );
             const cbArgs = [`ptr ${envPtr}`, `${elemLlvm} ${itemVal}`];
             if (expr.callbackArity === 2) {
                 const idxD = freshTemp("si_d");
@@ -110,13 +130,19 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             const pred = freshTemp("spred");
             emit(`${pred} = call i1 ${fnTarget}(${cbArgs.join(", ")})`);
             if (method === "some") {
-                emit(`br i1 ${pred}, label %${earlyLabel}, label %${nextLabel}`);
+                emit(
+                    `br i1 ${pred}, label %${earlyLabel}, label %${nextLabel}`,
+                );
             } else {
-                emit(`br i1 ${pred}, label %${nextLabel}, label %${earlyLabel}`);
+                emit(
+                    `br i1 ${pred}, label %${nextLabel}, label %${earlyLabel}`,
+                );
             }
 
             emitLabel(earlyLabel);
-            emit(`store i1 ${method === "some" ? "true" : "false"}, ptr ${resPtr}, align 1`);
+            emit(
+                `store i1 ${method === "some" ? "true" : "false"}, ptr ${resPtr}, align 1`,
+            );
             emit(`br label %${doneLabel}`);
 
             emitLabel(nextLabel);
@@ -139,10 +165,15 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             const accAlign = alignOf(accType);
 
             const len = emitLoadArrayLen(arrPtr);
-            const idxPtr = emitAlloca(freshName("red_idx"), PrimitiveType.STRING);
+            const idxPtr = emitAlloca(
+                freshName("red_idx"),
+                PrimitiveType.STRING,
+            );
             const accPtr = emitAlloca(freshName("red_acc"), accType);
             emit(`store i64 0, ptr ${idxPtr}, align 8`);
-            emit(`store ${accLlvm} ${initVal}, ptr ${accPtr}, align ${accAlign}`);
+            emit(
+                `store ${accLlvm} ${initVal}, ptr ${accPtr}, align ${accAlign}`,
+            );
 
             const condLabel = freshLabel("red_cond");
             const bodyLabel = freshLabel("red_body");
@@ -161,17 +192,29 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             const dataPtr = emitLoadArrayData(arrPtr);
             const eptr = emitUncheckedElemPtr(dataPtr, curIdx, elemType);
             const itemVal = freshTemp("ritem");
-            emit(`${curAcc} = load ${accLlvm}, ptr ${accPtr}, align ${accAlign}`);
-            emit(`${itemVal} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}, !tbaa !4`);
-            const cbArgs = [`ptr ${envPtr}`, `${accLlvm} ${curAcc}`, `${elemLlvm} ${itemVal}`];
+            emit(
+                `${curAcc} = load ${accLlvm}, ptr ${accPtr}, align ${accAlign}`,
+            );
+            emit(
+                `${itemVal} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}, !tbaa !4`,
+            );
+            const cbArgs = [
+                `ptr ${envPtr}`,
+                `${accLlvm} ${curAcc}`,
+                `${elemLlvm} ${itemVal}`,
+            ];
             if (expr.callbackArity === 3) {
                 const idxD = freshTemp("ri_d");
                 emit(`${idxD} = sitofp i64 ${curIdx} to double`);
                 cbArgs.push(`double ${idxD}`);
             }
             const nextAcc = freshTemp("rnext_acc");
-            emit(`${nextAcc} = call ${accLlvm} ${fnTarget}(${cbArgs.join(", ")})`);
-            emit(`store ${accLlvm} ${nextAcc}, ptr ${accPtr}, align ${accAlign}`);
+            emit(
+                `${nextAcc} = call ${accLlvm} ${fnTarget}(${cbArgs.join(", ")})`,
+            );
+            emit(
+                `store ${accLlvm} ${nextAcc}, ptr ${accPtr}, align ${accAlign}`,
+            );
 
             const nextIdx = freshTemp("rnext");
             emit(`${nextIdx} = add i64 ${curIdx}, 1`);
@@ -194,16 +237,25 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             emit(`store ptr ${fnTarget}, ptr ${s0}, align 8`);
             emit(`${s1} = getelementptr inbounds ptr, ptr ${sbuf}, i64 1`);
             emit(`store ptr ${envPtr}, ptr ${s1}, align 8`);
-            emit(`call void @js_array_sort(ptr ${arrPtr}, ptr ${tramp}, ptr ${sbuf})`);
+            emit(
+                `call void @js_array_sort(ptr ${arrPtr}, ptr ${tramp}, ptr ${sbuf})`,
+            );
             return arrPtr;
         }
 
         if (method === "fill") {
             const rawVal = emitExpression(expr.args[0]);
-            const fillVal = emitCoerceValue(rawVal, expr.args[0].inferredType, elemType);
+            const fillVal = emitCoerceValue(
+                rawVal,
+                expr.args[0].inferredType,
+                elemType,
+            );
             const len = emitLoadArrayLen(arrPtr);
             const dataPtr = emitLoadArrayData(arrPtr);
-            const idxPtr = emitAlloca(freshName("fill_idx"), PrimitiveType.STRING);
+            const idxPtr = emitAlloca(
+                freshName("fill_idx"),
+                PrimitiveType.STRING,
+            );
             emit(`store i64 0, ptr ${idxPtr}, align 8`);
 
             const condLabel = freshLabel("fill_cond");
@@ -219,7 +271,9 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
 
             emitLabel(bodyLabel);
             const slot = emitUncheckedElemPtr(dataPtr, curIdx, elemType);
-            emit(`store ${elemLlvm} ${fillVal}, ptr ${slot}, align ${elemAlign}, !tbaa !4`);
+            emit(
+                `store ${elemLlvm} ${fillVal}, ptr ${slot}, align ${elemAlign}, !tbaa !4`,
+            );
             const nextIdx = freshTemp("fnext");
             emit(`${nextIdx} = add i64 ${curIdx}, 1`);
             emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
@@ -231,7 +285,9 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
         if (method === "concat") {
             const otherPtr = emitExpression(expr.args[0]);
             const res = freshTemp("concat");
-            emit(`${res} = call ptr @js_array_concat(ptr ${arrPtr}, ptr ${otherPtr})`);
+            emit(
+                `${res} = call ptr @js_array_concat(ptr ${arrPtr}, ptr ${otherPtr})`,
+            );
             return res;
         }
 
@@ -242,11 +298,15 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
         }
 
         if (method === "slice") {
-            const startVal = expr.args.length >= 1 ? emitExpression(expr.args[0]) : "0.0";
+            const startVal =
+                expr.args.length >= 1 ? emitExpression(expr.args[0]) : "0.0";
             const hasEnd = expr.args.length === 2 ? "true" : "false";
-            const endVal = expr.args.length === 2 ? emitExpression(expr.args[1]) : "0.0";
+            const endVal =
+                expr.args.length === 2 ? emitExpression(expr.args[1]) : "0.0";
             const res = freshTemp("sliced");
-            emit(`${res} = call ptr @js_array_slice(ptr ${arrPtr}, double ${startVal}, i1 ${hasEnd}, double ${endVal})`);
+            emit(
+                `${res} = call ptr @js_array_slice(ptr ${arrPtr}, double ${startVal}, i1 ${hasEnd}, double ${endVal})`,
+            );
             return res;
         }
 
@@ -254,8 +314,16 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             const needle = emitExpression(expr.args[0]);
             const len = emitLoadArrayLen(arrPtr);
             const dataPtr = emitLoadArrayData(arrPtr);
-            const idxPtr = emitAlloca(freshName("find_idx"), PrimitiveType.STRING);
-            const resPtr = emitAlloca(freshName("find_res"), method === "includes" ? PrimitiveType.BOOLEAN : PrimitiveType.NUMBER);
+            const idxPtr = emitAlloca(
+                freshName("find_idx"),
+                PrimitiveType.STRING,
+            );
+            const resPtr = emitAlloca(
+                freshName("find_res"),
+                method === "includes"
+                    ? PrimitiveType.BOOLEAN
+                    : PrimitiveType.NUMBER,
+            );
             emit(`store i64 0, ptr ${idxPtr}, align 8`);
             if (method === "includes") {
                 emit(`store i1 false, ptr ${resPtr}, align 1`);
@@ -280,7 +348,9 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             emitLabel(bodyLabel);
             const eptr = emitUncheckedElemPtr(dataPtr, curIdx, elemType);
             const evalTmp = freshTemp("feval");
-            emit(`${evalTmp} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}, !tbaa !4`);
+            emit(
+                `${evalTmp} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}, !tbaa !4`,
+            );
             const eq = emitEquals(evalTmp, needle, elemType);
             emit(`br i1 ${eq}, label %${hitLabel}, label %${missLabel}`);
 
@@ -311,12 +381,18 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
         }
 
         if (method === "join" || method === "toString") {
-            const sepPtr = method === "join" && expr.args.length === 1 ? emitExpression(expr.args[0]) : internString(",");
+            const sepPtr =
+                method === "join" && expr.args.length === 1
+                    ? emitExpression(expr.args[0])
+                    : internString(",");
             const len = emitLoadArrayLen(arrPtr);
             const dataPtr = emitLoadArrayData(arrPtr);
             const sb = freshTemp("jsb");
             emit(`${sb} = call ptr @js_sb_new(i64 64)`);
-            const idxPtr = emitAlloca(freshName("join_idx"), PrimitiveType.STRING);
+            const idxPtr = emitAlloca(
+                freshName("join_idx"),
+                PrimitiveType.STRING,
+            );
             emit(`store i64 0, ptr ${idxPtr}, align 8`);
 
             const condLabel = freshLabel("join_cond");
@@ -345,9 +421,13 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             emitLabel(appendLabel);
             const eptr = emitUncheckedElemPtr(dataPtr, curIdx, elemType);
             const evalTmp = freshTemp("jeval");
-            emit(`${evalTmp} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}, !tbaa !4`);
+            emit(
+                `${evalTmp} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}, !tbaa !4`,
+            );
             if (elemType === PrimitiveType.NUMBER) {
-                emit(`call void @js_sb_append_number(ptr ${sb}, double ${evalTmp}, i1 false)`);
+                emit(
+                    `call void @js_sb_append_number(ptr ${sb}, double ${evalTmp}, i1 false)`,
+                );
             } else {
                 const strVal = emitToString(evalTmp, elemType);
                 emit(`call void @js_sb_append(ptr ${sb}, ptr ${strVal})`);
@@ -374,15 +454,22 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             if (method === "map") {
                 const outElemType = expr.inferredType.elem;
                 outArr = freshTemp("hof_out");
-                emit(`${outArr} = call ptr @js_array_new_sized(i64 ${sizeOf(outElemType)}, i64 ${len})`);
+                emit(
+                    `${outArr} = call ptr @js_array_new_sized(i64 ${sizeOf(outElemType)}, i64 ${len})`,
+                );
                 outData = emitLoadArrayData(outArr);
             } else if (method === "filter") {
                 const outElemType = expr.inferredType.elem;
                 outArr = freshTemp("hof_out");
-                emit(`${outArr} = call ptr @js_array_new(i64 ${sizeOf(outElemType)}, i64 4)`);
+                emit(
+                    `${outArr} = call ptr @js_array_new(i64 ${sizeOf(outElemType)}, i64 4)`,
+                );
             }
 
-            const idxPtr = emitAlloca(freshName("hof_idx"), PrimitiveType.STRING);
+            const idxPtr = emitAlloca(
+                freshName("hof_idx"),
+                PrimitiveType.STRING,
+            );
             emit(`store i64 0, ptr ${idxPtr}, align 8`);
 
             const condLabel = freshLabel("hof_cond");
@@ -402,7 +489,9 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             const dataPtr = emitLoadArrayData(arrPtr);
             const eptr = emitUncheckedElemPtr(dataPtr, curIdx, elemType);
             const itemVal = freshTemp("hitem");
-            emit(`${itemVal} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}, !tbaa !4`);
+            emit(
+                `${itemVal} = load ${elemLlvm}, ptr ${eptr}, align ${elemAlign}, !tbaa !4`,
+            );
 
             const cbArgs = [`ptr ${envPtr}`, `${elemLlvm} ${itemVal}`];
             if (expr.callbackArity === 2) {
@@ -417,7 +506,9 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
                     emit(`call void ${fnTarget}(${cbArgs.join(", ")})`);
                 } else {
                     const ignored = freshTemp("hign");
-                    emit(`${ignored} = call ${cbRetLlvm} ${fnTarget}(${cbArgs.join(", ")})`);
+                    emit(
+                        `${ignored} = call ${cbRetLlvm} ${fnTarget}(${cbArgs.join(", ")})`,
+                    );
                 }
                 emit(`br label %${nextLabel}`);
             } else if (method === "map") {
@@ -425,8 +516,12 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
                 const outElemLlvm = toLlvmType(outElemType);
                 const mapped = freshTemp("hmapped");
                 const slot = emitUncheckedElemPtr(outData, curIdx, outElemType);
-                emit(`${mapped} = call ${outElemLlvm} ${fnTarget}(${cbArgs.join(", ")})`);
-                emit(`store ${outElemLlvm} ${mapped}, ptr ${slot}, align ${alignOf(outElemType)}, !tbaa !4`);
+                emit(
+                    `${mapped} = call ${outElemLlvm} ${fnTarget}(${cbArgs.join(", ")})`,
+                );
+                emit(
+                    `store ${outElemLlvm} ${mapped}, ptr ${slot}, align ${alignOf(outElemType)}, !tbaa !4`,
+                );
                 emit(`br label %${nextLabel}`);
             } else {
                 const keep = freshTemp("hkeep");
@@ -436,7 +531,9 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
 
                 emitLabel(keepLabel);
                 const slot = emitInlinePushSlot(outArr, elemType);
-                emit(`store ${elemLlvm} ${itemVal}, ptr ${slot}, align ${elemAlign}, !tbaa !4`);
+                emit(
+                    `store ${elemLlvm} ${itemVal}, ptr ${slot}, align ${elemAlign}, !tbaa !4`,
+                );
                 emit(`br label %${nextLabel}`);
             }
 
@@ -450,7 +547,6 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
             return outArr;
         }
     }
-
 
     return UNHANDLED;
 }

@@ -21,7 +21,9 @@ export function isClassType(type) {
 }
 
 export function isClassCtorType(type) {
-    return typeof type === "object" && type !== null && type.kind === "ClassCtor";
+    return (
+        typeof type === "object" && type !== null && type.kind === "ClassCtor"
+    );
 }
 
 export function isMapType(type) {
@@ -37,7 +39,9 @@ export function isPromiseType(type) {
 }
 
 export function isNullableType(type) {
-    return typeof type === "object" && type !== null && type.kind === "Nullable";
+    return (
+        typeof type === "object" && type !== null && type.kind === "Nullable"
+    );
 }
 
 export function isNullishType(type) {
@@ -50,8 +54,14 @@ export function typeofName(type) {
     if (type === PrimitiveType.BIGINT) return "bigint";
     if (type === PrimitiveType.STRING) return "string";
     if (type === PrimitiveType.BOOLEAN) return "boolean";
-    if (type === PrimitiveType.UNDEFINED || type === PrimitiveType.VOID) return "undefined";
-    if (type && typeof type === "object" && (type.kind === "Fn" || type.kind === "ClassCtor")) return "function";
+    if (type === PrimitiveType.UNDEFINED || type === PrimitiveType.VOID)
+        return "undefined";
+    if (
+        type &&
+        typeof type === "object" &&
+        (type.kind === "Fn" || type.kind === "ClassCtor")
+    )
+        return "function";
     return "object";
 }
 
@@ -68,16 +78,33 @@ export function toLlvmType(type) {
         if (type.inner === PrimitiveType.VOID) return "i8";
         return `{ i8, ${toLlvmType(type.inner)} }`;
     }
-    if (isArrayType(type) || isTupleType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "ptr";
+    if (
+        isArrayType(type) ||
+        isTupleType(type) ||
+        isObjectType(type) ||
+        isClassType(type) ||
+        isClassCtorType(type) ||
+        isMapType(type) ||
+        isSetType(type) ||
+        isPromiseType(type)
+    )
+        return "ptr";
     switch (type) {
-        case PrimitiveType.NUMBER: return "double";
-        case PrimitiveType.BIGINT: return "ptr";
-        case PrimitiveType.REGEXP: return "ptr";
-        case PrimitiveType.BOOLEAN: return "i1";
-        case PrimitiveType.STRING: return "ptr";
-        case PrimitiveType.VOID: return "void";
+        case PrimitiveType.NUMBER:
+            return "double";
+        case PrimitiveType.BIGINT:
+            return "ptr";
+        case PrimitiveType.REGEXP:
+            return "ptr";
+        case PrimitiveType.BOOLEAN:
+            return "i1";
+        case PrimitiveType.STRING:
+            return "ptr";
+        case PrimitiveType.VOID:
+            return "void";
         case PrimitiveType.NULL:
-        case PrimitiveType.UNDEFINED: return "i8";
+        case PrimitiveType.UNDEFINED:
+            return "i8";
         default:
             throw new Error(`Unknown type: ${JSON.stringify(type)}`);
     }
@@ -85,34 +112,67 @@ export function toLlvmType(type) {
 
 export function alignOf(type) {
     if (isNullableType(type)) return type.inner === PrimitiveType.VOID ? 1 : 8;
-    if (isFnType(type) || isArrayType(type) || isTupleType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return 8;
+    if (
+        isFnType(type) ||
+        isArrayType(type) ||
+        isTupleType(type) ||
+        isObjectType(type) ||
+        isClassType(type) ||
+        isClassCtorType(type) ||
+        isMapType(type) ||
+        isSetType(type) ||
+        isPromiseType(type)
+    )
+        return 8;
     switch (type) {
-        case PrimitiveType.NUMBER: return 8;
-        case PrimitiveType.STRING: return 8;
+        case PrimitiveType.NUMBER:
+            return 8;
+        case PrimitiveType.STRING:
+            return 8;
         case PrimitiveType.BOOLEAN:
         case PrimitiveType.NULL:
-        case PrimitiveType.UNDEFINED: return 1;
-        default: return 8;
+        case PrimitiveType.UNDEFINED:
+            return 1;
+        default:
+            return 8;
     }
 }
 
 export function sizeOf(type) {
     if (isFnType(type)) return 16;
-    if (isNullableType(type)) return type.inner === PrimitiveType.VOID ? 8 : 8 + sizeOf(type.inner);
+    if (isNullableType(type))
+        return type.inner === PrimitiveType.VOID ? 8 : 8 + sizeOf(type.inner);
     return 8;
 }
 
 export function zeroValueOf(type) {
     if (isFnType(type) || isNullableType(type)) return "zeroinitializer";
-    if (isArrayType(type) || isTupleType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "null";
+    if (
+        isArrayType(type) ||
+        isTupleType(type) ||
+        isObjectType(type) ||
+        isClassType(type) ||
+        isClassCtorType(type) ||
+        isMapType(type) ||
+        isSetType(type) ||
+        isPromiseType(type)
+    )
+        return "null";
     switch (type) {
-        case PrimitiveType.NUMBER: return "0.0";
-        case PrimitiveType.BIGINT: return "null";
-        case PrimitiveType.REGEXP: return "null";
-        case PrimitiveType.BOOLEAN: return "false";
-        case PrimitiveType.STRING: return "null";
-        case PrimitiveType.NULL: return "0";
-        case PrimitiveType.UNDEFINED: return "2";
+        case PrimitiveType.NUMBER:
+            return "0.0";
+        case PrimitiveType.BIGINT:
+            return "null";
+        case PrimitiveType.REGEXP:
+            return "null";
+        case PrimitiveType.BOOLEAN:
+            return "false";
+        case PrimitiveType.STRING:
+            return "null";
+        case PrimitiveType.NULL:
+            return "0";
+        case PrimitiveType.UNDEFINED:
+            return "2";
         default:
             throw new Error(`No zero value for type: ${JSON.stringify(type)}`);
     }
@@ -251,8 +311,16 @@ export function formatDouble(value) {
     if (Math.abs(value) > 1e100 || (value !== 0 && Math.abs(value) < 1e-100)) {
         const buf = new ArrayBuffer(8);
         new DataView(buf).setFloat64(0, value, false);
-        const hi = new DataView(buf).getUint32(0, false).toString(16).toUpperCase().padStart(8, "0");
-        const lo = new DataView(buf).getUint32(4, false).toString(16).toUpperCase().padStart(8, "0");
+        const hi = new DataView(buf)
+            .getUint32(0, false)
+            .toString(16)
+            .toUpperCase()
+            .padStart(8, "0");
+        const lo = new DataView(buf)
+            .getUint32(4, false)
+            .toString(16)
+            .toUpperCase()
+            .padStart(8, "0");
         return `0x${hi}${lo}`;
     }
     const str = String(value);

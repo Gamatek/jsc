@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { BUILD_DIR_NAME, ENTRY_CANDIDATES, getProfile, isWindowsTarget } from "./config.js";
+import {
+    BUILD_DIR_NAME,
+    ENTRY_CANDIDATES,
+    getProfile,
+    isWindowsTarget,
+} from "./config.js";
 
 export class ProjectError extends Error {
     constructor(message) {
@@ -24,7 +29,9 @@ export function findProjectRoot(startDir = process.cwd()) {
 export function loadProject(startDir = process.cwd()) {
     const root = findProjectRoot(startDir);
     if (!root) {
-        throw new ProjectError("Could not find 'package.json' in current directory or any parent directory.");
+        throw new ProjectError(
+            "Could not find 'package.json' in current directory or any parent directory.",
+        );
     }
 
     const pkgPath = path.join(root, "package.json");
@@ -32,7 +39,9 @@ export function loadProject(startDir = process.cwd()) {
     try {
         pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
     } catch (err) {
-        throw new ProjectError(`Invalid package.json at '${pkgPath}': ${err.message}`);
+        throw new ProjectError(
+            `Invalid package.json at '${pkgPath}': ${err.message}`,
+        );
     }
 
     const name = (pkg.name || path.basename(root)).replace(/^@[^/]+\//, "");
@@ -48,19 +57,29 @@ export function loadProject(startDir = process.cwd()) {
 
     if (!entry) {
         throw new ProjectError(
-            `Could not find entry file in '${root}'. Checked: ${candidates.join(", ")}`
+            `Could not find entry file in '${root}'. Checked: ${candidates.join(", ")}`,
         );
     }
 
     return { root, pkg, name, entry };
 }
 
-export function resolveBuildOutput(root, name, { release = false, target = null } = {}) {
+export function resolveBuildOutput(
+    root,
+    name,
+    { release = false, target = null } = {},
+) {
     const profile = getProfile(release);
     const ext = isWindowsTarget(target) ? ".exe" : "";
     if (target) {
         const safeTarget = target.replace(/[\\/]+/g, "-");
-        return path.join(root, BUILD_DIR_NAME, safeTarget, profile.dir, `${name}${ext}`);
+        return path.join(
+            root,
+            BUILD_DIR_NAME,
+            safeTarget,
+            profile.dir,
+            `${name}${ext}`,
+        );
     }
     return path.join(root, BUILD_DIR_NAME, profile.dir, `${name}${ext}`);
 }
@@ -72,7 +91,9 @@ export function scaffoldProject(targetDir, projectName) {
     const gitignorePath = path.join(absDir, ".gitignore");
 
     if (fs.existsSync(pkgPath)) {
-        throw new ProjectError(`A project already exists at '${absDir}' (package.json found).`);
+        throw new ProjectError(
+            `A project already exists at '${absDir}' (package.json found).`,
+        );
     }
 
     fs.mkdirSync(path.dirname(mainPath), { recursive: true });
@@ -91,11 +112,19 @@ export function scaffoldProject(targetDir, projectName) {
     fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 4)}\n`, "utf8");
 
     if (!fs.existsSync(mainPath)) {
-        fs.writeFileSync(mainPath, `console.log("Hello, ${projectName}!");\n`, "utf8");
+        fs.writeFileSync(
+            mainPath,
+            `console.log("Hello, ${projectName}!");\n`,
+            "utf8",
+        );
     }
 
     if (!fs.existsSync(gitignorePath)) {
-        fs.writeFileSync(gitignorePath, "build/\n*.ll\n*.o\n*.obj\n*.exe\n*.pdb\n", "utf8");
+        fs.writeFileSync(
+            gitignorePath,
+            "build/\n*.ll\n*.o\n*.obj\n*.exe\n*.pdb\n",
+            "utf8",
+        );
     }
 
     return { root: absDir, pkgPath, mainPath, gitignorePath };

@@ -134,31 +134,52 @@ if (!detectToolchain()) {
 }
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-bench-"));
-console.log(`${"Benchmark".padEnd(28)} ${"jsc (-O3)".padStart(12)} ${"Node.js".padStart(12)} ${"Speedup".padStart(10)}`);
+console.log(
+    `${"Benchmark".padEnd(28)} ${"jsc (-O3)".padStart(12)} ${"Node.js".padStart(12)} ${"Speedup".padStart(10)}`,
+);
 console.log("-".repeat(66));
 
 try {
     for (const b of BENCHMARKS) {
-        const jsFile = path.join(tempDir, `${b.name.replace(/[^a-z0-9]/gi, "_")}.js`);
-        const outFile = path.join(tempDir, `${b.name.replace(/[^a-z0-9]/gi, "_")}_bin`);
+        const jsFile = path.join(
+            tempDir,
+            `${b.name.replace(/[^a-z0-9]/gi, "_")}.js`,
+        );
+        const outFile = path.join(
+            tempDir,
+            `${b.name.replace(/[^a-z0-9]/gi, "_")}_bin`,
+        );
         fs.writeFileSync(jsFile, b.code, "utf8");
 
-        const compiled = compileFile({ inputPath: jsFile, outputPath: outFile, optLevel: "O3", strip: true, noCache: true });
+        const compiled = compileFile({
+            inputPath: jsFile,
+            outputPath: outFile,
+            optLevel: "O3",
+            strip: true,
+            noCache: true,
+        });
         const jscRes = timeRun(compiled.outputPath, []);
         const nodeRes = timeRun(process.execPath, [jsFile]);
 
         if (jscRes.output !== nodeRes.output) {
-            throw new Error(`Output mismatch on ${b.name}: jsc=${jscRes.output} vs node=${nodeRes.output}`);
+            throw new Error(
+                `Output mismatch on ${b.name}: jsc=${jscRes.output} vs node=${nodeRes.output}`,
+            );
         }
 
         const ratio = nodeRes.ms / jscRes.ms;
         console.log(
-            `${b.name.padEnd(28)} ${(jscRes.ms.toFixed(1) + " ms").padStart(12)} ${(nodeRes.ms.toFixed(1) + " ms").padStart(12)} ${(ratio.toFixed(2) + "x").padStart(10)}`
+            `${b.name.padEnd(28)} ${(jscRes.ms.toFixed(1) + " ms").padStart(12)} ${(nodeRes.ms.toFixed(1) + " ms").padStart(12)} ${(ratio.toFixed(2) + "x").padStart(10)}`,
         );
     }
 } finally {
     try {
-        fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        fs.rmSync(tempDir, {
+            recursive: true,
+            force: true,
+            maxRetries: 5,
+            retryDelay: 50,
+        });
     } catch {
         // ignore
     }

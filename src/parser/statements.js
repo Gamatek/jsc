@@ -32,9 +32,15 @@ export function createStatementParsers(p) {
         if (check(TokenType.IMPORT)) return parseImportDecl();
         if (check(TokenType.EXPORT)) return parseExportDecl();
         if (check(TokenType.CLASS)) return parseClassDecl();
-        if (check(TokenType.ASYNC) && peek(1).type === TokenType.FUNCTION) return parseFunctionDecl(true);
+        if (check(TokenType.ASYNC) && peek(1).type === TokenType.FUNCTION)
+            return parseFunctionDecl(true);
         if (check(TokenType.FUNCTION)) return parseFunctionDecl(false);
-        if (check(TokenType.VAR) || check(TokenType.LET) || check(TokenType.CONST)) return parseVarDecl(true);
+        if (
+            check(TokenType.VAR) ||
+            check(TokenType.LET) ||
+            check(TokenType.CONST)
+        )
+            return parseVarDecl(true);
         if (check(TokenType.LBRACE)) return parseBlockStmt();
         if (check(TokenType.IF)) return parseIfStmt();
         if (check(TokenType.WHILE)) return parseWhileStmt();
@@ -98,9 +104,13 @@ export function createStatementParsers(p) {
 
         let superClass = null;
         if (match(TokenType.EXTENDS)) {
-            superClass = p.expectIdentLike("Expected superclass name after 'extends'").value;
+            superClass = p.expectIdentLike(
+                "Expected superclass name after 'extends'",
+            ).value;
             while (match(TokenType.DOT)) {
-                const propTok = p.expectIdentLike("Expected property name after '.' in 'extends'");
+                const propTok = p.expectIdentLike(
+                    "Expected property name after '.' in 'extends'",
+                );
                 superClass = `${superClass}.${propTok.value}`;
             }
         }
@@ -122,7 +132,11 @@ export function createStatementParsers(p) {
             if (match(TokenType.SEMICOLON)) continue;
 
             // Static initialization block: static { ... }
-            if (check(TokenType.IDENT) && peek().value === "static" && peek(1).type === TokenType.LBRACE) {
+            if (
+                check(TokenType.IDENT) &&
+                peek().value === "static" &&
+                peek(1).type === TokenType.LBRACE
+            ) {
                 advance(); // "static"
                 staticBlocks.push(parseBlockStmt());
                 continue;
@@ -177,7 +191,10 @@ export function createStatementParsers(p) {
             if (match(TokenType.LBRACKET)) {
                 wasComputed = true;
                 computedKey = parseAssignment();
-                expect(TokenType.RBRACKET, "Expected ']' after computed property name");
+                expect(
+                    TokenType.RBRACKET,
+                    "Expected ']' after computed property name",
+                );
                 const folded = p.evalConstPropertyKey(computedKey);
                 if (folded !== null) {
                     memberName = folded;
@@ -190,7 +207,11 @@ export function createStatementParsers(p) {
                 memberName = String(mTok.value);
                 isPrivate = mTok.type === TokenType.HASH_IDENT;
             } else {
-                throw new ParseError("Expected member name in class body", mTok.line, mTok.col);
+                throw new ParseError(
+                    "Expected member name in class body",
+                    mTok.line,
+                    mTok.col,
+                );
             }
 
             // Field declaration: [static] [#]name [= expr];
@@ -217,10 +238,14 @@ export function createStatementParsers(p) {
                 continue;
             }
 
-            const { params, paramDefaults, restParam, prelude, body } = p.withFnContext(isAsync, () => {
-                const parsed = parseParamList();
-                return { ...parsed, body: prependPrelude(parseBlockStmt(), parsed.prelude) };
-            });
+            const { params, paramDefaults, restParam, prelude, body } =
+                p.withFnContext(isAsync, () => {
+                    const parsed = parseParamList();
+                    return {
+                        ...parsed,
+                        body: prependPrelude(parseBlockStmt(), parsed.prelude),
+                    };
+                });
 
             const methodNode = {
                 name: memberName,
@@ -245,9 +270,17 @@ export function createStatementParsers(p) {
                 else setters.push(methodNode);
             } else if (isStatic) {
                 staticMethods.push(methodNode);
-            } else if (memberName === "constructor" && computedKey === null && !wasComputed) {
+            } else if (
+                memberName === "constructor" &&
+                computedKey === null &&
+                !wasComputed
+            ) {
                 if (constructorMethod !== null) {
-                    throw new ParseError("A class may only have one constructor", mTok.line, mTok.col);
+                    throw new ParseError(
+                        "A class may only have one constructor",
+                        mTok.line,
+                        mTok.col,
+                    );
                 }
                 constructorMethod = methodNode;
             } else {
@@ -277,13 +310,21 @@ export function createStatementParsers(p) {
     }
 
     function parseFunctionDecl(isAsync = false) {
-        const startTok = isAsync ? expect(TokenType.ASYNC, "Expected 'async'") : peek();
+        const startTok = isAsync
+            ? expect(TokenType.ASYNC, "Expected 'async'")
+            : peek();
         const fnTok = expect(TokenType.FUNCTION, "Expected 'function'");
         const nameTok = p.expectIdentLike("Expected function name");
-        const { params, paramDefaults, restParam, body } = p.withFnContext(isAsync, () => {
-            const parsed = parseParamList();
-            return { ...parsed, body: prependPrelude(parseBlockStmt(), parsed.prelude) };
-        });
+        const { params, paramDefaults, restParam, body } = p.withFnContext(
+            isAsync,
+            () => {
+                const parsed = parseParamList();
+                return {
+                    ...parsed,
+                    body: prependPrelude(parseBlockStmt(), parsed.prelude),
+                };
+            },
+        );
 
         return {
             type: "FunctionDecl",
@@ -309,9 +350,17 @@ export function createStatementParsers(p) {
             if (match(TokenType.ASSIGN)) {
                 init = parseAssignment();
             } else if (kind === "const") {
-                throw new ParseError("Missing initializer in 'const' declaration", pat.line, pat.col);
+                throw new ParseError(
+                    "Missing initializer in 'const' declaration",
+                    pat.line,
+                    pat.col,
+                );
             } else if (pat.type !== "IdentPattern") {
-                throw new ParseError("Missing initializer in destructuring declaration", pat.line, pat.col);
+                throw new ParseError(
+                    "Missing initializer in destructuring declaration",
+                    pat.line,
+                    pat.col,
+                );
             }
             if (pat.type === "IdentPattern") {
                 decls.push({
@@ -402,28 +451,37 @@ export function createStatementParsers(p) {
         const forTok = expect(TokenType.FOR, "Expected 'for'");
         expect(TokenType.LPAREN, "Expected '(' after 'for'");
 
-        const wrapForInIterable = (rawIterable, isForIn) => (
+        const wrapForInIterable = (rawIterable, isForIn) =>
             isForIn
                 ? {
-                    type: "CallExpr",
-                    callee: {
-                        type: "MemberExpr",
-                        object: { type: "Identifier", name: "Object", line: forTok.line, col: forTok.col },
-                        property: "keys",
-                        line: forTok.line,
-                        col: forTok.col,
-                    },
-                    args: [rawIterable],
-                    line: forTok.line,
-                    col: forTok.col,
-                }
-                : rawIterable
-        );
+                      type: "CallExpr",
+                      callee: {
+                          type: "MemberExpr",
+                          object: {
+                              type: "Identifier",
+                              name: "Object",
+                              line: forTok.line,
+                              col: forTok.col,
+                          },
+                          property: "keys",
+                          line: forTok.line,
+                          col: forTok.col,
+                      },
+                      args: [rawIterable],
+                      line: forTok.line,
+                      col: forTok.col,
+                  }
+                : rawIterable;
 
         // Check for: for (var/let/const <pattern> of/in iterable)
         if (
-            (check(TokenType.VAR) || check(TokenType.LET) || check(TokenType.CONST)) &&
-            (peek(1).type === TokenType.IDENT || peek(1).type === TokenType.LBRACKET || peek(1).type === TokenType.LBRACE || peek(1).type === TokenType.AWAIT)
+            (check(TokenType.VAR) ||
+                check(TokenType.LET) ||
+                check(TokenType.CONST)) &&
+            (peek(1).type === TokenType.IDENT ||
+                peek(1).type === TokenType.LBRACKET ||
+                peek(1).type === TokenType.LBRACE ||
+                peek(1).type === TokenType.AWAIT)
         ) {
             const savedPos = state.pos;
             const savedDestrId = state.nextDestrId;
@@ -436,10 +494,17 @@ export function createStatementParsers(p) {
                 state.nextDestrId = savedDestrId;
                 pat = null;
             }
-            if (pat !== null && check(TokenType.IDENT) && (peek().value === "of" || peek().value === "in")) {
+            if (
+                pat !== null &&
+                check(TokenType.IDENT) &&
+                (peek().value === "of" || peek().value === "in")
+            ) {
                 const isForIn = advance().value === "in";
                 const iterable = wrapForInIterable(parseExpression(), isForIn);
-                expect(TokenType.RPAREN, `Expected ')' after 'for...${isForIn ? "in" : "of"}' clause`);
+                expect(
+                    TokenType.RPAREN,
+                    `Expected ')' after 'for...${isForIn ? "in" : "of"}' clause`,
+                );
                 const rawBody = parseStatement();
                 if (pat.type === "IdentPattern") {
                     return {
@@ -456,13 +521,24 @@ export function createStatementParsers(p) {
                 const prelude = [];
                 desugarBinding(
                     pat,
-                    { type: "Identifier", name: tmpName, line: pat.line, col: pat.col },
+                    {
+                        type: "Identifier",
+                        name: tmpName,
+                        line: pat.line,
+                        col: pat.col,
+                    },
                     kindTok.value,
-                    prelude
+                    prelude,
                 );
-                const body = rawBody.type === "BlockStmt"
-                    ? { ...rawBody, body: [...prelude, ...rawBody.body] }
-                    : { type: "BlockStmt", body: [...prelude, rawBody], line: rawBody.line, col: rawBody.col };
+                const body =
+                    rawBody.type === "BlockStmt"
+                        ? { ...rawBody, body: [...prelude, ...rawBody.body] }
+                        : {
+                              type: "BlockStmt",
+                              body: [...prelude, rawBody],
+                              line: rawBody.line,
+                              col: rawBody.col,
+                          };
                 return {
                     type: "ForOfStmt",
                     kind: "const",
@@ -478,7 +554,12 @@ export function createStatementParsers(p) {
         }
 
         // Check for: for (<lhs> of/in iterable) with existing variable/member/index/destructuring target
-        if (!check(TokenType.SEMICOLON) && !check(TokenType.VAR) && !check(TokenType.LET) && !check(TokenType.CONST)) {
+        if (
+            !check(TokenType.SEMICOLON) &&
+            !check(TokenType.VAR) &&
+            !check(TokenType.LET) &&
+            !check(TokenType.CONST)
+        ) {
             const savedPos = state.pos;
             const savedDestrId = state.nextDestrId;
             let lhsExpr = null;
@@ -489,31 +570,87 @@ export function createStatementParsers(p) {
                 state.nextDestrId = savedDestrId;
                 lhsExpr = null;
             }
-            if (lhsExpr !== null && check(TokenType.IDENT) && (peek().value === "of" || peek().value === "in")) {
+            if (
+                lhsExpr !== null &&
+                check(TokenType.IDENT) &&
+                (peek().value === "of" || peek().value === "in")
+            ) {
                 const isForIn = advance().value === "in";
                 const iterable = wrapForInIterable(parseExpression(), isForIn);
-                expect(TokenType.RPAREN, `Expected ')' after 'for...${isForIn ? "in" : "of"}' clause`);
+                expect(
+                    TokenType.RPAREN,
+                    `Expected ')' after 'for...${isForIn ? "in" : "of"}' clause`,
+                );
                 const rawBody = parseStatement();
                 const tmpName = `__forof_${state.nextDestrId++}`;
-                const tmpIdent = { type: "Identifier", name: tmpName, line: lhsExpr.line, col: lhsExpr.col };
+                const tmpIdent = {
+                    type: "Identifier",
+                    name: tmpName,
+                    line: lhsExpr.line,
+                    col: lhsExpr.col,
+                };
                 let assignExpr;
                 if (lhsExpr.type === "Identifier") {
-                    assignExpr = { type: "AssignExpr", operator: "=", name: lhsExpr.name, value: tmpIdent, line: lhsExpr.line, col: lhsExpr.col };
+                    assignExpr = {
+                        type: "AssignExpr",
+                        operator: "=",
+                        name: lhsExpr.name,
+                        value: tmpIdent,
+                        line: lhsExpr.line,
+                        col: lhsExpr.col,
+                    };
                 } else if (lhsExpr.type === "MemberExpr") {
-                    assignExpr = { type: "MemberAssignExpr", operator: "=", object: lhsExpr.object, property: lhsExpr.property, value: tmpIdent, line: lhsExpr.line, col: lhsExpr.col };
+                    assignExpr = {
+                        type: "MemberAssignExpr",
+                        operator: "=",
+                        object: lhsExpr.object,
+                        property: lhsExpr.property,
+                        value: tmpIdent,
+                        line: lhsExpr.line,
+                        col: lhsExpr.col,
+                    };
                 } else if (lhsExpr.type === "IndexExpr") {
-                    assignExpr = { type: "IndexAssignExpr", operator: "=", object: lhsExpr.object, index: lhsExpr.index, value: tmpIdent, line: lhsExpr.line, col: lhsExpr.col };
+                    assignExpr = {
+                        type: "IndexAssignExpr",
+                        operator: "=",
+                        object: lhsExpr.object,
+                        index: lhsExpr.index,
+                        value: tmpIdent,
+                        line: lhsExpr.line,
+                        col: lhsExpr.col,
+                    };
                 } else {
                     const target = p.toAssignmentTarget(lhsExpr);
                     if (!target || target.type === "DefaultTarget") {
-                        throw new ParseError("Invalid left-hand side in for-loop", lhsExpr.line, lhsExpr.col);
+                        throw new ParseError(
+                            "Invalid left-hand side in for-loop",
+                            lhsExpr.line,
+                            lhsExpr.col,
+                        );
                     }
-                    assignExpr = { type: "DestructureAssignExpr", pattern: target, value: tmpIdent, line: lhsExpr.line, col: lhsExpr.col };
+                    assignExpr = {
+                        type: "DestructureAssignExpr",
+                        pattern: target,
+                        value: tmpIdent,
+                        line: lhsExpr.line,
+                        col: lhsExpr.col,
+                    };
                 }
-                const assignStmt = { type: "ExprStmt", expression: assignExpr, line: lhsExpr.line, col: lhsExpr.col };
-                const body = rawBody.type === "BlockStmt"
-                    ? { ...rawBody, body: [assignStmt, ...rawBody.body] }
-                    : { type: "BlockStmt", body: [assignStmt, rawBody], line: rawBody.line, col: rawBody.col };
+                const assignStmt = {
+                    type: "ExprStmt",
+                    expression: assignExpr,
+                    line: lhsExpr.line,
+                    col: lhsExpr.col,
+                };
+                const body =
+                    rawBody.type === "BlockStmt"
+                        ? { ...rawBody, body: [assignStmt, ...rawBody.body] }
+                        : {
+                              type: "BlockStmt",
+                              body: [assignStmt, rawBody],
+                              line: rawBody.line,
+                              col: rawBody.col,
+                          };
                 return {
                     type: "ForOfStmt",
                     kind: "const",
@@ -531,7 +668,11 @@ export function createStatementParsers(p) {
         // Init clause
         let init = null;
         if (!check(TokenType.SEMICOLON)) {
-            if (check(TokenType.VAR) || check(TokenType.LET) || check(TokenType.CONST)) {
+            if (
+                check(TokenType.VAR) ||
+                check(TokenType.LET) ||
+                check(TokenType.CONST)
+            ) {
                 init = parseVarDecl(false);
             } else {
                 init = parseExpression();
@@ -630,13 +771,21 @@ export function createStatementParsers(p) {
             } else if (match(TokenType.DEFAULT)) {
                 clauseTok = previous();
                 if (hasDefault) {
-                    throw new ParseError("More than one 'default' clause in 'switch' statement", clauseTok.line, clauseTok.col);
+                    throw new ParseError(
+                        "More than one 'default' clause in 'switch' statement",
+                        clauseTok.line,
+                        clauseTok.col,
+                    );
                 }
                 hasDefault = true;
                 expect(TokenType.COLON, "Expected ':' after 'default'");
             } else {
                 const bad = peek();
-                throw new ParseError("Expected 'case' or 'default' in 'switch' body", bad.line, bad.col);
+                throw new ParseError(
+                    "Expected 'case' or 'default' in 'switch' body",
+                    bad.line,
+                    bad.col,
+                );
             }
 
             const consequent = [];
@@ -691,7 +840,11 @@ export function createStatementParsers(p) {
     function parseThrowStmt() {
         const tok = expect(TokenType.THROW, "Expected 'throw'");
         if (peek().line !== tok.line) {
-            throw new ParseError("Illegal newline after 'throw'", tok.line, tok.col);
+            throw new ParseError(
+                "Illegal newline after 'throw'",
+                tok.line,
+                tok.col,
+            );
         }
         const argument = parseExpression();
         consumeOptionalSemicolon();
@@ -720,9 +873,14 @@ export function createStatementParsers(p) {
                     catchParam = `__catch_${state.nextDestrId++}`;
                     desugarBinding(
                         pat,
-                        { type: "Identifier", name: catchParam, line: pat.line, col: pat.col },
+                        {
+                            type: "Identifier",
+                            name: catchParam,
+                            line: pat.line,
+                            col: pat.col,
+                        },
                         "const",
-                        catchPrelude
+                        catchPrelude,
                     );
                 }
             }
@@ -735,7 +893,11 @@ export function createStatementParsers(p) {
         }
 
         if (handler === null && finalizer === null) {
-            throw new ParseError("Missing 'catch' or 'finally' after 'try'", tryTok.line, tryTok.col);
+            throw new ParseError(
+                "Missing 'catch' or 'finally' after 'try'",
+                tryTok.line,
+                tryTok.col,
+            );
         }
 
         return {
@@ -760,6 +922,11 @@ export function createStatementParsers(p) {
         };
     }
 
-
-    return { parseStatement, parseClassDecl, parseFunctionDecl, parseVarDecl, parseBlockStmt };
+    return {
+        parseStatement,
+        parseClassDecl,
+        parseFunctionDecl,
+        parseVarDecl,
+        parseBlockStmt,
+    };
 }

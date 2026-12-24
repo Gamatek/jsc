@@ -1,6 +1,16 @@
-import { SemanticError, T_VOID, safeLlvmIdent, safeLlvmMember } from "./types.js";
+import {
+    SemanticError,
+    T_VOID,
+    safeLlvmIdent,
+    safeLlvmMember,
+} from "./types.js";
 
-export function registerClass(ctx, stmt, internalName = stmt.name, isExpression = false) {
+export function registerClass(
+    ctx,
+    stmt,
+    internalName = stmt.name,
+    isExpression = false,
+) {
     const { classes, classMethods, trackedPromises } = ctx;
     const safeCls = safeLlvmIdent(internalName);
     const displayName = stmt.displayName ?? stmt.name ?? "<anonymous>";
@@ -100,7 +110,9 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
         }
         const mInnerRet = ctx.freshTypeVar();
         const mIsAsync = Boolean(mNode.isAsync);
-        const mRawRet = mIsAsync ? { kind: "Promise", value: mInnerRet } : mInnerRet;
+        const mRawRet = mIsAsync
+            ? { kind: "Promise", value: mInnerRet }
+            : mInnerRet;
         if (mIsAsync) trackedPromises.push(mRawRet);
         const mInfo = {
             name: `${displayName}.${mNode.name}`,
@@ -131,7 +143,9 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
         const mParamTypes = mNode.params.map(() => ctx.freshTypeVar());
         const mInnerRet = ctx.freshTypeVar();
         const mIsAsync = Boolean(mNode.isAsync);
-        const mRawRet = mIsAsync ? { kind: "Promise", value: mInnerRet } : mInnerRet;
+        const mRawRet = mIsAsync
+            ? { kind: "Promise", value: mInnerRet }
+            : mInnerRet;
         if (mIsAsync) trackedPromises.push(mRawRet);
         const mInfo = {
             name: `${displayName}.${mNode.name}`,
@@ -190,7 +204,10 @@ export function registerClass(ctx, stmt, internalName = stmt.name, isExpression 
             llvmName: `js_cls_${safeCls}_set_${safeLlvmMember(sNode.name)}`,
             params: ["this", ...sNode.params],
             paramDefaults: [null, ...sNode.paramDefaults],
-            rawParamTypes: [classInfo.instanceType, ...sNode.params.map(() => ctx.freshTypeVar())],
+            rawParamTypes: [
+                classInfo.instanceType,
+                ...sNode.params.map(() => ctx.freshTypeVar()),
+            ],
             rawInnerReturnType: T_VOID,
             rawReturnType: T_VOID,
             isAsync: false,
@@ -270,13 +287,17 @@ export function hoistTopLevel(ctx, ast) {
     const { classes, functions, trackedPromises } = ctx;
 
     const topLevelStmts = ast.body.map((s) =>
-        s.type === "ExportDecl" && s.declaration ? s.declaration : s
+        s.type === "ExportDecl" && s.declaration ? s.declaration : s,
     );
 
     for (const stmt of topLevelStmts) {
         if (stmt.type === "ClassDecl" && stmt.name) {
             if (classes.has(stmt.name) || functions.has(stmt.name)) {
-                throw new SemanticError(`Class '${stmt.name}' is already declared`, stmt.line, stmt.col);
+                throw new SemanticError(
+                    `Class '${stmt.name}' is already declared`,
+                    stmt.line,
+                    stmt.col,
+                );
             }
             registerClass(ctx, stmt, stmt.name, false);
         }
@@ -289,7 +310,7 @@ export function hoistTopLevel(ctx, ast) {
                 throw new SemanticError(
                     `Superclass '${classInfo.superName}' is not declared`,
                     classInfo.node.line,
-                    classInfo.node.col
+                    classInfo.node.col,
                 );
             }
             classInfo.superClass = sup;
@@ -303,7 +324,7 @@ export function hoistTopLevel(ctx, ast) {
                 throw new SemanticError(
                     `Circular inheritance detected involving class '${classInfo.name}'`,
                     classInfo.node.line,
-                    classInfo.node.col
+                    classInfo.node.col,
                 );
             }
             seen.add(cur);
@@ -317,20 +338,22 @@ export function hoistTopLevel(ctx, ast) {
                 throw new SemanticError(
                     `Function '${stmt.name}' is already declared`,
                     stmt.line,
-                    stmt.col
+                    stmt.col,
                 );
             }
 
             const seenParams = new Set();
             const paramTypes = [];
             const allParamNames = [...stmt.params];
-            const allDefaults = [...(stmt.paramDefaults ?? stmt.params.map(() => null))];
+            const allDefaults = [
+                ...(stmt.paramDefaults ?? stmt.params.map(() => null)),
+            ];
             for (const paramName of stmt.params) {
                 if (seenParams.has(paramName)) {
                     throw new SemanticError(
                         `Duplicate parameter '${paramName}' in function '${stmt.name}'`,
                         stmt.line,
-                        stmt.col
+                        stmt.col,
                     );
                 }
                 seenParams.add(paramName);
@@ -342,7 +365,7 @@ export function hoistTopLevel(ctx, ast) {
                     throw new SemanticError(
                         `Duplicate parameter '${stmt.restParam}' in function '${stmt.name}'`,
                         stmt.line,
-                        stmt.col
+                        stmt.col,
                     );
                 }
                 restElemType = ctx.freshTypeVar();
@@ -353,7 +376,9 @@ export function hoistTopLevel(ctx, ast) {
 
             const innerRet = ctx.freshTypeVar();
             const isAsync = Boolean(stmt.isAsync);
-            const rawRet = isAsync ? { kind: "Promise", value: innerRet } : innerRet;
+            const rawRet = isAsync
+                ? { kind: "Promise", value: innerRet }
+                : innerRet;
             if (isAsync) trackedPromises.push(rawRet);
             const fnInfo = {
                 name: stmt.name,

@@ -15,7 +15,9 @@ export function worstRatio(row, side) {
 }
 
 export function squarify(items, x, y, w, h) {
-    const valid = items.filter((it) => it.value > 0).sort((a, b) => b.value - a.value);
+    const valid = items
+        .filter((it) => it.value > 0)
+        .sort((a, b) => b.value - a.value);
     const totalVal = valid.reduce((acc, it) => acc + it.value, 0);
     if (valid.length === 0 || totalVal <= 0 || w <= 0 || h <= 0) return [];
 
@@ -59,7 +61,9 @@ export function squarify(items, x, y, w, h) {
         const shortSide = Math.min(cw, ch);
         while (idx < nodes.length) {
             const candidate = [...row, nodes[idx]];
-            if (worstRatio(candidate, shortSide) <= worstRatio(row, shortSide)) {
+            if (
+                worstRatio(candidate, shortSide) <= worstRatio(row, shortSide)
+            ) {
                 row.push(nodes[idx++]);
             } else {
                 break;

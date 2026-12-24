@@ -10,18 +10,21 @@ export function createPromiseHelperEmitter(helperDefs) {
     const thenCache = new Map();
     const catchCache = new Map();
 
-    const reprKey = (t) => (t === PrimitiveType.VOID ? "v" : `${toLlvmType(t)}_${alignOf(t)}`);
+    const reprKey = (t) =>
+        t === PrimitiveType.VOID ? "v" : `${toLlvmType(t)}_${alignOf(t)}`;
 
     function ensureRejectTrampoline() {
         if (hasRejectTrampoline) return "@js_prom_reject_trampoline";
         hasRejectTrampoline = true;
-        helperDefs.push([
-            "define internal void @js_prom_reject_trampoline(ptr %env, ptr %err) {",
-            "entry:",
-            "    call void @js_promise_reject(ptr %env, ptr %err)",
-            "    ret void",
-            "}",
-        ].join("\n"));
+        helperDefs.push(
+            [
+                "define internal void @js_prom_reject_trampoline(ptr %env, ptr %err) {",
+                "entry:",
+                "    call void @js_promise_reject(ptr %env, ptr %err)",
+                "    ret void",
+                "}",
+            ].join("\n"),
+        );
         return "@js_prom_reject_trampoline";
     }
 
@@ -36,7 +39,7 @@ export function createPromiseHelperEmitter(helperDefs) {
                 "entry:",
                 "    call void @js_promise_notify_fulfilled(ptr %env)",
                 "    ret void",
-                "}"
+                "}",
             );
         } else {
             const llvmType = toLlvmType(valType);
@@ -48,7 +51,7 @@ export function createPromiseHelperEmitter(helperDefs) {
                 `    store ${llvmType} %val, ptr %slot, align ${align}`,
                 "    call void @js_promise_notify_fulfilled(ptr %env)",
                 "    ret void",
-                "}"
+                "}",
             );
         }
         helperDefs.push(lines.join("\n"));
@@ -91,13 +94,13 @@ export function createPromiseHelperEmitter(helperDefs) {
                 "    %vptr = call ptr @js_promise_value_ptr(ptr %src)",
                 `    %val = load ${llvmType}, ptr %vptr, align ${align}`,
                 "    %dslot = call ptr @js_promise_fulfill_slot(ptr %dst)",
-                `    store ${llvmType} %val, ptr %dslot, align ${align}`
+                `    store ${llvmType} %val, ptr %dslot, align ${align}`,
             );
         }
         lines.push(
             "    call void @js_promise_notify_fulfilled(ptr %dst)",
             "    ret void",
-            "}"
+            "}",
         );
         helperDefs.push(lines.join("\n"));
         const ref = `@${name}`;
@@ -105,11 +108,21 @@ export function createPromiseHelperEmitter(helperDefs) {
         return ref;
     }
 
-    function emitThenHelper(inValType, cbRetType, cbArity, outValType, flattensPromise, hasRejectCb = false, rejArity = 1) {
+    function emitThenHelper(
+        inValType,
+        cbRetType,
+        cbArity,
+        outValType,
+        flattensPromise,
+        hasRejectCb = false,
+        rejArity = 1,
+    ) {
         const key = `${reprKey(inValType)}|${reprKey(cbRetType)}|${cbArity}|${reprKey(outValType)}|${flattensPromise ? 1 : 0}|${hasRejectCb ? 1 : 0}|${rejArity}`;
         if (thenCache.has(key)) return thenCache.get(key);
         const name = `js_prom_then_${nextHelperFnId++}`;
-        const fwdHelper = flattensPromise ? emitForwardHelper(outValType) : null;
+        const fwdHelper = flattensPromise
+            ? emitForwardHelper(outValType)
+            : null;
         const lines = [
             `define internal void @${name}(ptr %env) {`,
             "entry:",
@@ -125,30 +138,34 @@ export function createPromiseHelperEmitter(helperDefs) {
             "rej:",
             ...(hasRejectCb
                 ? [
-                    "    %rcb_slot = getelementptr inbounds i8, ptr %env, i64 32",
-                    "    %rcb = load { ptr, ptr }, ptr %rcb_slot, align 8",
-                    "    %rcb_fn = extractvalue { ptr, ptr } %rcb, 0",
-                    "    %rcb_env = extractvalue { ptr, ptr } %rcb, 1",
-                    ...(rejArity === 1 ? ["    %reason = call ptr @js_promise_reason(ptr %p)"] : []),
-                    ...(outValType === PrimitiveType.VOID
-                        ? [
-                            `    call void %rcb_fn(${rejArity === 1 ? "ptr %rcb_env, ptr %reason" : "ptr %rcb_env"})`,
-                            "    call void @js_promise_notify_fulfilled(ptr %nextp)",
-                            "    ret void",
-                        ]
-                        : [
-                            `    %rres = call ${toLlvmType(outValType)} %rcb_fn(${rejArity === 1 ? "ptr %rcb_env, ptr %reason" : "ptr %rcb_env"})`,
-                            "    %rslot = call ptr @js_promise_fulfill_slot(ptr %nextp)",
-                            `    store ${toLlvmType(outValType)} %rres, ptr %rslot, align ${alignOf(outValType)}`,
-                            "    call void @js_promise_notify_fulfilled(ptr %nextp)",
-                            "    ret void",
-                        ]),
-                ]
+                      "    %rcb_slot = getelementptr inbounds i8, ptr %env, i64 32",
+                      "    %rcb = load { ptr, ptr }, ptr %rcb_slot, align 8",
+                      "    %rcb_fn = extractvalue { ptr, ptr } %rcb, 0",
+                      "    %rcb_env = extractvalue { ptr, ptr } %rcb, 1",
+                      ...(rejArity === 1
+                          ? [
+                                "    %reason = call ptr @js_promise_reason(ptr %p)",
+                            ]
+                          : []),
+                      ...(outValType === PrimitiveType.VOID
+                          ? [
+                                `    call void %rcb_fn(${rejArity === 1 ? "ptr %rcb_env, ptr %reason" : "ptr %rcb_env"})`,
+                                "    call void @js_promise_notify_fulfilled(ptr %nextp)",
+                                "    ret void",
+                            ]
+                          : [
+                                `    %rres = call ${toLlvmType(outValType)} %rcb_fn(${rejArity === 1 ? "ptr %rcb_env, ptr %reason" : "ptr %rcb_env"})`,
+                                "    %rslot = call ptr @js_promise_fulfill_slot(ptr %nextp)",
+                                `    store ${toLlvmType(outValType)} %rres, ptr %rslot, align ${alignOf(outValType)}`,
+                                "    call void @js_promise_notify_fulfilled(ptr %nextp)",
+                                "    ret void",
+                            ]),
+                  ]
                 : [
-                    "    %reason = call ptr @js_promise_reason(ptr %p)",
-                    "    call void @js_promise_reject(ptr %nextp, ptr %reason)",
-                    "    ret void",
-                ]),
+                      "    %reason = call ptr @js_promise_reason(ptr %p)",
+                      "    call void @js_promise_reject(ptr %nextp, ptr %reason)",
+                      "    ret void",
+                  ]),
             "ful:",
             "    %cb_fn = extractvalue { ptr, ptr } %cb, 0",
             "    %cb_env = extractvalue { ptr, ptr } %cb, 1",
@@ -160,7 +177,7 @@ export function createPromiseHelperEmitter(helperDefs) {
             const inAlign = alignOf(inValType);
             lines.push(
                 "    %vptr = call ptr @js_promise_value_ptr(ptr %p)",
-                `    %val = load ${inLlvm}, ptr %vptr, align ${inAlign}`
+                `    %val = load ${inLlvm}, ptr %vptr, align ${inAlign}`,
             );
             cbArgs.push(`${inLlvm} %val`);
         }
@@ -170,7 +187,7 @@ export function createPromiseHelperEmitter(helperDefs) {
                 `    call void %cb_fn(${cbArgs.join(", ")})`,
                 "    call void @js_promise_notify_fulfilled(ptr %nextp)",
                 "    ret void",
-                "}"
+                "}",
             );
         } else if (flattensPromise) {
             lines.push(
@@ -182,7 +199,7 @@ export function createPromiseHelperEmitter(helperDefs) {
                 "    store ptr %nextp, ptr %fs1, align 8",
                 `    call void @js_promise_add_reaction(ptr %inner, ptr ${fwdHelper}, ptr %fenv, ptr %nextp)`,
                 "    ret void",
-                "}"
+                "}",
             );
         } else {
             const outLlvm = toLlvmType(outValType);
@@ -193,7 +210,7 @@ export function createPromiseHelperEmitter(helperDefs) {
                 `    store ${outLlvm} %res, ptr %dslot, align ${outAlign}`,
                 "    call void @js_promise_notify_fulfilled(ptr %nextp)",
                 "    ret void",
-                "}"
+                "}",
             );
         }
 
@@ -229,7 +246,7 @@ export function createPromiseHelperEmitter(helperDefs) {
                 "    %vptr = call ptr @js_promise_value_ptr(ptr %p)",
                 `    %val = load ${llvmType}, ptr %vptr, align ${align}`,
                 "    %dslot = call ptr @js_promise_fulfill_slot(ptr %nextp)",
-                `    store ${llvmType} %val, ptr %dslot, align ${align}`
+                `    store ${llvmType} %val, ptr %dslot, align ${align}`,
             );
         }
         lines.push(
@@ -237,7 +254,7 @@ export function createPromiseHelperEmitter(helperDefs) {
             "    ret void",
             "rej:",
             "    %cb_fn = extractvalue { ptr, ptr } %cb, 0",
-            "    %cb_env = extractvalue { ptr, ptr } %cb, 1"
+            "    %cb_env = extractvalue { ptr, ptr } %cb, 1",
         );
         const cbArgs = ["ptr %cb_env"];
         if (cbArity === 1) {
@@ -249,7 +266,7 @@ export function createPromiseHelperEmitter(helperDefs) {
                 `    call void %cb_fn(${cbArgs.join(", ")})`,
                 "    call void @js_promise_notify_fulfilled(ptr %nextp)",
                 "    ret void",
-                "}"
+                "}",
             );
         } else {
             const llvmType = toLlvmType(valType);
@@ -260,7 +277,7 @@ export function createPromiseHelperEmitter(helperDefs) {
                 `    store ${llvmType} %res, ptr %dslot2, align ${align}`,
                 "    call void @js_promise_notify_fulfilled(ptr %nextp)",
                 "    ret void",
-                "}"
+                "}",
             );
         }
 
@@ -310,7 +327,7 @@ export function createPromiseHelperEmitter(helperDefs) {
                 "    %data = load ptr, ptr %arr, align 8",
                 `    %off = mul i64 %idx, ${elemBytes}`,
                 "    %slot = getelementptr inbounds i8, ptr %data, i64 %off",
-                `    store ${llvmType} %val, ptr %slot, align ${align}`
+                `    store ${llvmType} %val, ptr %slot, align ${align}`,
             );
         }
         lines.push(
@@ -326,7 +343,7 @@ export function createPromiseHelperEmitter(helperDefs) {
             "    ret void",
             "done:",
             "    ret void",
-            "}"
+            "}",
         );
         helperDefs.push(lines.join("\n"));
         const ref = `@${name}`;

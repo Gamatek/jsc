@@ -23,7 +23,8 @@ function stripErrorPrefix(message) {
 function formatLocation(filePath, line, col, cwd) {
     if (!filePath) return `<input>:${line}:${col}`;
     const rel = path.relative(cwd, path.resolve(filePath));
-    const display = rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : filePath;
+    const display =
+        rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : filePath;
     return `${display}:${line}:${col}`;
 }
 
@@ -31,14 +32,18 @@ function measureTokenSpan(lineText, offset) {
     if (!lineText || offset >= lineText.length) return 1;
     const slice = lineText.slice(offset);
     const match = slice.match(
-        /^(?:[A-Za-z_$#][A-Za-z0-9_$]*|[0-9][0-9_]*(?:\.[0-9_]+)?|"[^"\n]*"|'[^'\n]*'|===|!==|>>>=|>>>|<<=|>>=|\?\?=|==|!=|<=|>=|&&|\|\||\*\*|\+\+|--|\+=|-=|\*=|\/=|%=|\?\?|=>)/
+        /^(?:[A-Za-z_$#][A-Za-z0-9_$]*|[0-9][0-9_]*(?:\.[0-9_]+)?|"[^"\n]*"|'[^'\n]*'|===|!==|>>>=|>>>|<<=|>>=|\?\?=|==|!=|<=|>=|&&|\|\||\*\*|\+\+|--|\+=|-=|\*=|\/=|%=|\?\?|=>)/,
     );
     return match ? Math.max(1, match[0].length) : 1;
 }
 
 export function getDiagnosticHint(cleanMsg, err = null) {
     if (err?.help) return err.help;
-    if (/Type mismatch: expected '(?:string|number)', got '(?:number|string)'/.test(cleanMsg)) {
+    if (
+        /Type mismatch: expected '(?:string|number)', got '(?:number|string)'/.test(
+            cleanMsg,
+        )
+    ) {
         return "jsc does not implicitly coerce between string and number; use String(...), Number(...), or `${...}`";
     }
     if (/Cannot (?:reassign|mutate) constant variable/.test(cleanMsg)) {
@@ -53,10 +58,18 @@ export function getDiagnosticHint(cleanMsg, err = null) {
     if (/Only relative ES module imports are supported/.test(cleanMsg)) {
         return "use a relative module path starting with './' or '../'";
     }
-    if (/Dynamic computed class member names are not supported yet/.test(cleanMsg)) {
+    if (
+        /Dynamic computed class member names are not supported yet/.test(
+            cleanMsg,
+        )
+    ) {
         return "class member keys must be static identifiers or constant literals (e.g. 'foo' or ['foo'])";
     }
-    if (/^(?:Variable|Function) '(?:Object|Symbol|eval|RegExp|Proxy|Reflect)' is not declared/.test(cleanMsg)) {
+    if (
+        /^(?:Variable|Function) '(?:Object|Symbol|eval|RegExp|Proxy|Reflect)' is not declared/.test(
+            cleanMsg,
+        )
+    ) {
         return "this dynamic JavaScript built-in is not supported yet";
     }
     return null;
@@ -69,7 +82,10 @@ export function getDiagnosticHint(cleanMsg, err = null) {
  * @param {{ colorMode?: string, cwd?: string }} [options]
  * @returns {string}
  */
-export function formatDiagnostic(err, { colorMode = "auto", cwd = process.cwd() } = {}) {
+export function formatDiagnostic(
+    err,
+    { colorMode = "auto", cwd = process.cwd() } = {},
+) {
     const color = supportsColor(colorMode, process.stderr);
     const redBold = (s) => (color ? `\x1b[1;31m${s}\x1b[0m` : s);
     const cyan = (s) => (color ? `\x1b[36m${s}\x1b[0m` : s);
@@ -78,11 +94,18 @@ export function formatDiagnostic(err, { colorMode = "auto", cwd = process.cwd() 
 
     const category = getCategory(err);
     const cleanMsg = stripErrorPrefix(err?.message ?? String(err));
-    const header = category === "error"
-        ? `${redBold("error")}: ${cleanMsg}`
-        : `${redBold(`error[${category}]`)}: ${cleanMsg}`;
+    const header =
+        category === "error"
+            ? `${redBold("error")}: ${cleanMsg}`
+            : `${redBold(`error[${category}]`)}: ${cleanMsg}`;
 
-    if (!err || typeof err.line !== "number" || typeof err.col !== "number" || err.line < 1 || !err.source) {
+    if (
+        !err ||
+        typeof err.line !== "number" ||
+        typeof err.col !== "number" ||
+        err.line < 1 ||
+        !err.source
+    ) {
         const hint = getDiagnosticHint(cleanMsg, err);
         return hint ? `${header}\n  ${yellow("help:")} ${hint}` : header;
     }
@@ -93,11 +116,7 @@ export function formatDiagnostic(err, { colorMode = "auto", cwd = process.cwd() 
     const pad = " ".repeat(gutterWidth);
     const location = formatLocation(err.filePath, err.line, err.col, cwd);
 
-    const out = [
-        header,
-        `${cyan(`  --> ${location}`)}`,
-        `${cyan(`${pad} |`)}`,
-    ];
+    const out = [header, `${cyan(`  --> ${location}`)}`, `${cyan(`${pad} |`)}`];
 
     if (lineIdx > 0 && lines[lineIdx - 1] !== undefined) {
         const prevNum = String(err.line - 1).padStart(gutterWidth, " ");
@@ -110,7 +129,9 @@ export function formatDiagnostic(err, { colorMode = "auto", cwd = process.cwd() 
         const caretOffset = Math.max(0, err.col - 1);
         const spanLen = measureTokenSpan(curLine, caretOffset);
         out.push(`${cyan(`${curNum} |`)} ${curLine}`);
-        out.push(`${cyan(`${pad} |`)} ${" ".repeat(caretOffset)}${redBold("^".repeat(spanLen))}`);
+        out.push(
+            `${cyan(`${pad} |`)} ${" ".repeat(caretOffset)}${redBold("^".repeat(spanLen))}`,
+        );
     }
 
     const hint = getDiagnosticHint(cleanMsg, err);
@@ -122,12 +143,16 @@ export function formatDiagnostic(err, { colorMode = "auto", cwd = process.cwd() 
     return out.join("\n");
 }
 
-export function formatBuildFailure(durationMs = null, { colorMode = "auto" } = {}) {
+export function formatBuildFailure(
+    durationMs = null,
+    { colorMode = "auto" } = {},
+) {
     const color = supportsColor(colorMode, process.stderr);
     const redBold = (s) => (color ? `\x1b[1;31m${s}\x1b[0m` : s);
     const dim = (s) => (color ? `\x1b[2m${s}\x1b[0m` : s);
-    const timePart = typeof durationMs === "number"
-        ? ` ${dim(`in ${durationMs >= 1000 ? `${(durationMs / 1000).toFixed(2)}s` : `${Math.round(durationMs)}ms`}`)}`
-        : "";
+    const timePart =
+        typeof durationMs === "number"
+            ? ` ${dim(`in ${durationMs >= 1000 ? `${(durationMs / 1000).toFixed(2)}s` : `${Math.round(durationMs)}ms`}`)}`
+            : "";
     return `${redBold("✗")} build failed${timePart}`;
 }

@@ -62,8 +62,11 @@ export function createAssignExprParsers(p) {
 
         if (check(TokenType.ASYNC)) {
             if (
-                (peek(1).type === TokenType.IDENT && peek(2).type === TokenType.ARROW && peek(1).line === startTok.line) ||
-                (peek(1).type === TokenType.LPAREN && peek(1).line === startTok.line)
+                (peek(1).type === TokenType.IDENT &&
+                    peek(2).type === TokenType.ARROW &&
+                    peek(1).line === startTok.line) ||
+                (peek(1).type === TokenType.LPAREN &&
+                    peek(1).line === startTok.line)
             ) {
                 isAsync = true;
                 startTok = advance();
@@ -71,10 +74,16 @@ export function createAssignExprParsers(p) {
         }
 
         // Case 1: single identifier parameter: [async] x => ...
-        if ((check(TokenType.IDENT) || (!isAsync && check(TokenType.AWAIT))) && peek(1).type === TokenType.ARROW && peek(1).line === peek().line) {
+        if (
+            (check(TokenType.IDENT) || (!isAsync && check(TokenType.AWAIT))) &&
+            peek(1).type === TokenType.ARROW &&
+            peek(1).line === peek().line
+        ) {
             const paramTok = advance();
             const arrowTok = advance();
-            const body = p.withFnContext(isAsync, () => parseArrowBody(arrowTok));
+            const body = p.withFnContext(isAsync, () =>
+                parseArrowBody(arrowTok),
+            );
             return {
                 type: "FunctionExpr",
                 name: null,
@@ -117,15 +126,22 @@ export function createAssignExprParsers(p) {
                             restParam = tmpName;
                             desugarBinding(
                                 pat,
-                                { type: "Identifier", name: tmpName, line: pat.line, col: pat.col },
+                                {
+                                    type: "Identifier",
+                                    name: tmpName,
+                                    line: pat.line,
+                                    col: pat.col,
+                                },
                                 "const",
-                                prelude
+                                prelude,
                             );
                         }
                         break;
                     }
                     const pat = parseBindingPattern();
-                    const defVal = match(TokenType.ASSIGN) ? parseAssignment() : null;
+                    const defVal = match(TokenType.ASSIGN)
+                        ? parseAssignment()
+                        : null;
                     if (pat.type === "IdentPattern") {
                         params.push(pat.name);
                         paramDefaults.push(defVal);
@@ -135,9 +151,14 @@ export function createAssignExprParsers(p) {
                         paramDefaults.push(defVal);
                         desugarBinding(
                             pat,
-                            { type: "Identifier", name: tmpName, line: pat.line, col: pat.col },
+                            {
+                                type: "Identifier",
+                                name: tmpName,
+                                line: pat.line,
+                                col: pat.col,
+                            },
                             "const",
-                            prelude
+                            prelude,
                         );
                     }
                 } while (match(TokenType.COMMA));
@@ -163,7 +184,10 @@ export function createAssignExprParsers(p) {
         }
 
         // Committed to arrow function: errors inside body should propagate
-        const body = prependPrelude(p.withFnContext(isAsync, () => parseArrowBody(arrowTok)), prelude);
+        const body = prependPrelude(
+            p.withFnContext(isAsync, () => parseArrowBody(arrowTok)),
+            prelude,
+        );
         return {
             type: "FunctionExpr",
             name: null,
@@ -181,18 +205,40 @@ export function createAssignExprParsers(p) {
     function toAssignmentTarget(node) {
         if (!node) return null;
         if (node.type === "Identifier") {
-            return { type: "IdentTarget", name: node.name, line: node.line, col: node.col };
+            return {
+                type: "IdentTarget",
+                name: node.name,
+                line: node.line,
+                col: node.col,
+            };
         }
         if (node.type === "MemberExpr") {
-            return { type: "MemberTarget", object: node.object, property: node.property, line: node.line, col: node.col };
+            return {
+                type: "MemberTarget",
+                object: node.object,
+                property: node.property,
+                line: node.line,
+                col: node.col,
+            };
         }
         if (node.type === "IndexExpr") {
-            return { type: "IndexTarget", object: node.object, index: node.index, line: node.line, col: node.col };
+            return {
+                type: "IndexTarget",
+                object: node.object,
+                index: node.index,
+                line: node.line,
+                col: node.col,
+            };
         }
         if (node.type === "AssignExpr" && node.operator === "=") {
             return {
                 type: "DefaultTarget",
-                target: { type: "IdentTarget", name: node.name, line: node.line, col: node.col },
+                target: {
+                    type: "IdentTarget",
+                    name: node.name,
+                    line: node.line,
+                    col: node.col,
+                },
                 defaultValue: node.value,
                 line: node.line,
                 col: node.col,
@@ -201,7 +247,13 @@ export function createAssignExprParsers(p) {
         if (node.type === "MemberAssignExpr" && node.operator === "=") {
             return {
                 type: "DefaultTarget",
-                target: { type: "MemberTarget", object: node.object, property: node.property, line: node.line, col: node.col },
+                target: {
+                    type: "MemberTarget",
+                    object: node.object,
+                    property: node.property,
+                    line: node.line,
+                    col: node.col,
+                },
                 defaultValue: node.value,
                 line: node.line,
                 col: node.col,
@@ -210,7 +262,13 @@ export function createAssignExprParsers(p) {
         if (node.type === "IndexAssignExpr" && node.operator === "=") {
             return {
                 type: "DefaultTarget",
-                target: { type: "IndexTarget", object: node.object, index: node.index, line: node.line, col: node.col },
+                target: {
+                    type: "IndexTarget",
+                    object: node.object,
+                    index: node.index,
+                    line: node.line,
+                    col: node.col,
+                },
                 defaultValue: node.value,
                 line: node.line,
                 col: node.col,
@@ -235,24 +293,46 @@ export function createAssignExprParsers(p) {
                 }
                 if (el.type === "SpreadElement") {
                     if (i !== node.elements.length - 1) {
-                        throw new ParseError("Rest element must be last element", el.line, el.col);
+                        throw new ParseError(
+                            "Rest element must be last element",
+                            el.line,
+                            el.col,
+                        );
                     }
                     const argTarget = toAssignmentTarget(el.argument);
                     if (argTarget.type === "DefaultTarget") {
-                        throw new ParseError("Rest element may not have a default initializer", el.line, el.col);
+                        throw new ParseError(
+                            "Rest element may not have a default initializer",
+                            el.line,
+                            el.col,
+                        );
                     }
-                    elements.push({ type: "RestTarget", target: argTarget, line: el.line, col: el.col });
+                    elements.push({
+                        type: "RestTarget",
+                        target: argTarget,
+                        line: el.line,
+                        col: el.col,
+                    });
                     continue;
                 }
                 elements.push(toAssignmentTarget(el));
             }
-            return { type: "ArrayAssignPattern", elements, line: node.line, col: node.col };
+            return {
+                type: "ArrayAssignPattern",
+                elements,
+                line: node.line,
+                col: node.col,
+            };
         }
         if (node.type === "ObjectLiteral") {
             const properties = [];
             for (const prop of node.properties) {
                 if (prop.spread || prop.kind !== "init" || prop.computedKey) {
-                    throw new ParseError("Invalid assignment target", prop.line, prop.col);
+                    throw new ParseError(
+                        "Invalid assignment target",
+                        prop.line,
+                        prop.col,
+                    );
                 }
                 properties.push({
                     key: prop.key,
@@ -261,7 +341,12 @@ export function createAssignExprParsers(p) {
                     col: prop.col,
                 });
             }
-            return { type: "ObjectAssignPattern", properties, line: node.line, col: node.col };
+            return {
+                type: "ObjectAssignPattern",
+                properties,
+                line: node.line,
+                col: node.col,
+            };
         }
         throw new ParseError("Invalid assignment target", node.line, node.col);
     }
@@ -272,24 +357,26 @@ export function createAssignExprParsers(p) {
 
         const expr = parseTernary();
 
-        if (match(
-            TokenType.ASSIGN,
-            TokenType.PLUS_ASSIGN,
-            TokenType.MINUS_ASSIGN,
-            TokenType.STAR_ASSIGN,
-            TokenType.SLASH_ASSIGN,
-            TokenType.PERCENT_ASSIGN,
-            TokenType.STAR_STAR_ASSIGN,
-            TokenType.BIT_AND_ASSIGN,
-            TokenType.BIT_OR_ASSIGN,
-            TokenType.BIT_XOR_ASSIGN,
-            TokenType.LSHIFT_ASSIGN,
-            TokenType.RSHIFT_ASSIGN,
-            TokenType.UNSIGNED_RSHIFT_ASSIGN,
-            TokenType.QUESTION_QUESTION_ASSIGN,
-            TokenType.AND_ASSIGN,
-            TokenType.OR_ASSIGN
-        )) {
+        if (
+            match(
+                TokenType.ASSIGN,
+                TokenType.PLUS_ASSIGN,
+                TokenType.MINUS_ASSIGN,
+                TokenType.STAR_ASSIGN,
+                TokenType.SLASH_ASSIGN,
+                TokenType.PERCENT_ASSIGN,
+                TokenType.STAR_STAR_ASSIGN,
+                TokenType.BIT_AND_ASSIGN,
+                TokenType.BIT_OR_ASSIGN,
+                TokenType.BIT_XOR_ASSIGN,
+                TokenType.LSHIFT_ASSIGN,
+                TokenType.RSHIFT_ASSIGN,
+                TokenType.UNSIGNED_RSHIFT_ASSIGN,
+                TokenType.QUESTION_QUESTION_ASSIGN,
+                TokenType.AND_ASSIGN,
+                TokenType.OR_ASSIGN,
+            )
+        ) {
             const assignTok = previous();
             const value = parseAssignment();
             if (expr.type === "Identifier") {
@@ -324,7 +411,10 @@ export function createAssignExprParsers(p) {
                     col: expr.col,
                 };
             }
-            if (assignTok.type === TokenType.ASSIGN && (expr.type === "ArrayLiteral" || expr.type === "ObjectLiteral")) {
+            if (
+                assignTok.type === TokenType.ASSIGN &&
+                (expr.type === "ArrayLiteral" || expr.type === "ObjectLiteral")
+            ) {
                 const pattern = toAssignmentTarget(expr);
                 return {
                     type: "DestructureAssignExpr",
@@ -334,16 +424,23 @@ export function createAssignExprParsers(p) {
                     col: expr.col,
                 };
             }
-            throw new ParseError("Invalid assignment target", assignTok.line, assignTok.col);
+            throw new ParseError(
+                "Invalid assignment target",
+                assignTok.line,
+                assignTok.col,
+            );
         }
 
         if (expr.type === "ObjectLiteral" && expr.hasCoverInit) {
-            throw new ParseError("Invalid shorthand property initializer", expr.line, expr.col);
+            throw new ParseError(
+                "Invalid shorthand property initializer",
+                expr.line,
+                expr.col,
+            );
         }
 
         return expr;
     }
-
 
     return { parseExpression, parseAssignment, toAssignmentTarget };
 }

@@ -10,7 +10,10 @@ function declaresName(stmt, name, varOnly = false) {
         return stmt.statements.some((s) => declaresName(s, name, varOnly));
     }
     if (varOnly) return false;
-    return (stmt.type === "FunctionDecl" || stmt.type === "ClassDecl") && stmt.name === name;
+    return (
+        (stmt.type === "FunctionDecl" || stmt.type === "ClassDecl") &&
+        stmt.name === name
+    );
 }
 
 function hasHoistedVarShadow(node) {
@@ -21,7 +24,10 @@ function hasHoistedVarShadow(node) {
         case "DestructureDecl":
             return node.statements.some((s) => hasHoistedVarShadow(s));
         case "ForOfStmt":
-            return (node.kind === "var" && node.name === "arguments") || hasHoistedVarShadow(node.body);
+            return (
+                (node.kind === "var" && node.name === "arguments") ||
+                hasHoistedVarShadow(node.body)
+            );
         case "FunctionDecl":
         case "FunctionExpr":
         case "ClassDecl":
@@ -30,15 +36,22 @@ function hasHoistedVarShadow(node) {
         case "BlockStmt":
             return node.body.some(hasHoistedVarShadow);
         case "IfStmt":
-            return hasHoistedVarShadow(node.consequent) || hasHoistedVarShadow(node.alternate);
+            return (
+                hasHoistedVarShadow(node.consequent) ||
+                hasHoistedVarShadow(node.alternate)
+            );
         case "WhileStmt":
         case "DoWhileStmt":
         case "LabeledStmt":
             return hasHoistedVarShadow(node.body);
         case "ForStmt":
-            return hasHoistedVarShadow(node.init) || hasHoistedVarShadow(node.body);
+            return (
+                hasHoistedVarShadow(node.init) || hasHoistedVarShadow(node.body)
+            );
         case "SwitchStmt":
-            return node.cases.some((c) => c.consequent.some(hasHoistedVarShadow));
+            return node.cases.some((c) =>
+                c.consequent.some(hasHoistedVarShadow),
+            );
         case "TryStmt":
             return (
                 hasHoistedVarShadow(node.block) ||
@@ -51,7 +64,10 @@ function hasHoistedVarShadow(node) {
 }
 
 function hasFunctionLevelShadow(fnNode) {
-    if (fnNode.params.includes("arguments") || fnNode.restParam === "arguments") {
+    if (
+        fnNode.params.includes("arguments") ||
+        fnNode.restParam === "arguments"
+    ) {
         return true;
     }
     if (fnNode.type === "FunctionExpr" && fnNode.name === "arguments") {
@@ -81,7 +97,9 @@ function patternAssignsArguments(pat) {
         case "ArrayAssignPattern":
             return pat.elements.some((el) => el && patternAssignsArguments(el));
         case "ObjectAssignPattern":
-            return pat.properties.some((prop) => patternAssignsArguments(prop.value));
+            return pat.properties.some((prop) =>
+                patternAssignsArguments(prop.value),
+            );
         default:
             return false;
     }
@@ -154,7 +172,13 @@ function scanNode(node, usage, shadowed) {
         ) {
             usage.used = true;
             const first = node.steps[0];
-            if (!(first && first.kind === "member" && first.property === "length")) {
+            if (
+                !(
+                    first &&
+                    first.kind === "member" &&
+                    first.property === "length"
+                )
+            ) {
                 usage.onlyLength = false;
             }
         } else {
@@ -229,7 +253,8 @@ function scanNode(node, usage, shadowed) {
             scanNode(node.body, usage, shadowed);
             break;
         case "ForStmt": {
-            const nextShadow = shadowed || declaresName(node.init, "arguments", false);
+            const nextShadow =
+                shadowed || declaresName(node.init, "arguments", false);
             scanNode(node.init, usage, nextShadow);
             scanNode(node.test, usage, nextShadow);
             scanNode(node.update, usage, nextShadow);
@@ -238,7 +263,8 @@ function scanNode(node, usage, shadowed) {
         }
         case "ForOfStmt": {
             scanNode(node.iterable, usage, shadowed);
-            const nextShadow = shadowed || (node.kind !== "var" && node.name === "arguments");
+            const nextShadow =
+                shadowed || (node.kind !== "var" && node.name === "arguments");
             scanNode(node.body, usage, nextShadow);
             break;
         }
@@ -247,12 +273,17 @@ function scanNode(node, usage, shadowed) {
             for (const c of node.cases) {
                 scanNode(c.test, usage, shadowed);
                 const nextShadow = shadowed || hasBlockShadow(c.consequent);
-                for (const stmt of c.consequent) scanNode(stmt, usage, nextShadow);
+                for (const stmt of c.consequent)
+                    scanNode(stmt, usage, nextShadow);
             }
             break;
         case "TryStmt":
             scanNode(node.block, usage, shadowed);
-            scanNode(node.handler, usage, shadowed || node.catchParam === "arguments");
+            scanNode(
+                node.handler,
+                usage,
+                shadowed || node.catchParam === "arguments",
+            );
             scanNode(node.finalizer, usage, shadowed);
             break;
         case "LabeledStmt":
@@ -271,10 +302,12 @@ function scanNode(node, usage, shadowed) {
             scanNode(node.alternate, usage, shadowed);
             break;
         case "SequenceExpr":
-            for (const expr of node.expressions) scanNode(expr, usage, shadowed);
+            for (const expr of node.expressions)
+                scanNode(expr, usage, shadowed);
             break;
         case "TemplateLiteral":
-            for (const expr of node.expressions) scanNode(expr, usage, shadowed);
+            for (const expr of node.expressions)
+                scanNode(expr, usage, shadowed);
             break;
         case "ArrayLiteral":
             for (const el of node.elements) {
@@ -354,7 +387,13 @@ export function lowerArgumentsObjects(programBody) {
     let nextExtraId = 0;
 
     function maybeLowerFunction(fnNode, isClassMember = false) {
-        if (!fnNode || fnNode.isArrow || !fnNode.body || fnNode.body.type !== "BlockStmt") return;
+        if (
+            !fnNode ||
+            fnNode.isArrow ||
+            !fnNode.body ||
+            fnNode.body.type !== "BlockStmt"
+        )
+            return;
         if (hasFunctionLevelShadow(fnNode)) return;
 
         const usage = { used: false, onlyLength: true };
@@ -370,7 +409,12 @@ export function lowerArgumentsObjects(programBody) {
         const col = fnNode.col ?? 1;
 
         const makeIdent = (name) => ({ type: "Identifier", name, line, col });
-        const makeNum = (value) => ({ type: "NumberLiteral", value, line, col });
+        const makeNum = (value) => ({
+            type: "NumberLiteral",
+            value,
+            line,
+            col,
+        });
         const makeConst = (init) => ({
             type: "VarDecl",
             kind: "const",
@@ -381,7 +425,17 @@ export function lowerArgumentsObjects(programBody) {
         });
         const makeLengthObj = (valueExpr) => ({
             type: "ObjectLiteral",
-            properties: [{ spread: false, kind: "init", key: "length", computedKey: null, value: valueExpr, line, col }],
+            properties: [
+                {
+                    spread: false,
+                    kind: "init",
+                    key: "length",
+                    computedKey: null,
+                    value: valueExpr,
+                    line,
+                    col,
+                },
+            ],
             hasCoverInit: false,
             line,
             col,
@@ -394,21 +448,34 @@ export function lowerArgumentsObjects(programBody) {
             if (usage.onlyLength) {
                 const lenExpr = hasRestParam
                     ? {
-                        type: "BinaryExpr",
-                        operator: "+",
-                        left: makeNum(params.length),
-                        right: { type: "MemberExpr", object: makeIdent(fnNode.restParam), property: "length", line, col },
-                        line,
-                        col,
-                    }
+                          type: "BinaryExpr",
+                          operator: "+",
+                          left: makeNum(params.length),
+                          right: {
+                              type: "MemberExpr",
+                              object: makeIdent(fnNode.restParam),
+                              property: "length",
+                              line,
+                              col,
+                          },
+                          line,
+                          col,
+                      }
                     : makeNum(params.length);
                 prepend(makeConst(makeLengthObj(lenExpr)));
             } else {
                 const elements = params.map(makeIdent);
                 if (hasRestParam) {
-                    elements.push({ type: "SpreadElement", argument: makeIdent(fnNode.restParam), line, col });
+                    elements.push({
+                        type: "SpreadElement",
+                        argument: makeIdent(fnNode.restParam),
+                        line,
+                        col,
+                    });
                 }
-                prepend(makeConst({ type: "ArrayLiteral", elements, line, col }));
+                prepend(
+                    makeConst({ type: "ArrayLiteral", elements, line, col }),
+                );
             }
             return;
         }
@@ -432,14 +499,26 @@ export function lowerArgumentsObjects(programBody) {
         if (usage.onlyLength) {
             const lenExpr = hasFixedParams
                 ? {
-                    type: "BinaryExpr",
-                    operator: "+",
-                    left: makeNum(params.length),
-                    right: { type: "MemberExpr", object: makeIdent(extraName), property: "length", line, col },
-                    line,
-                    col,
-                }
-                : { type: "MemberExpr", object: makeIdent(extraName), property: "length", line, col };
+                      type: "BinaryExpr",
+                      operator: "+",
+                      left: makeNum(params.length),
+                      right: {
+                          type: "MemberExpr",
+                          object: makeIdent(extraName),
+                          property: "length",
+                          line,
+                          col,
+                      },
+                      line,
+                      col,
+                  }
+                : {
+                      type: "MemberExpr",
+                      object: makeIdent(extraName),
+                      property: "length",
+                      line,
+                      col,
+                  };
             prepend(makeConst(makeLengthObj(lenExpr)));
             return;
         }
@@ -447,7 +526,12 @@ export function lowerArgumentsObjects(programBody) {
         // Case 3: indexed / iterated / escaped -> build array `[...params, ...extra]`
         const elements = [
             ...params.map(makeIdent),
-            { type: "SpreadElement", argument: makeIdent(extraName), line, col },
+            {
+                type: "SpreadElement",
+                argument: makeIdent(extraName),
+                line,
+                col,
+            },
         ];
         prepend(makeConst({ type: "ArrayLiteral", elements, line, col }));
     }
@@ -510,21 +594,21 @@ export function lowerArgumentsObjects(programBody) {
                 visit(node.argument);
                 break;
             case "IfStmt":
-            visit(node.test);
-            visit(node.consequent);
-            visit(node.alternate);
-            break;
-        case "WhileStmt":
-        case "DoWhileStmt":
-            visit(node.test);
-            visit(node.body);
-            break;
-        case "ForStmt":
-            visit(node.init);
-            visit(node.test);
-            visit(node.update);
-            visit(node.body);
-            break;
+                visit(node.test);
+                visit(node.consequent);
+                visit(node.alternate);
+                break;
+            case "WhileStmt":
+            case "DoWhileStmt":
+                visit(node.test);
+                visit(node.body);
+                break;
+            case "ForStmt":
+                visit(node.init);
+                visit(node.test);
+                visit(node.update);
+                visit(node.body);
+                break;
             case "ForOfStmt":
                 visit(node.iterable);
                 visit(node.body);
@@ -552,10 +636,10 @@ export function lowerArgumentsObjects(programBody) {
                 visit(node.right);
                 break;
             case "TernaryExpr":
-            visit(node.test);
-            visit(node.consequent);
-            visit(node.alternate);
-            break;
+                visit(node.test);
+                visit(node.consequent);
+                visit(node.alternate);
+                break;
             case "SequenceExpr":
                 for (const expr of node.expressions) visit(expr);
                 break;
@@ -568,23 +652,27 @@ export function lowerArgumentsObjects(programBody) {
                 }
                 break;
             case "ObjectLiteral":
-            for (const prop of node.properties) {
-                if (prop.spread) {
-                    visit(prop.argument);
-                } else {
-                    visit(prop.computedKey);
-                    if (prop.value && prop.value.type === "FunctionExpr" && !prop.value.isArrow) {
-                        for (const def of prop.value.paramDefaults ?? []) {
-                            if (def) visit(def);
-                        }
-                        maybeLowerFunction(prop.value, true);
-                        visit(prop.value.body);
+                for (const prop of node.properties) {
+                    if (prop.spread) {
+                        visit(prop.argument);
                     } else {
-                        visit(prop.value);
+                        visit(prop.computedKey);
+                        if (
+                            prop.value &&
+                            prop.value.type === "FunctionExpr" &&
+                            !prop.value.isArrow
+                        ) {
+                            for (const def of prop.value.paramDefaults ?? []) {
+                                if (def) visit(def);
+                            }
+                            maybeLowerFunction(prop.value, true);
+                            visit(prop.value.body);
+                        } else {
+                            visit(prop.value);
+                        }
                     }
                 }
-            }
-            break;
+                break;
             case "IndexExpr":
             case "IndexUpdateExpr":
                 visit(node.object);

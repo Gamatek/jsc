@@ -1,4 +1,5 @@
-const sample = "jsc compiles js to native code and jsc uses llvm ir and jsc is fast fast";
+const sample =
+    "jsc compiles js to native code and jsc uses llvm ir and jsc is fast fast";
 
 const counts = new Map();
 const uniqueWords = [];
@@ -15,7 +16,7 @@ for (const raw of sample.toLowerCase().split(" ")) {
     }
 }
 
-const ranked = uniqueWords.map(w => ({ word: w, count: counts.get(w) }));
+const ranked = uniqueWords.map((w) => ({ word: w, count: counts.get(w) }));
 ranked.sort((a, b) => b.count - a.count);
 
 console.log(`Unique words: ${counts.size}`);

@@ -97,7 +97,14 @@ export function createPrimaryExprParsers(p) {
         while (match(TokenType.BIT_OR)) {
             const op = previous();
             const right = parseBitwiseXor();
-            left = { type: "BinaryExpr", operator: op.value, left, right, line: op.line, col: op.col };
+            left = {
+                type: "BinaryExpr",
+                operator: op.value,
+                left,
+                right,
+                line: op.line,
+                col: op.col,
+            };
         }
         return left;
     }
@@ -107,7 +114,14 @@ export function createPrimaryExprParsers(p) {
         while (match(TokenType.BIT_XOR)) {
             const op = previous();
             const right = parseBitwiseAnd();
-            left = { type: "BinaryExpr", operator: op.value, left, right, line: op.line, col: op.col };
+            left = {
+                type: "BinaryExpr",
+                operator: op.value,
+                left,
+                right,
+                line: op.line,
+                col: op.col,
+            };
         }
         return left;
     }
@@ -117,14 +131,28 @@ export function createPrimaryExprParsers(p) {
         while (match(TokenType.BIT_AND)) {
             const op = previous();
             const right = parseEquality();
-            left = { type: "BinaryExpr", operator: op.value, left, right, line: op.line, col: op.col };
+            left = {
+                type: "BinaryExpr",
+                operator: op.value,
+                left,
+                right,
+                line: op.line,
+                col: op.col,
+            };
         }
         return left;
     }
 
     function parseEquality() {
         let left = parseComparison();
-        while (match(TokenType.EQ, TokenType.STRICT_EQ, TokenType.NEQ, TokenType.STRICT_NEQ)) {
+        while (
+            match(
+                TokenType.EQ,
+                TokenType.STRICT_EQ,
+                TokenType.NEQ,
+                TokenType.STRICT_NEQ,
+            )
+        ) {
             const op = previous();
             const right = parseComparison();
             left = {
@@ -141,7 +169,15 @@ export function createPrimaryExprParsers(p) {
 
     function parseComparison() {
         let left = parseShift();
-        while (match(TokenType.LT, TokenType.LTE, TokenType.GT, TokenType.GTE, TokenType.INSTANCEOF)) {
+        while (
+            match(
+                TokenType.LT,
+                TokenType.LTE,
+                TokenType.GT,
+                TokenType.GTE,
+                TokenType.INSTANCEOF,
+            )
+        ) {
             const op = previous();
             const right = parseShift();
             left = {
@@ -158,10 +194,19 @@ export function createPrimaryExprParsers(p) {
 
     function parseShift() {
         let left = parseAdditive();
-        while (match(TokenType.LSHIFT, TokenType.RSHIFT, TokenType.UNSIGNED_RSHIFT)) {
+        while (
+            match(TokenType.LSHIFT, TokenType.RSHIFT, TokenType.UNSIGNED_RSHIFT)
+        ) {
             const op = previous();
             const right = parseAdditive();
-            left = { type: "BinaryExpr", operator: op.value, left, right, line: op.line, col: op.col };
+            left = {
+                type: "BinaryExpr",
+                operator: op.value,
+                left,
+                right,
+                line: op.line,
+                col: op.col,
+            };
         }
         return left;
     }
@@ -213,8 +258,16 @@ export function createPrimaryExprParsers(p) {
         const left = parseUnary();
         if (match(TokenType.STAR_STAR)) {
             const op = previous();
-            if (startsUnary && (left.type === "UnaryExpr" || (left.type === "UpdateExpr" && left.prefix))) {
-                throw new ParseError("Unary operator used immediately before exponentiation expression; parentheses are required", op.line, op.col);
+            if (
+                startsUnary &&
+                (left.type === "UnaryExpr" ||
+                    (left.type === "UpdateExpr" && left.prefix))
+            ) {
+                throw new ParseError(
+                    "Unary operator used immediately before exponentiation expression; parentheses are required",
+                    op.line,
+                    op.col,
+                );
             }
             const right = parseExponentiation();
             return {
@@ -265,7 +318,11 @@ export function createPrimaryExprParsers(p) {
                     col: op.col,
                 };
             }
-            throw new ParseError("Invalid left-hand side expression in prefix operation", op.line, op.col);
+            throw new ParseError(
+                "Invalid left-hand side expression in prefix operation",
+                op.line,
+                op.col,
+            );
         }
 
         if (check(TokenType.AWAIT) && p.canStartAwaitExpr()) {
@@ -291,7 +348,14 @@ export function createPrimaryExprParsers(p) {
             };
         }
 
-        if (match(TokenType.BANG, TokenType.MINUS, TokenType.PLUS, TokenType.BIT_NOT)) {
+        if (
+            match(
+                TokenType.BANG,
+                TokenType.MINUS,
+                TokenType.PLUS,
+                TokenType.BIT_NOT,
+            )
+        ) {
             const op = previous();
             const argument = parseUnary();
             return {
@@ -317,7 +381,11 @@ export function createPrimaryExprParsers(p) {
                 nextTok.type !== TokenType.TEMPLATE_HEAD &&
                 /^[a-zA-Z_$]/.test(String(nextTok.value)));
         if (!isIdentifierName) {
-            throw new ParseError(`Expected property name after '${afterTokLabel}'`, nextTok.line, nextTok.col);
+            throw new ParseError(
+                `Expected property name after '${afterTokLabel}'`,
+                nextTok.line,
+                nextTok.col,
+            );
         }
         return advance();
     }
@@ -341,14 +409,35 @@ export function createPrimaryExprParsers(p) {
                         } while (match(TokenType.COMMA));
                     }
                     expect(TokenType.RPAREN, "Expected ')' after arguments");
-                    optionalSteps.push({ kind: "call", optional: true, args, line: qTok.line, col: qTok.col });
+                    optionalSteps.push({
+                        kind: "call",
+                        optional: true,
+                        args,
+                        line: qTok.line,
+                        col: qTok.col,
+                    });
                 } else if (match(TokenType.LBRACKET)) {
                     const index = parseExpression();
-                    expect(TokenType.RBRACKET, "Expected ']' after index expression");
-                    optionalSteps.push({ kind: "index", optional: true, index, line: qTok.line, col: qTok.col });
+                    expect(
+                        TokenType.RBRACKET,
+                        "Expected ']' after index expression",
+                    );
+                    optionalSteps.push({
+                        kind: "index",
+                        optional: true,
+                        index,
+                        line: qTok.line,
+                        col: qTok.col,
+                    });
                 } else {
                     const prop = readMemberPropertyName("?.");
-                    optionalSteps.push({ kind: "member", optional: true, property: String(prop.value), line: qTok.line, col: qTok.col });
+                    optionalSteps.push({
+                        kind: "member",
+                        optional: true,
+                        property: String(prop.value),
+                        line: qTok.line,
+                        col: qTok.col,
+                    });
                 }
             } else if (match(TokenType.LPAREN)) {
                 const args = [];
@@ -360,7 +449,13 @@ export function createPrimaryExprParsers(p) {
                 }
                 expect(TokenType.RPAREN, "Expected ')' after arguments");
                 if (optionalSteps !== null) {
-                    optionalSteps.push({ kind: "call", optional: false, args, line: expr.line, col: expr.col });
+                    optionalSteps.push({
+                        kind: "call",
+                        optional: false,
+                        args,
+                        line: expr.line,
+                        col: expr.col,
+                    });
                 } else {
                     expr = {
                         type: "CallExpr",
@@ -373,7 +468,13 @@ export function createPrimaryExprParsers(p) {
             } else if (match(TokenType.DOT)) {
                 const prop = readMemberPropertyName(".");
                 if (optionalSteps !== null) {
-                    optionalSteps.push({ kind: "member", optional: false, property: String(prop.value), line: expr.line, col: expr.col });
+                    optionalSteps.push({
+                        kind: "member",
+                        optional: false,
+                        property: String(prop.value),
+                        line: expr.line,
+                        col: expr.col,
+                    });
                 } else {
                     expr = {
                         type: "MemberExpr",
@@ -385,9 +486,18 @@ export function createPrimaryExprParsers(p) {
                 }
             } else if (match(TokenType.LBRACKET)) {
                 const index = parseExpression();
-                expect(TokenType.RBRACKET, "Expected ']' after index expression");
+                expect(
+                    TokenType.RBRACKET,
+                    "Expected ']' after index expression",
+                );
                 if (optionalSteps !== null) {
-                    optionalSteps.push({ kind: "index", optional: false, index, line: expr.line, col: expr.col });
+                    optionalSteps.push({
+                        kind: "index",
+                        optional: false,
+                        index,
+                        line: expr.line,
+                        col: expr.col,
+                    });
                 } else {
                     expr = {
                         type: "IndexExpr",
@@ -412,7 +522,10 @@ export function createPrimaryExprParsers(p) {
             };
         }
 
-        if ((check(TokenType.PLUS_PLUS) || check(TokenType.MINUS_MINUS)) && peek().line === previous().line) {
+        if (
+            (check(TokenType.PLUS_PLUS) || check(TokenType.MINUS_MINUS)) &&
+            peek().line === previous().line
+        ) {
             const op = advance();
             if (expr.type === "Identifier") {
                 return {
@@ -446,7 +559,11 @@ export function createPrimaryExprParsers(p) {
                     col: expr.col,
                 };
             }
-            throw new ParseError("Invalid left-hand side expression in postfix operation", op.line, op.col);
+            throw new ParseError(
+                "Invalid left-hand side expression in postfix operation",
+                op.line,
+                op.col,
+            );
         }
 
         return expr;
@@ -456,23 +573,49 @@ export function createPrimaryExprParsers(p) {
         const tok = peek();
 
         if (match(TokenType.NUMBER)) {
-            return { type: "NumberLiteral", value: tok.value, line: tok.line, col: tok.col };
+            return {
+                type: "NumberLiteral",
+                value: tok.value,
+                line: tok.line,
+                col: tok.col,
+            };
         }
 
         if (match(TokenType.BIGINT)) {
-            return { type: "BigIntLiteral", value: tok.value, line: tok.line, col: tok.col };
+            return {
+                type: "BigIntLiteral",
+                value: tok.value,
+                line: tok.line,
+                col: tok.col,
+            };
         }
 
         if (match(TokenType.REGEXP)) {
-            return { type: "RegExpLiteral", pattern: tok.value.pattern, flags: tok.value.flags, line: tok.line, col: tok.col };
+            return {
+                type: "RegExpLiteral",
+                pattern: tok.value.pattern,
+                flags: tok.value.flags,
+                line: tok.line,
+                col: tok.col,
+            };
         }
 
         if (match(TokenType.STRING)) {
-            return { type: "StringLiteral", value: tok.value, line: tok.line, col: tok.col };
+            return {
+                type: "StringLiteral",
+                value: tok.value,
+                line: tok.line,
+                col: tok.col,
+            };
         }
 
         if (match(TokenType.TEMPLATE_NO_SUB)) {
-            return { type: "StringLiteral", value: tok.value, line: tok.line, col: tok.col };
+            return {
+                type: "StringLiteral",
+                value: tok.value,
+                line: tok.line,
+                col: tok.col,
+            };
         }
 
         if (match(TokenType.TEMPLATE_HEAD)) {
@@ -488,7 +631,11 @@ export function createPrimaryExprParsers(p) {
                     break;
                 } else {
                     const bad = peek();
-                    throw new ParseError("Unterminated template literal expression", bad.line, bad.col);
+                    throw new ParseError(
+                        "Unterminated template literal expression",
+                        bad.line,
+                        bad.col,
+                    );
                 }
             }
 
@@ -502,7 +649,12 @@ export function createPrimaryExprParsers(p) {
         }
 
         if (match(TokenType.TRUE, TokenType.FALSE)) {
-            return { type: "BooleanLiteral", value: tok.value, line: tok.line, col: tok.col };
+            return {
+                type: "BooleanLiteral",
+                value: tok.value,
+                line: tok.line,
+                col: tok.col,
+            };
         }
 
         if (match(TokenType.NULL)) {
@@ -528,12 +680,17 @@ export function createPrimaryExprParsers(p) {
             let classExpr = null;
             if (check(TokenType.CLASS)) {
                 classExpr = parseClassDecl(true);
-            } else if (check(TokenType.LPAREN) && peek(1).type === TokenType.CLASS) {
+            } else if (
+                check(TokenType.LPAREN) &&
+                peek(1).type === TokenType.CLASS
+            ) {
                 advance(); // "("
                 classExpr = parseClassDecl(true);
                 expect(TokenType.RPAREN, "Expected ')' after class expression");
             } else {
-                const classTok = p.expectIdentLike("Expected class name after 'new'");
+                const classTok = p.expectIdentLike(
+                    "Expected class name after 'new'",
+                );
                 className = classTok.value;
                 while (match(TokenType.DOT)) {
                     const propTok = readMemberPropertyName(".");
@@ -548,7 +705,10 @@ export function createPrimaryExprParsers(p) {
                         args.push(parseAssignment());
                     } while (match(TokenType.COMMA));
                 }
-                expect(TokenType.RPAREN, "Expected ')' after constructor arguments");
+                expect(
+                    TokenType.RPAREN,
+                    "Expected ')' after constructor arguments",
+                );
             }
             return {
                 type: "NewExpr",
@@ -560,8 +720,16 @@ export function createPrimaryExprParsers(p) {
             };
         }
 
-        if (match(TokenType.IDENT) || (!p.state.inAsync && match(TokenType.AWAIT))) {
-            return { type: "Identifier", name: tok.value, line: tok.line, col: tok.col };
+        if (
+            match(TokenType.IDENT) ||
+            (!p.state.inAsync && match(TokenType.AWAIT))
+        ) {
+            return {
+                type: "Identifier",
+                name: tok.value,
+                line: tok.line,
+                col: tok.col,
+            };
         }
 
         if (match(TokenType.LPAREN)) {
@@ -645,7 +813,10 @@ export function createPrimaryExprParsers(p) {
                 let computedKey = null;
                 if (match(TokenType.LBRACKET)) {
                     computedKey = parseAssignment();
-                    expect(TokenType.RBRACKET, "Expected ']' after computed property name");
+                    expect(
+                        TokenType.RBRACKET,
+                        "Expected ']' after computed property name",
+                    );
                     const folded = p.evalConstPropertyKey(computedKey);
                     if (folded !== null) {
                         key = folded;
@@ -655,22 +826,40 @@ export function createPrimaryExprParsers(p) {
                     }
                 } else {
                     keyTok = advance();
-                    if (keyTok.type === TokenType.IDENT || keyTok.type === TokenType.STRING || keyTok.type === TokenType.NUMBER) {
+                    if (
+                        keyTok.type === TokenType.IDENT ||
+                        keyTok.type === TokenType.STRING ||
+                        keyTok.type === TokenType.NUMBER
+                    ) {
                         key = String(keyTok.value);
-                    } else if (typeof keyTok.value === "string" || typeof keyTok.value === "boolean") {
+                    } else if (
+                        typeof keyTok.value === "string" ||
+                        typeof keyTok.value === "boolean"
+                    ) {
                         key = String(keyTok.value);
                     } else {
-                        throw new ParseError("Expected property name in object literal", keyTok.line, keyTok.col);
+                        throw new ParseError(
+                            "Expected property name in object literal",
+                            keyTok.line,
+                            keyTok.col,
+                        );
                     }
                 }
 
                 let value;
                 if (check(TokenType.LPAREN)) {
                     // Method / getter / setter shorthand
-                    const { params, paramDefaults, restParam, body } = p.withFnContext(isAsyncMethod, () => {
-                        const parsed = parseParamList();
-                        return { ...parsed, body: prependPrelude(parseBlockStmt(), parsed.prelude) };
-                    });
+                    const { params, paramDefaults, restParam, body } =
+                        p.withFnContext(isAsyncMethod, () => {
+                            const parsed = parseParamList();
+                            return {
+                                ...parsed,
+                                body: prependPrelude(
+                                    parseBlockStmt(),
+                                    parsed.prelude,
+                                ),
+                            };
+                        });
                     value = {
                         type: "FunctionExpr",
                         name: key,
@@ -685,7 +874,11 @@ export function createPrimaryExprParsers(p) {
                     };
                 } else if (match(TokenType.COLON)) {
                     value = parseAssignment();
-                } else if (computedKey === null && p.isIdentLike(keyTok) && match(TokenType.ASSIGN)) {
+                } else if (
+                    computedKey === null &&
+                    p.isIdentLike(keyTok) &&
+                    match(TokenType.ASSIGN)
+                ) {
                     // CoverInitializedName for object destructuring assignment: ({ x = 1 } = obj)
                     hasCoverInit = true;
                     const defExpr = parseAssignment();
@@ -699,13 +892,30 @@ export function createPrimaryExprParsers(p) {
                     };
                 } else if (computedKey === null && p.isIdentLike(keyTok)) {
                     // Shorthand property: { x, y }
-                    value = { type: "Identifier", name: key, line: keyTok.line, col: keyTok.col };
+                    value = {
+                        type: "Identifier",
+                        name: key,
+                        line: keyTok.line,
+                        col: keyTok.col,
+                    };
                 } else {
                     const bad = peek();
-                    throw new ParseError("Expected ':' after property name", bad.line, bad.col);
+                    throw new ParseError(
+                        "Expected ':' after property name",
+                        bad.line,
+                        bad.col,
+                    );
                 }
 
-                properties.push({ spread: false, kind: propKind, key, computedKey, value, line: keyTok.line, col: keyTok.col });
+                properties.push({
+                    spread: false,
+                    kind: propKind,
+                    key,
+                    computedKey,
+                    value,
+                    line: keyTok.line,
+                    col: keyTok.col,
+                });
                 if (!match(TokenType.COMMA)) break;
             }
             expect(TokenType.RBRACE, "Expected '}' after object literal");
@@ -725,10 +935,16 @@ export function createPrimaryExprParsers(p) {
             if (p.isIdentLike()) {
                 name = advance().value;
             }
-            const { params, paramDefaults, restParam, body } = p.withFnContext(true, () => {
-                const parsed = parseParamList();
-                return { ...parsed, body: prependPrelude(parseBlockStmt(), parsed.prelude) };
-            });
+            const { params, paramDefaults, restParam, body } = p.withFnContext(
+                true,
+                () => {
+                    const parsed = parseParamList();
+                    return {
+                        ...parsed,
+                        body: prependPrelude(parseBlockStmt(), parsed.prelude),
+                    };
+                },
+            );
             return {
                 type: "FunctionExpr",
                 name,
@@ -753,10 +969,16 @@ export function createPrimaryExprParsers(p) {
             if (p.isIdentLike()) {
                 name = advance().value;
             }
-            const { params, paramDefaults, restParam, body } = p.withFnContext(false, () => {
-                const parsed = parseParamList();
-                return { ...parsed, body: prependPrelude(parseBlockStmt(), parsed.prelude) };
-            });
+            const { params, paramDefaults, restParam, body } = p.withFnContext(
+                false,
+                () => {
+                    const parsed = parseParamList();
+                    return {
+                        ...parsed,
+                        body: prependPrelude(parseBlockStmt(), parsed.prelude),
+                    };
+                },
+            );
             return {
                 type: "FunctionExpr",
                 name,
@@ -771,7 +993,11 @@ export function createPrimaryExprParsers(p) {
             };
         }
 
-        throw new ParseError(`Unexpected token '${tok.value ?? tok.type}'`, tok.line, tok.col);
+        throw new ParseError(
+            `Unexpected token '${tok.value ?? tok.type}'`,
+            tok.line,
+            tok.col,
+        );
     }
 
     return { parseTernary };

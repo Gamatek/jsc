@@ -13,22 +13,39 @@ import {
 import { registerClass } from "./hoist.js";
 
 export function createStatementAnalyzer(ctx) {
-    const { globalScope, functions, classes, lambdas, trackedPromises, constraints, functionStack } = ctx;
+    const {
+        globalScope,
+        functions,
+        classes,
+        lambdas,
+        trackedPromises,
+        constraints,
+        functionStack,
+    } = ctx;
 
     function hoistVarDecls(stmts, scope) {
         const visit = (node) => {
             if (!node) return;
             switch (node.type) {
                 case "VarDecl":
-                    if (node.kind === "var" && !scope.variables.has(node.name)) {
-                        const sym = ctx.createSymbol(node.name, "var", ctx.freshTypeVar(), scope);
+                    if (
+                        node.kind === "var" &&
+                        !scope.variables.has(node.name)
+                    ) {
+                        const sym = ctx.createSymbol(
+                            node.name,
+                            "var",
+                            ctx.freshTypeVar(),
+                            scope,
+                        );
                         sym.isUninitializedVarDecl = true;
                         sym.isHoistedVar = true;
                         scope.define(node.name, sym, node.line, node.col);
                         if (scope === globalScope && ctx.hoistedGlobalVars) {
                             ctx.hoistedGlobalVars.push(sym);
                         } else if (ctx.currentFunction) {
-                            if (!ctx.currentFunction.hoistedVars) ctx.currentFunction.hoistedVars = [];
+                            if (!ctx.currentFunction.hoistedVars)
+                                ctx.currentFunction.hoistedVars = [];
                             ctx.currentFunction.hoistedVars.push(sym);
                         }
                     }
@@ -81,13 +98,15 @@ export function createStatementAnalyzer(ctx) {
             const seenParams = new Set();
             const paramTypes = [];
             const allParamNames = [...stmt.params];
-            const allDefaults = [...(stmt.paramDefaults ?? stmt.params.map(() => null))];
+            const allDefaults = [
+                ...(stmt.paramDefaults ?? stmt.params.map(() => null)),
+            ];
             for (const paramName of stmt.params) {
                 if (seenParams.has(paramName)) {
                     throw new SemanticError(
                         `Duplicate parameter '${paramName}' in function '${stmt.name}'`,
                         stmt.line,
-                        stmt.col
+                        stmt.col,
                     );
                 }
                 seenParams.add(paramName);
@@ -99,7 +118,7 @@ export function createStatementAnalyzer(ctx) {
                     throw new SemanticError(
                         `Duplicate parameter '${stmt.restParam}' in function '${stmt.name}'`,
                         stmt.line,
-                        stmt.col
+                        stmt.col,
                     );
                 }
                 restElemType = ctx.freshTypeVar();
@@ -111,7 +130,9 @@ export function createStatementAnalyzer(ctx) {
             const lambdaId = ctx.nextLambdaId++;
             const innerRet = ctx.freshTypeVar();
             const isAsync = Boolean(stmt.isAsync);
-            const rawRet = isAsync ? { kind: "Promise", value: innerRet } : innerRet;
+            const rawRet = isAsync
+                ? { kind: "Promise", value: innerRet }
+                : innerRet;
             if (isAsync) trackedPromises.push(rawRet);
 
             const fnInfo = {
@@ -138,7 +159,11 @@ export function createStatementAnalyzer(ctx) {
             };
 
             lambdas.push(fnInfo);
-            const fnType = { kind: "Fn", params: fnInfo.rawParamTypes, ret: fnInfo.rawReturnType };
+            const fnType = {
+                kind: "Fn",
+                params: fnInfo.rawParamTypes,
+                ret: fnInfo.rawReturnType,
+            };
             const sym = ctx.createSymbol(stmt.name, "const", fnType, scope);
             sym.directFnInfo = fnInfo;
             scope.define(stmt.name, sym, stmt.line, stmt.col);
@@ -182,7 +207,12 @@ export function createStatementAnalyzer(ctx) {
 
         for (let i = 0; i < fnInfo.params.length; i++) {
             const paramName = fnInfo.params[i];
-            const sym = ctx.createSymbol(paramName, "param", fnInfo.rawParamTypes[i], fnScope);
+            const sym = ctx.createSymbol(
+                paramName,
+                "param",
+                fnInfo.rawParamTypes[i],
+                fnScope,
+            );
             fnScope.define(paramName, sym, fnInfo.node.line, fnInfo.node.col);
             fnInfo.paramSymbols.push(sym);
         }
@@ -241,7 +271,7 @@ export function createStatementAnalyzer(ctx) {
                 throw new SemanticError(
                     "Dynamic computed class member names are not supported yet",
                     mNode.line,
-                    mNode.col
+                    mNode.col,
                 );
             }
         }
@@ -261,7 +291,10 @@ export function createStatementAnalyzer(ctx) {
                 });
                 const resolvedInit = resolve(initType);
                 if (isNullishType(resolvedInit)) {
-                    sf.rawType = { kind: "Nullable", inner: ctx.freshTypeVar() };
+                    sf.rawType = {
+                        kind: "Nullable",
+                        inner: ctx.freshTypeVar(),
+                    };
                 } else {
                     sf.rawType = initType;
                 }
@@ -289,23 +322,39 @@ export function createStatementAnalyzer(ctx) {
 
         // Inject instance field initializers as `this.<field> = <init>` into constructor body
         if (classInfo.instanceFieldInits.length > 0) {
-            const fieldAssignStmts = classInfo.instanceFieldInits.map((fNode) => ({
-                type: "ExprStmt",
-                expression: {
-                    type: "MemberAssignExpr",
-                    operator: "=",
-                    object: { type: "ThisExpr", line: fNode.line, col: fNode.col },
-                    property: fNode.name,
-                    value: fNode.init ?? { type: "Identifier", name: "undefined", line: fNode.line, col: fNode.col },
+            const fieldAssignStmts = classInfo.instanceFieldInits.map(
+                (fNode) => ({
+                    type: "ExprStmt",
+                    expression: {
+                        type: "MemberAssignExpr",
+                        operator: "=",
+                        object: {
+                            type: "ThisExpr",
+                            line: fNode.line,
+                            col: fNode.col,
+                        },
+                        property: fNode.name,
+                        value: fNode.init ?? {
+                            type: "Identifier",
+                            name: "undefined",
+                            line: fNode.line,
+                            col: fNode.col,
+                        },
+                        line: fNode.line,
+                        col: fNode.col,
+                    },
                     line: fNode.line,
                     col: fNode.col,
-                },
-                line: fNode.line,
-                col: fNode.col,
-            }));
+                }),
+            );
             const ctorBody = classInfo.constructorInfo.node.body;
             const firstStmt = ctorBody.body[0];
-            if (firstStmt && firstStmt.type === "ExprStmt" && firstStmt.expression.type === "CallExpr" && firstStmt.expression.callee.type === "SuperExpr") {
+            if (
+                firstStmt &&
+                firstStmt.type === "ExprStmt" &&
+                firstStmt.expression.type === "CallExpr" &&
+                firstStmt.expression.callee.type === "SuperExpr"
+            ) {
                 ctorBody.body.splice(1, 0, ...fieldAssignStmts);
             } else {
                 ctorBody.body.unshift(...fieldAssignStmts);
@@ -313,10 +362,17 @@ export function createStatementAnalyzer(ctx) {
         }
 
         ctx.inConstructor = true;
-        if (classInfo.constructorInfo.node.isImplicit && classInfo.superClass !== null) {
+        if (
+            classInfo.constructorInfo.node.isImplicit &&
+            classInfo.superClass !== null
+        ) {
             classInfo.constructorInfo.implicitSuperCall = classInfo.superClass;
         }
-        analyzeFunctionBody(classInfo.constructorInfo, classInfo.constructorInfo.node.body, globalScope);
+        analyzeFunctionBody(
+            classInfo.constructorInfo,
+            classInfo.constructorInfo.node.body,
+            globalScope,
+        );
 
         ctx.inConstructor = false;
         for (const mInfo of classInfo.methods.values()) {
@@ -353,7 +409,10 @@ export function createStatementAnalyzer(ctx) {
                     d.type === "FunctionDecl" ||
                     d.type === "ClassDecl"
                 ) {
-                    if ((d.type === "FunctionDecl" || d.type === "ClassDecl") && !d.name) {
+                    if (
+                        (d.type === "FunctionDecl" || d.type === "ClassDecl") &&
+                        !d.name
+                    ) {
                         return;
                     }
                     analyzeStatement(d, scope);
@@ -368,24 +427,32 @@ export function createStatementAnalyzer(ctx) {
                     const clsInfo = registerClass(ctx, stmt, stmt.name, true);
                     if (stmt.superClass) {
                         const supSym = scope.lookup(stmt.superClass);
-                        const sup = supSym?.directClassInfo ?? classes.get(stmt.superClass) ?? null;
+                        const sup =
+                            supSym?.directClassInfo ??
+                            classes.get(stmt.superClass) ??
+                            null;
                         if (!sup) {
                             throw new SemanticError(
                                 `Superclass '${stmt.superClass}' is not declared`,
                                 stmt.line,
-                                stmt.col
+                                stmt.col,
                             );
                         }
                         if (sup === clsInfo) {
                             throw new SemanticError(
                                 `Circular inheritance detected involving class '${clsInfo.name}'`,
                                 stmt.line,
-                                stmt.col
+                                stmt.col,
                             );
                         }
                         clsInfo.superClass = sup;
                     }
-                    const sym = ctx.createSymbol(stmt.name, "const", { kind: "ClassCtor", classInfo: clsInfo }, scope);
+                    const sym = ctx.createSymbol(
+                        stmt.name,
+                        "const",
+                        { kind: "ClassCtor", classInfo: clsInfo },
+                        scope,
+                    );
                     sym.directClassInfo = clsInfo;
                     scope.define(stmt.name, sym, stmt.line, stmt.col);
                     stmt.bindingSym = sym;
@@ -412,12 +479,21 @@ export function createStatementAnalyzer(ctx) {
             }
 
             case "VarDecl": {
-                const lookedUp = stmt.kind === "var" ? scope.lookup(stmt.name) : null;
-                const existing = lookedUp && lookedUp.kind === "var" && lookedUp.ownerFunction === ctx.currentFunction ? lookedUp : null;
+                const lookedUp =
+                    stmt.kind === "var" ? scope.lookup(stmt.name) : null;
+                const existing =
+                    lookedUp &&
+                    lookedUp.kind === "var" &&
+                    lookedUp.ownerFunction === ctx.currentFunction
+                        ? lookedUp
+                        : null;
                 if (existing) {
                     if (stmt.init !== null) {
                         existing.isUninitializedVarDecl = false;
-                        const initType = ctx.analyzeExpression(stmt.init, scope);
+                        const initType = ctx.analyzeExpression(
+                            stmt.init,
+                            scope,
+                        );
                         constraints.push({
                             kind: "NonVoid",
                             type: initType,
@@ -427,7 +503,11 @@ export function createStatementAnalyzer(ctx) {
                         if (existing.readBeforeInit) {
                             const r = resolve(existing.rawType);
                             if (r.kind === "TypeVar") {
-                                unify(existing.rawType, { kind: "Nullable", inner: initType }, stmt);
+                                unify(
+                                    existing.rawType,
+                                    { kind: "Nullable", inner: initType },
+                                    stmt,
+                                );
                             } else {
                                 unify(existing.rawType, initType, stmt);
                             }
@@ -441,8 +521,17 @@ export function createStatementAnalyzer(ctx) {
                     return;
                 }
 
-                if (stmt.kind === "const" && stmt.init !== null && stmt.init.type === "ClassExpr") {
-                    const sym = ctx.createSymbol(stmt.name, stmt.kind, ctx.freshTypeVar(), scope);
+                if (
+                    stmt.kind === "const" &&
+                    stmt.init !== null &&
+                    stmt.init.type === "ClassExpr"
+                ) {
+                    const sym = ctx.createSymbol(
+                        stmt.name,
+                        stmt.kind,
+                        ctx.freshTypeVar(),
+                        scope,
+                    );
                     scope.define(stmt.name, sym, stmt.line, stmt.col);
                     stmt.init.bindingSym = sym;
                     const initType = ctx.analyzeExpression(stmt.init, scope);
@@ -463,7 +552,10 @@ export function createStatementAnalyzer(ctx) {
                     });
                     const resolvedInit = resolve(initType);
                     if (stmt.kind !== "const" && isNullishType(resolvedInit)) {
-                        varType = { kind: "Nullable", inner: ctx.freshTypeVar() };
+                        varType = {
+                            kind: "Nullable",
+                            inner: ctx.freshTypeVar(),
+                        };
                     } else {
                         varType = initType;
                     }
@@ -471,14 +563,27 @@ export function createStatementAnalyzer(ctx) {
                     varType = ctx.freshTypeVar();
                 }
 
-                const sym = ctx.createSymbol(stmt.name, stmt.kind, varType, scope);
+                const sym = ctx.createSymbol(
+                    stmt.name,
+                    stmt.kind,
+                    varType,
+                    scope,
+                );
                 if (stmt.init === null) {
                     sym.isUninitializedVarDecl = true;
                 }
-                if (stmt.kind === "const" && stmt.init !== null && stmt.init.type === "FunctionExpr") {
+                if (
+                    stmt.kind === "const" &&
+                    stmt.init !== null &&
+                    stmt.init.type === "FunctionExpr"
+                ) {
                     sym.directFnInfo = stmt.init.fnInfo;
                 }
-                if (stmt.kind === "const" && stmt.init !== null && stmt.init.type === "ClassExpr") {
+                if (
+                    stmt.kind === "const" &&
+                    stmt.init !== null &&
+                    stmt.init.type === "ClassExpr"
+                ) {
                     sym.directClassInfo = stmt.init.classInfo;
                 }
                 scope.define(stmt.name, sym, stmt.line, stmt.col);
@@ -534,7 +639,10 @@ export function createStatementAnalyzer(ctx) {
             case "ForStmt": {
                 const forScope = new Scope(scope);
                 if (stmt.init !== null) {
-                    if (stmt.init.type === "VarDecl" || stmt.init.type === "DestructureDecl") {
+                    if (
+                        stmt.init.type === "VarDecl" ||
+                        stmt.init.type === "DestructureDecl"
+                    ) {
                         analyzeStatement(stmt.init, forScope);
                     } else {
                         ctx.analyzeExpression(stmt.init, forScope);
@@ -556,10 +664,19 @@ export function createStatementAnalyzer(ctx) {
             case "ForOfStmt": {
                 const iterType = ctx.analyzeExpression(stmt.iterable, scope);
                 const elemType = ctx.freshTypeVar();
-                unify(iterType, { kind: "Array", elem: elemType }, stmt.iterable);
+                unify(
+                    iterType,
+                    { kind: "Array", elem: elemType },
+                    stmt.iterable,
+                );
 
                 const forScope = new Scope(scope);
-                const sym = ctx.createSymbol(stmt.name, stmt.kind, elemType, forScope);
+                const sym = ctx.createSymbol(
+                    stmt.name,
+                    stmt.kind,
+                    elemType,
+                    forScope,
+                );
                 forScope.define(stmt.name, sym, stmt.line, stmt.col);
                 stmt.symbol = sym;
                 ctx.setNodeType(stmt, elemType);
@@ -571,7 +688,10 @@ export function createStatementAnalyzer(ctx) {
             }
 
             case "SwitchStmt": {
-                const discType = ctx.analyzeExpression(stmt.discriminant, scope);
+                const discType = ctx.analyzeExpression(
+                    stmt.discriminant,
+                    scope,
+                );
                 constraints.push({
                     kind: "Equatable",
                     type: discType,
@@ -582,7 +702,10 @@ export function createStatementAnalyzer(ctx) {
                 ctx.switchDepth++;
                 for (const clause of stmt.cases) {
                     if (clause.test !== null) {
-                        const testType = ctx.analyzeExpression(clause.test, switchScope);
+                        const testType = ctx.analyzeExpression(
+                            clause.test,
+                            switchScope,
+                        );
                         unify(discType, testType, clause.test);
                     }
                     for (const innerStmt of clause.consequent) {
@@ -597,11 +720,18 @@ export function createStatementAnalyzer(ctx) {
                 return;
 
             case "LabeledStmt": {
-                if (ctx.activeLabels.some((entry) => entry.label === stmt.label)) {
-                    throw new SemanticError(`Label '${stmt.label}' has already been declared`, stmt.line, stmt.col);
+                if (
+                    ctx.activeLabels.some((entry) => entry.label === stmt.label)
+                ) {
+                    throw new SemanticError(
+                        `Label '${stmt.label}' has already been declared`,
+                        stmt.line,
+                        stmt.col,
+                    );
                 }
                 let innerBody = stmt.body;
-                while (innerBody.type === "LabeledStmt") innerBody = innerBody.body;
+                while (innerBody.type === "LabeledStmt")
+                    innerBody = innerBody.body;
                 const isLoop =
                     innerBody.type === "ForStmt" ||
                     innerBody.type === "ForOfStmt" ||
@@ -615,8 +745,16 @@ export function createStatementAnalyzer(ctx) {
 
             case "BreakStmt": {
                 if (stmt.label != null) {
-                    if (!ctx.activeLabels.some((entry) => entry.label === stmt.label)) {
-                        throw new SemanticError(`Undefined label '${stmt.label}'`, stmt.line, stmt.col);
+                    if (
+                        !ctx.activeLabels.some(
+                            (entry) => entry.label === stmt.label,
+                        )
+                    ) {
+                        throw new SemanticError(
+                            `Undefined label '${stmt.label}'`,
+                            stmt.line,
+                            stmt.col,
+                        );
                     }
                     return;
                 }
@@ -624,7 +762,7 @@ export function createStatementAnalyzer(ctx) {
                     throw new SemanticError(
                         "'break' statement is only allowed inside a loop or switch",
                         stmt.line,
-                        stmt.col
+                        stmt.col,
                     );
                 }
                 return;
@@ -632,9 +770,15 @@ export function createStatementAnalyzer(ctx) {
 
             case "ContinueStmt": {
                 if (stmt.label != null) {
-                    const found = ctx.activeLabels.find((entry) => entry.label === stmt.label);
+                    const found = ctx.activeLabels.find(
+                        (entry) => entry.label === stmt.label,
+                    );
                     if (!found || !found.isLoop) {
-                        throw new SemanticError(`Undefined loop label '${stmt.label}'`, stmt.line, stmt.col);
+                        throw new SemanticError(
+                            `Undefined loop label '${stmt.label}'`,
+                            stmt.line,
+                            stmt.col,
+                        );
                     }
                     return;
                 }
@@ -642,7 +786,7 @@ export function createStatementAnalyzer(ctx) {
                     throw new SemanticError(
                         "'continue' statement is only allowed inside a loop",
                         stmt.line,
-                        stmt.col
+                        stmt.col,
                     );
                 }
                 return;
@@ -651,7 +795,10 @@ export function createStatementAnalyzer(ctx) {
             case "ThrowStmt": {
                 const argType = ctx.analyzeExpression(stmt.argument, scope);
                 const resolved = resolve(argType);
-                if (resolved.kind === "Concrete" && resolved.name === PrimitiveType.STRING) {
+                if (
+                    resolved.kind === "Concrete" &&
+                    resolved.name === PrimitiveType.STRING
+                ) {
                     stmt.throwString = true;
                 } else {
                     unify(createErrorType(true), argType, stmt.argument);
@@ -664,15 +811,31 @@ export function createStatementAnalyzer(ctx) {
                 const enclosingRetFn = ctx.returnTargetFunction;
                 const tryId = ctx.nextLambdaId++;
 
-                const effectiveRetType = enclosingRetFn !== null
-                    ? (enclosingRetFn.isAsync ? enclosingRetFn.rawInnerReturnType : enclosingRetFn.rawReturnType)
-                    : null;
-                const tryRetState = enclosingRetFn !== null ? {
-                    didReturnSym: ctx.createSymbol(`__try_did_ret_${tryId}`, "let", T_BOOLEAN, scope),
-                    retValSym: ctx.createSymbol(`__try_ret_val_${tryId}`, "let", effectiveRetType, scope),
-                    used: false,
-                    enclosingFn: enclosingRetFn,
-                } : null;
+                const effectiveRetType =
+                    enclosingRetFn !== null
+                        ? enclosingRetFn.isAsync
+                            ? enclosingRetFn.rawInnerReturnType
+                            : enclosingRetFn.rawReturnType
+                        : null;
+                const tryRetState =
+                    enclosingRetFn !== null
+                        ? {
+                              didReturnSym: ctx.createSymbol(
+                                  `__try_did_ret_${tryId}`,
+                                  "let",
+                                  T_BOOLEAN,
+                                  scope,
+                              ),
+                              retValSym: ctx.createSymbol(
+                                  `__try_ret_val_${tryId}`,
+                                  "let",
+                                  effectiveRetType,
+                                  scope,
+                              ),
+                              used: false,
+                              enclosingFn: enclosingRetFn,
+                          }
+                        : null;
 
                 function liftBlockAsTryFn(blockNode, extraScopeSetup) {
                     const fnId = ctx.nextLambdaId++;
@@ -724,18 +887,41 @@ export function createStatementAnalyzer(ctx) {
 
                 if (stmt.handler !== null) {
                     if (stmt.finalizer !== null) {
-                        stmt.catchFnInfo = liftBlockAsTryFn(stmt.handler, (catchScope) => {
-                            if (stmt.catchParam !== null) {
-                                const errSym = ctx.createSymbol(stmt.catchParam, "let", createErrorType(), catchScope);
-                                catchScope.define(stmt.catchParam, errSym, stmt.handler.line, stmt.handler.col);
-                                stmt.catchParamSym = errSym;
-                            }
-                        });
+                        stmt.catchFnInfo = liftBlockAsTryFn(
+                            stmt.handler,
+                            (catchScope) => {
+                                if (stmt.catchParam !== null) {
+                                    const errSym = ctx.createSymbol(
+                                        stmt.catchParam,
+                                        "let",
+                                        createErrorType(),
+                                        catchScope,
+                                    );
+                                    catchScope.define(
+                                        stmt.catchParam,
+                                        errSym,
+                                        stmt.handler.line,
+                                        stmt.handler.col,
+                                    );
+                                    stmt.catchParamSym = errSym;
+                                }
+                            },
+                        );
                     } else {
                         const catchScope = new Scope(scope);
                         if (stmt.catchParam !== null) {
-                            const errSym = ctx.createSymbol(stmt.catchParam, "let", createErrorType(), catchScope);
-                            catchScope.define(stmt.catchParam, errSym, stmt.handler.line, stmt.handler.col);
+                            const errSym = ctx.createSymbol(
+                                stmt.catchParam,
+                                "let",
+                                createErrorType(),
+                                catchScope,
+                            );
+                            catchScope.define(
+                                stmt.catchParam,
+                                errSym,
+                                stmt.handler.line,
+                                stmt.handler.col,
+                            );
                             stmt.catchParamSym = errSym;
                         }
                         hoistNestedFunctions(stmt.handler.body, catchScope);
@@ -761,7 +947,7 @@ export function createStatementAnalyzer(ctx) {
                     throw new SemanticError(
                         "Return statement is only allowed inside a function",
                         stmt.line,
-                        stmt.col
+                        stmt.col,
                     );
                 }
                 if (ctx.currentTryReturnState !== null) {
@@ -772,13 +958,18 @@ export function createStatementAnalyzer(ctx) {
                 const targetRet = ctx.returnTargetFunction.isAsync
                     ? ctx.returnTargetFunction.rawInnerReturnType
                     : ctx.returnTargetFunction.rawReturnType;
-                stmt.inAsyncFunction = Boolean(ctx.returnTargetFunction.isAsync);
+                stmt.inAsyncFunction = Boolean(
+                    ctx.returnTargetFunction.isAsync,
+                );
 
                 if (stmt.argument !== null) {
                     ctx.returnTargetFunction.hasValueReturn = true;
                     const argType = ctx.analyzeExpression(stmt.argument, scope);
                     const resolvedArg = resolve(argType);
-                    if (ctx.returnTargetFunction.isAsync && resolvedArg.kind === "Promise") {
+                    if (
+                        ctx.returnTargetFunction.isAsync &&
+                        resolvedArg.kind === "Promise"
+                    ) {
                         unify(targetRet, resolvedArg.value, stmt.argument);
                         stmt.unwrapsReturnedPromise = true;
                         ctx.setNodeType(stmt, resolvedArg.value);
@@ -787,7 +978,9 @@ export function createStatementAnalyzer(ctx) {
                         ctx.setNodeType(stmt, argType);
                     }
                     if (ctx.currentTryReturnState !== null) {
-                        ctx.captureVariable(ctx.currentTryReturnState.retValSym);
+                        ctx.captureVariable(
+                            ctx.currentTryReturnState.retValSym,
+                        );
                     }
                 } else if (ctx.returnTargetFunction.isConstructor) {
                     unify(targetRet, T_VOID, stmt);
@@ -797,7 +990,9 @@ export function createStatementAnalyzer(ctx) {
                     unify(targetRet, T_UNDEFINED, stmt);
                     ctx.setNodeType(stmt, T_UNDEFINED);
                     if (ctx.currentTryReturnState !== null) {
-                        ctx.captureVariable(ctx.currentTryReturnState.retValSym);
+                        ctx.captureVariable(
+                            ctx.currentTryReturnState.retValSym,
+                        );
                     }
                 }
                 return;
@@ -813,7 +1008,7 @@ export function createStatementAnalyzer(ctx) {
                 throw new SemanticError(
                     `Unsupported statement type '${stmt.type}'`,
                     stmt.line,
-                    stmt.col
+                    stmt.col,
                 );
         }
     }

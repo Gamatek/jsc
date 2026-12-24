@@ -1,11 +1,11 @@
 <div align="center">
   <img src="assets/logo.svg" alt="JSc logo" width="100" height="100"/>
 
-  A lightweight JavaScript-to-native compiler written in pure Node.js.
+A lightweight JavaScript-to-native compiler written in pure Node.js.
 
-  ![Backend](https://img.shields.io/badge/Backend-LLVM%20IR-323330?style=for-the-badge)
-  ![Dependencies](https://img.shields.io/badge/Dependencies-0-F0DB4F?style=for-the-badge&labelColor=323330)
-  [![License](https://img.shields.io/badge/License-MIT-059669?style=for-the-badge)](LICENSE)
+![Backend](https://img.shields.io/badge/Backend-LLVM%20IR-323330?style=for-the-badge)
+![Dependencies](https://img.shields.io/badge/Dependencies-0-F0DB4F?style=for-the-badge&labelColor=323330)
+[![License](https://img.shields.io/badge/License-MIT-059669?style=for-the-badge)](LICENSE)
 </div>
 
 ## Introduction
@@ -19,7 +19,7 @@
 ### Prerequisites
 
 - **Node.js 18+**
-- **Zig** *(recommended for cross-compilation, e.g. `winget install zig.zig` / `brew install zig`)* or **Clang** on your `PATH`.
+- **Zig** _(recommended for cross-compilation, e.g. `winget install zig.zig` / `brew install zig`)_ or **Clang** on your `PATH`.
 
 Verify anytime with `jsc info`.
 
@@ -64,33 +64,33 @@ USAGE
   jsc [options] <command> [args...]   Run a compiler command
 ```
 
-| Command | Alias | Description |
-| --- | --- | --- |
-| `jsc build [file]` | `b` | Compile project or file into `build/` (`debug` by default, `-r` for `release`) |
-| `jsc run [file] [-- args]` | `r` | Compile and run project entry or file |
-| `jsc check [file]` | `c` | Type-check and verify LLVM IR without linking |
-| `jsc new <dir>` | - | Scaffold a new `jsc` project |
-| `jsc init` | - | Initialize a `jsc` project in the current directory |
-| `jsc info` | - | Display toolchain, host target, runtime, and project info |
-| `jsc targets` | - | List available targets from Zig and configured aliases |
-| `jsc clean` | - | Remove `build/` artifacts |
-| `jsc help [command]` | - | Show help for a command |
+| Command                    | Alias | Description                                                                    |
+| -------------------------- | ----- | ------------------------------------------------------------------------------ |
+| `jsc build [file]`         | `b`   | Compile project or file into `build/` (`debug` by default, `-r` for `release`) |
+| `jsc run [file] [-- args]` | `r`   | Compile and run project entry or file                                          |
+| `jsc check [file]`         | `c`   | Type-check and verify LLVM IR without linking                                  |
+| `jsc new <dir>`            | -     | Scaffold a new `jsc` project                                                   |
+| `jsc init`                 | -     | Initialize a `jsc` project in the current directory                            |
+| `jsc info`                 | -     | Display toolchain, host target, runtime, and project info                      |
+| `jsc targets`              | -     | List available targets from Zig and configured aliases                         |
+| `jsc clean`                | -     | Remove `build/` artifacts                                                      |
+| `jsc help [command]`       | -     | Show help for a command                                                        |
 
 ### Common Options
 
-| Option | Description |
-| --- | --- |
-| `-r, --release` | Optimize for release (`-O3`, stripped) |
-| `-o, --output <file>` | Custom output binary path |
-| `--target <triple>` | Cross-compilation target triple or alias from config |
-| `-O0` .. `-O3` | Override LLVM optimization level |
-| `--emit-ir` | Print generated LLVM IR to stdout without linking |
-| `--keep-ir` | Save the generated `.ll` file next to the binary |
-| `-v, --verbose` | Detailed 4-stage pipeline breakdown (`bundle`, `analyze`, `codegen`, `link`) |
-| `-q, --quiet` | Suppress status output |
-| `--color <mode>` | Color output: `auto`, `always`, `never` |
-| `-C <dir>` | Run as if started in `<dir>` |
-| `--list` | List built-in commands and external `jsc-*` plugins in `PATH` |
+| Option                | Description                                                                  |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `-r, --release`       | Optimize for release (`-O3`, stripped)                                       |
+| `-o, --output <file>` | Custom output binary path                                                    |
+| `--target <triple>`   | Cross-compilation target triple or alias from config                         |
+| `-O0` .. `-O3`        | Override LLVM optimization level                                             |
+| `--emit-ir`           | Print generated LLVM IR to stdout without linking                            |
+| `--keep-ir`           | Save the generated `.ll` file next to the binary                             |
+| `-v, --verbose`       | Detailed 4-stage pipeline breakdown (`bundle`, `analyze`, `codegen`, `link`) |
+| `-q, --quiet`         | Suppress status output                                                       |
+| `--color <mode>`      | Color output: `auto`, `always`, `never`                                      |
+| `-C <dir>`            | Run as if started in `<dir>`                                                 |
+| `--list`              | List built-in commands and external `jsc-*` plugins in `PATH`                |
 
 ## Configuration
 
@@ -98,14 +98,14 @@ USAGE
 
 ```json
 {
-  "toolchain": "zig",
-  "defaultTarget": null,
-  "targets": {
-    "linux-x64": "x86_64-linux-musl",
-    "linux-arm64": "aarch64-linux-musl",
-    "macos-arm64": "aarch64-macos",
-    "win-x64": "x86_64-windows-gnu"
-  }
+    "toolchain": "zig",
+    "defaultTarget": null,
+    "targets": {
+        "linux-x64": "x86_64-linux-musl",
+        "linux-arm64": "aarch64-linux-musl",
+        "macos-arm64": "aarch64-macos",
+        "win-x64": "x86_64-windows-gnu"
+    }
 }
 ```
 

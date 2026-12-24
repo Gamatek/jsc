@@ -23,7 +23,10 @@ import { createValueHelpers } from "./values.js";
 import { emitCallExpr } from "./calls.js";
 import { createInt64Helpers } from "./emitter/int64.js";
 import { createStatementEmitter } from "./emitter/statements.js";
-import { emitLiteralOrMemberExpr, LITERAL_EXPR_UNHANDLED } from "./emitter/expressions-literals.js";
+import {
+    emitLiteralOrMemberExpr,
+    LITERAL_EXPR_UNHANDLED,
+} from "./emitter/expressions-literals.js";
 import { emitOperatorExpr } from "./emitter/expressions-ops.js";
 
 export function createFunctionEmitter(
@@ -34,9 +37,18 @@ export function createFunctionEmitter(
     hasEnv = true,
     asyncPromisePtr = null,
     asyncInnerReturnType = null,
-    isInt64Fn = false
+    isInt64Fn = false,
 ) {
-    const { internString, promises, ensureSortTrampoline, ensureBoundMethodTrampoline, ensureMathMethodTrampoline, constInts = new Map(), i32Symbols = new Set(), int64Fns = new Set() } = modCtx;
+    const {
+        internString,
+        promises,
+        ensureSortTrampoline,
+        ensureBoundMethodTrampoline,
+        ensureMathMethodTrampoline,
+        constInts = new Map(),
+        i32Symbols = new Set(),
+        int64Fns = new Set(),
+    } = modCtx;
     let nextTemp = 0;
     let nextLabel = 0;
     const state = { blockTerminated: false, pendingLabels: [] };
@@ -91,7 +103,7 @@ export function createFunctionEmitter(
     }
 
     function emitInlineAlloc(sizeBytes) {
-        const aligned = ((Math.max(1, sizeBytes) + 7) & ~7);
+        const aligned = (Math.max(1, sizeBytes) + 7) & ~7;
         if (aligned > 262144) {
             const p = freshTemp("alloc");
             emit(`${p} = call ptr @js_alloc(i64 ${aligned})`);
@@ -128,7 +140,9 @@ export function createFunctionEmitter(
 
         emitLabel(doneLabel);
         const out = freshTemp("aptr");
-        emit(`${out} = phi ptr [ ${cur}, %${fastLabel} ], [ ${slow}, %${slowLabel} ]`);
+        emit(
+            `${out} = phi ptr [ ${cur}, %${fastLabel} ], [ ${slow}, %${slowLabel} ]`,
+        );
         return out;
     }
 
@@ -164,7 +178,9 @@ export function createFunctionEmitter(
 
         emitLabel(doneLabel);
         const slot = freshTemp("pslot");
-        emit(`${slot} = phi ptr [ ${fslot}, %${fastLabel} ], [ ${sslot}, %${slowLabel} ]`);
+        emit(
+            `${slot} = phi ptr [ ${fslot}, %${fastLabel} ], [ ${sslot}, %${slowLabel} ]`,
+        );
         return slot;
     }
 
@@ -185,7 +201,6 @@ export function createFunctionEmitter(
         const dataPtr = emitLoadArrayData(arrPtr);
         return emitUncheckedElemPtr(dataPtr, idxI64, elemType);
     }
-
 
     const int64Helpers = createInt64Helpers({
         emit,
@@ -222,12 +237,17 @@ export function createFunctionEmitter(
         const elemSize = sizeOf(elemType);
         const eptr = freshTemp("eptr");
         if (elemSize === 8) {
-            const strideType = elemType === PrimitiveType.NUMBER ? "double" : "i64";
-            emit(`${eptr} = getelementptr inbounds ${strideType}, ptr ${dataPtr}, i64 ${idxI64}`);
+            const strideType =
+                elemType === PrimitiveType.NUMBER ? "double" : "i64";
+            emit(
+                `${eptr} = getelementptr inbounds ${strideType}, ptr ${dataPtr}, i64 ${idxI64}`,
+            );
         } else {
             const off = freshTemp("eoff");
             emit(`${off} = mul i64 ${idxI64}, ${elemSize}`);
-            emit(`${eptr} = getelementptr inbounds i8, ptr ${dataPtr}, i64 ${off}`);
+            emit(
+                `${eptr} = getelementptr inbounds i8, ptr ${dataPtr}, i64 ${off}`,
+            );
         }
         return eptr;
     }
@@ -283,7 +303,9 @@ export function createFunctionEmitter(
             if (sym.isCaptured) {
                 emitAlloca(`${sym.uniqueName}_cellslot`, PrimitiveType.STRING);
                 const cell = emitInlineAlloc(sizeOf(sym.type));
-                emit(`store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`);
+                emit(
+                    `store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`,
+                );
             } else {
                 emitAlloca(sym.uniqueName, sym.type);
             }
@@ -301,8 +323,12 @@ export function createFunctionEmitter(
                 const envPtr = emitBuildClosureEnv(fnInfo);
                 const cls1 = freshTemp("cls");
                 clsVal = freshTemp("cls");
-                emit(`${cls1} = insertvalue { ptr, ptr } poison, ptr @${fnInfo.llvmName}, 0`);
-                emit(`${clsVal} = insertvalue { ptr, ptr } ${cls1}, ptr ${envPtr}, 1`);
+                emit(
+                    `${cls1} = insertvalue { ptr, ptr } poison, ptr @${fnInfo.llvmName}, 0`,
+                );
+                emit(
+                    `${clsVal} = insertvalue { ptr, ptr } ${cls1}, ptr ${envPtr}, 1`,
+                );
             }
             emit(`store { ptr, ptr } ${clsVal}, ptr ${ptr}, align 8`);
         }
@@ -317,7 +343,9 @@ export function createFunctionEmitter(
         for (let i = 0; i < fnInfo.captures.length; i++) {
             const capCell = emitSymPtr(fnInfo.captures[i]);
             const slot = freshTemp("env_slot");
-            emit(`${slot} = getelementptr inbounds ptr, ptr ${envPtr}, i64 ${i}`);
+            emit(
+                `${slot} = getelementptr inbounds ptr, ptr ${envPtr}, i64 ${i}`,
+            );
             emit(`store ptr ${capCell}, ptr ${slot}, align 8`);
         }
         return envPtr;
@@ -352,8 +380,8 @@ export function createFunctionEmitter(
 
     const values = createValueHelpers(fnCtx);
     fnCtx.values = values;
-    const { emitCoerceValue, emitExtractTag, emitToString, emitBitwiseBinary } = values;
-
+    const { emitCoerceValue, emitExtractTag, emitToString, emitBitwiseBinary } =
+        values;
 
     const exprCtx = {
         emit,
@@ -433,7 +461,9 @@ export function createFunctionEmitter(
     function finish(llvmReturnType = toLlvmType(returnType)) {
         if (!state.blockTerminated) {
             if (asyncPromisePtr !== null) {
-                emit(`call void @js_promise_notify_fulfilled(ptr ${asyncPromisePtr})`);
+                emit(
+                    `call void @js_promise_notify_fulfilled(ptr ${asyncPromisePtr})`,
+                );
                 emit("ret void");
             } else if (llvmReturnType === "void") {
                 emit("ret void");
@@ -458,5 +488,14 @@ export function createFunctionEmitter(
         ].join("\n");
     }
 
-    return { emit, emitAlloca, emitAllocaI64, registerI64Symbol, emitHoistedNestedFns, emitStatement, finish, freshTemp };
+    return {
+        emit,
+        emitAlloca,
+        emitAllocaI64,
+        registerI64Symbol,
+        emitHoistedNestedFns,
+        emitStatement,
+        finish,
+        freshTemp,
+    };
 }

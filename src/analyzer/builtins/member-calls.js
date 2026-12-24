@@ -25,11 +25,15 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
     // super(...) constructor call
     if (expr.callee.type === "SuperExpr") {
-        if (!ctx.inConstructor || ctx.currentClass === null || ctx.currentClass.superClass === null) {
+        if (
+            !ctx.inConstructor ||
+            ctx.currentClass === null ||
+            ctx.currentClass.superClass === null
+        ) {
             throw new SemanticError(
                 "'super()' is only allowed inside a subclass constructor",
                 expr.line,
-                expr.col
+                expr.col,
             );
         }
         ctx.analyzeExpression(expr.callee, scope);
@@ -41,7 +45,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             throw new SemanticError(
                 `Super constructor '${superCls.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
                 expr.line,
-                expr.col
+                expr.col,
             );
         }
         const defaultArgNodes = [];
@@ -50,7 +54,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                 throw new SemanticError(
                     `Super constructor '${superCls.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
                     expr.line,
-                    expr.col
+                    expr.col,
                 );
             }
             defaultArgNodes.push(ctor.paramDefaults[i + 1]);
@@ -70,16 +74,23 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     // super.method(...) call
     if (expr.callee.object.type === "SuperExpr") {
         if (ctx.currentClass === null || ctx.currentClass.superClass === null) {
-            throw new SemanticError("'super' is only allowed inside a subclass", expr.line, expr.col);
+            throw new SemanticError(
+                "'super' is only allowed inside a subclass",
+                expr.line,
+                expr.col,
+            );
         }
         ctx.analyzeExpression(expr.callee.object, scope);
         const methodName = expr.callee.property;
-        const mInfo = lookupClassMethod(ctx.currentClass.superClass, methodName);
+        const mInfo = lookupClassMethod(
+            ctx.currentClass.superClass,
+            methodName,
+        );
         if (!mInfo) {
             throw new SemanticError(
                 `Method '${methodName}' does not exist on superclass '${ctx.currentClass.superClass.name}'`,
                 expr.line,
-                expr.col
+                expr.col,
             );
         }
         const expectedMax = mInfo.params.length - 1;
@@ -87,7 +98,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             throw new SemanticError(
                 `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
                 expr.line,
-                expr.col
+                expr.col,
             );
         }
         const defaultArgNodes = [];
@@ -96,7 +107,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                 throw new SemanticError(
                     `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
                     expr.line,
-                    expr.col
+                    expr.col,
                 );
             }
             defaultArgNodes.push(mInfo.paramDefaults[i + 1]);
@@ -114,16 +125,21 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
     // Static class method calls: ClassName.method(...) or this.method(...) in static context
     const staticCallCls =
-        expr.callee.object.type === "ThisExpr" && ctx.currentClass !== null && ctx.inStaticContext
+        expr.callee.object.type === "ThisExpr" &&
+        ctx.currentClass !== null &&
+        ctx.inStaticContext
             ? ctx.currentClass
             : expr.callee.object.type === "Identifier"
-                ? (scope.lookup(expr.callee.object.name)?.directClassInfo ??
-                    (!scope.lookup(expr.callee.object.name) ? classes.get(expr.callee.object.name) : null))
-                : null;
+              ? (scope.lookup(expr.callee.object.name)?.directClassInfo ??
+                (!scope.lookup(expr.callee.object.name)
+                    ? classes.get(expr.callee.object.name)
+                    : null))
+              : null;
     const lookupStaticMethod = (clsInfo, name) => {
         let cur = clsInfo;
         while (cur !== null) {
-            if (cur.staticMethods?.has(name)) return cur.staticMethods.get(name);
+            if (cur.staticMethods?.has(name))
+                return cur.staticMethods.get(name);
             cur = cur.superClass;
         }
         return null;
@@ -138,7 +154,10 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             // Static getter or callable static field returning a function: let CallExpr handle via tryAnalyzeBuiltinMember
             let cur = clsInfo;
             while (cur !== null) {
-                if (cur.staticGetters?.has(prop) || cur.staticFields?.has(prop)) {
+                if (
+                    cur.staticGetters?.has(prop) ||
+                    cur.staticFields?.has(prop)
+                ) {
                     return null;
                 }
                 cur = cur.superClass;
@@ -147,12 +166,20 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
         if (mInfo) {
             const expectedMax = mInfo.params.length;
             if (expr.args.length > expectedMax) {
-                throw new SemanticError(`Static method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Static method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const defaultArgNodes = [];
             for (let i = expr.args.length; i < expectedMax; i++) {
                 if (mInfo.paramDefaults[i] === null) {
-                    throw new SemanticError(`Static method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`, expr.line, expr.col);
+                    throw new SemanticError(
+                        `Static method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
+                        expr.line,
+                        expr.col,
+                    );
                 }
                 defaultArgNodes.push(mInfo.paramDefaults[i]);
             }
@@ -182,7 +209,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                 throw new SemanticError(
                     `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
                     expr.line,
-                    expr.col
+                    expr.col,
                 );
             }
             const defaultArgNodes = [];
@@ -191,7 +218,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                     throw new SemanticError(
                         `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${expr.args.length}`,
                         expr.line,
-                        expr.col
+                        expr.col,
                     );
                 }
                 defaultArgNodes.push(mInfo.paramDefaults[i + 1]);
@@ -221,16 +248,27 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
         if (prop === "then") {
             if (expr.args.length < 1 || expr.args.length > 2) {
-                throw new SemanticError(`Promise.then() expects 1..2 callback arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Promise.then() expects 1..2 callback arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const cbType = ctx.analyzeExpression(expr.args[0], scope);
             const resolvedCb = resolve(cbType);
-            const cbArity = (resolvedCb.kind === "Fn" && resolvedCb.params.length === 0) ? 0 : 1;
+            const cbArity =
+                resolvedCb.kind === "Fn" && resolvedCb.params.length === 0
+                    ? 0
+                    : 1;
             expr.callbackArity = cbArity;
 
             const cbRet = ctx.freshTypeVar();
             const cbParams = cbArity === 0 ? [] : [promType.value];
-            unify(cbType, { kind: "Fn", params: cbParams, ret: cbRet }, expr.args[0]);
+            unify(
+                cbType,
+                { kind: "Fn", params: cbParams, ret: cbRet },
+                expr.args[0],
+            );
 
             const resolvedRet = resolve(cbRet);
             let outValType;
@@ -245,10 +283,17 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             if (expr.args.length === 2) {
                 const rejCbType = ctx.analyzeExpression(expr.args[1], scope);
                 const resolvedRej = resolve(rejCbType);
-                const rejArity = (resolvedRej.kind === "Fn" && resolvedRej.params.length === 0) ? 0 : 1;
+                const rejArity =
+                    resolvedRej.kind === "Fn" && resolvedRej.params.length === 0
+                        ? 0
+                        : 1;
                 expr.rejectCallbackArity = rejArity;
                 const rejParams = rejArity === 0 ? [] : [createErrorType()];
-                unify(rejCbType, { kind: "Fn", params: rejParams, ret: outValType }, expr.args[1]);
+                unify(
+                    rejCbType,
+                    { kind: "Fn", params: rejParams, ret: outValType },
+                    expr.args[1],
+                );
             }
 
             const outProm = { kind: "Promise", value: outValType };
@@ -258,16 +303,27 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
         if (prop === "catch") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Promise.catch() expects 1 callback argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Promise.catch() expects 1 callback argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const cbType = ctx.analyzeExpression(expr.args[0], scope);
             const resolvedCb = resolve(cbType);
-            const cbArity = (resolvedCb.kind === "Fn" && resolvedCb.params.length === 0) ? 0 : 1;
+            const cbArity =
+                resolvedCb.kind === "Fn" && resolvedCb.params.length === 0
+                    ? 0
+                    : 1;
             expr.callbackArity = cbArity;
 
             const cbRet = ctx.freshTypeVar();
             const cbParams = cbArity === 0 ? [] : [createErrorType()];
-            unify(cbType, { kind: "Fn", params: cbParams, ret: cbRet }, expr.args[0]);
+            unify(
+                cbType,
+                { kind: "Fn", params: cbParams, ret: cbRet },
+                expr.args[0],
+            );
             unify(promType.value, cbRet, expr.args[0]);
 
             const outProm = { kind: "Promise", value: promType.value };
@@ -275,7 +331,11 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             return ctx.setNodeType(expr, outProm);
         }
 
-        throw new SemanticError(`Unsupported Promise method '.${prop}()'`, expr.line, expr.col);
+        throw new SemanticError(
+            `Unsupported Promise method '.${prop}()'`,
+            expr.line,
+            expr.col,
+        );
     }
 
     // Map instance methods
@@ -286,35 +346,72 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
         if (prop === "set") {
             if (expr.args.length !== 2) {
-                throw new SemanticError(`Map.set() expects 2 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Map.set() expects 2 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(mapType.key, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                mapType.key,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             const valType = ctx.analyzeExpression(expr.args[1], scope);
-            constraints.push({ kind: "NonVoid", type: valType, message: "Map value cannot be 'void'", node: expr.args[1] });
+            constraints.push({
+                kind: "NonVoid",
+                type: valType,
+                message: "Map value cannot be 'void'",
+                node: expr.args[1],
+            });
             unify(mapType.val, valType, expr.args[1]);
             return ctx.setNodeType(expr, mapType);
         }
         if (prop === "get") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Map.get() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Map.get() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(mapType.key, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                mapType.key,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, mapType.val);
         }
         if (prop === "has" || prop === "delete") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Map.${prop}() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Map.${prop}() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(mapType.key, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                mapType.key,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
         if (prop === "clear") {
             if (expr.args.length !== 0) {
-                throw new SemanticError(`Map.clear() expects 0 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Map.clear() expects 0 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             return ctx.setNodeType(expr, T_VOID);
         }
-        throw new SemanticError(`Unsupported Map method '.${prop}()'`, expr.line, expr.col);
+        throw new SemanticError(
+            `Unsupported Map method '.${prop}()'`,
+            expr.line,
+            expr.col,
+        );
     }
 
     // Set instance methods
@@ -325,48 +422,89 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
         if (prop === "add") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Set.add() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Set.add() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(setType.elem, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                setType.elem,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, setType);
         }
         if (prop === "has" || prop === "delete") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Set.${prop}() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Set.${prop}() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(setType.elem, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                setType.elem,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
         if (prop === "clear") {
             if (expr.args.length !== 0) {
-                throw new SemanticError(`Set.clear() expects 0 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Set.clear() expects 0 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             return ctx.setNodeType(expr, T_VOID);
         }
-        throw new SemanticError(`Unsupported Set method '.${prop}()'`, expr.line, expr.col);
+        throw new SemanticError(
+            `Unsupported Set method '.${prop}()'`,
+            expr.line,
+            expr.col,
+        );
     }
 
     // String instance methods
     if (
-        (resolvedObj.kind === "Concrete" && resolvedObj.name === PrimitiveType.STRING) ||
+        (resolvedObj.kind === "Concrete" &&
+            resolvedObj.name === PrimitiveType.STRING) ||
         (resolvedObj.kind === "TypeVar" && STRING_ONLY_METHODS.has(prop))
     ) {
         unify(peekObjType, T_STRING, expr.callee.object);
         if (!STRING_METHODS.has(prop)) {
-            throw new SemanticError(`Unsupported string method '.${prop}()'`, expr.line, expr.col);
+            throw new SemanticError(
+                `Unsupported string method '.${prop}()'`,
+                expr.line,
+                expr.col,
+            );
         }
         expr.stringMethod = prop;
         expr.stringObject = expr.callee.object;
 
-        if (prop === "trim" || prop === "toUpperCase" || prop === "toLowerCase") {
+        if (
+            prop === "trim" ||
+            prop === "toUpperCase" ||
+            prop === "toLowerCase"
+        ) {
             if (expr.args.length !== 0) {
-                throw new SemanticError(`String.${prop}() expects 0 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `String.${prop}() expects 0 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             return ctx.setNodeType(expr, T_STRING);
         }
         if (prop === "slice" || prop === "substring") {
             if (expr.args.length < 1 || expr.args.length > 2) {
-                throw new SemanticError(`String.${prop}() expects 1..2 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `String.${prop}() expects 1..2 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             for (const arg of expr.args) {
                 unify(T_NUMBER, ctx.analyzeExpression(arg, scope), arg);
@@ -375,33 +513,75 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
         }
         if (prop === "charAt") {
             if (expr.args.length > 1) {
-                throw new SemanticError(`String.charAt() expects 0..1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `String.charAt() expects 0..1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             if (expr.args.length === 1) {
-                unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+                unify(
+                    T_NUMBER,
+                    ctx.analyzeExpression(expr.args[0], scope),
+                    expr.args[0],
+                );
             }
             return ctx.setNodeType(expr, T_STRING);
         }
         if (prop === "repeat" || prop === "charCodeAt") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`String.${prop}() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `String.${prop}() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-            return ctx.setNodeType(expr, prop === "repeat" ? T_STRING : T_NUMBER);
+            unify(
+                T_NUMBER,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
+            return ctx.setNodeType(
+                expr,
+                prop === "repeat" ? T_STRING : T_NUMBER,
+            );
         }
-        if (prop === "indexOf" || prop === "includes" || prop === "startsWith" || prop === "endsWith") {
+        if (
+            prop === "indexOf" ||
+            prop === "includes" ||
+            prop === "startsWith" ||
+            prop === "endsWith"
+        ) {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`String.${prop}() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `String.${prop}() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-            return ctx.setNodeType(expr, prop === "indexOf" ? T_NUMBER : T_BOOLEAN);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
+            return ctx.setNodeType(
+                expr,
+                prop === "indexOf" ? T_NUMBER : T_BOOLEAN,
+            );
         }
         if (prop === "split") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`String.split() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `String.split() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const sepType = resolve(ctx.analyzeExpression(expr.args[0], scope));
-            if (sepType.kind === "Concrete" && sepType.name === PrimitiveType.REGEXP) {
+            if (
+                sepType.kind === "Concrete" &&
+                sepType.name === PrimitiveType.REGEXP
+            ) {
                 expr.stringRegexArg = true;
             } else {
                 unify(T_STRING, sepType, expr.args[0]);
@@ -410,54 +590,110 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
         }
         if (prop === "search") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`String.search() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `String.search() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_REGEXP, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_REGEXP,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             expr.stringRegexArg = true;
             return ctx.setNodeType(expr, T_NUMBER);
         }
         if (prop === "match") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`String.match() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `String.match() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_REGEXP, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_REGEXP,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             expr.stringRegexArg = true;
-            return ctx.setNodeType(expr, { kind: "Nullable", inner: { kind: "Array", elem: T_STRING } });
+            return ctx.setNodeType(expr, {
+                kind: "Nullable",
+                inner: { kind: "Array", elem: T_STRING },
+            });
         }
         if (prop === "replace" || prop === "replaceAll") {
             if (expr.args.length !== 2) {
-                throw new SemanticError(`String.${prop}() expects 2 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `String.${prop}() expects 2 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const patType = resolve(ctx.analyzeExpression(expr.args[0], scope));
-            if (patType.kind === "Concrete" && patType.name === PrimitiveType.REGEXP) {
+            if (
+                patType.kind === "Concrete" &&
+                patType.name === PrimitiveType.REGEXP
+            ) {
                 expr.stringRegexArg = true;
             } else {
                 unify(T_STRING, patType, expr.args[0]);
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[1], scope),
+                expr.args[1],
+            );
             return ctx.setNodeType(expr, T_STRING);
         }
     }
 
     // RegExp instance methods: test, exec
-    if (resolvedObj.kind === "Concrete" && resolvedObj.name === PrimitiveType.REGEXP) {
+    if (
+        resolvedObj.kind === "Concrete" &&
+        resolvedObj.name === PrimitiveType.REGEXP
+    ) {
         expr.regExpMethod = prop;
         expr.regExpObject = expr.callee.object;
         if (prop === "test") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`RegExp.test() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `RegExp.test() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
         if (prop === "exec") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`RegExp.exec() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `RegExp.exec() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
-            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-            return ctx.setNodeType(expr, { kind: "Nullable", inner: { kind: "Array", elem: T_STRING } });
+            unify(
+                T_STRING,
+                ctx.analyzeExpression(expr.args[0], scope),
+                expr.args[0],
+            );
+            return ctx.setNodeType(expr, {
+                kind: "Nullable",
+                inner: { kind: "Array", elem: T_STRING },
+            });
         }
-        throw new SemanticError(`Unsupported RegExp method '.${prop}()'`, expr.line, expr.col);
+        throw new SemanticError(
+            `Unsupported RegExp method '.${prop}()'`,
+            expr.line,
+            expr.col,
+        );
     }
 
     // Array instance methods
@@ -467,7 +703,11 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
     if (isArrayTarget) {
         const elemType = ctx.freshTypeVar();
-        unify(peekObjType, { kind: "Array", elem: elemType }, expr.callee.object);
+        unify(
+            peekObjType,
+            { kind: "Array", elem: elemType },
+            expr.callee.object,
+        );
         expr.arrayMethod = prop;
         expr.arrayObject = expr.callee.object;
 
@@ -487,57 +727,110 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
         if (prop === "pop" || prop === "shift") {
             if (expr.args.length !== 0) {
-                throw new SemanticError(`Array.${prop}() expects 0 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.${prop}() expects 0 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             return ctx.setNodeType(expr, elemType);
         }
 
         if (prop === "some" || prop === "every") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Array.${prop}() expects 1 callback argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.${prop}() expects 1 callback argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const cbType = ctx.analyzeExpression(expr.args[0], scope);
             const resolvedCb = resolve(cbType);
-            const cbArity = (resolvedCb.kind === "Fn" && resolvedCb.params.length === 2) ? 2 : 1;
+            const cbArity =
+                resolvedCb.kind === "Fn" && resolvedCb.params.length === 2
+                    ? 2
+                    : 1;
             expr.callbackArity = cbArity;
             const cbParams = cbArity === 2 ? [elemType, T_NUMBER] : [elemType];
-            unify(cbType, { kind: "Fn", params: cbParams, ret: T_BOOLEAN }, expr.args[0]);
+            unify(
+                cbType,
+                { kind: "Fn", params: cbParams, ret: T_BOOLEAN },
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
 
         if (prop === "reduce") {
             if (expr.args.length !== 2) {
-                throw new SemanticError(`Array.reduce() expects 2 arguments (callback, initialValue), got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.reduce() expects 2 arguments (callback, initialValue), got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const cbType = ctx.analyzeExpression(expr.args[0], scope);
             const initType = ctx.analyzeExpression(expr.args[1], scope);
-            constraints.push({ kind: "NonVoid", type: initType, message: "Array.reduce() initialValue cannot be 'void'", node: expr.args[1] });
+            constraints.push({
+                kind: "NonVoid",
+                type: initType,
+                message: "Array.reduce() initialValue cannot be 'void'",
+                node: expr.args[1],
+            });
             const resolvedCb = resolve(cbType);
-            const cbArity = (resolvedCb.kind === "Fn" && resolvedCb.params.length === 3) ? 3 : 2;
+            const cbArity =
+                resolvedCb.kind === "Fn" && resolvedCb.params.length === 3
+                    ? 3
+                    : 2;
             expr.callbackArity = cbArity;
-            const cbParams = cbArity === 3 ? [initType, elemType, T_NUMBER] : [initType, elemType];
-            unify(cbType, { kind: "Fn", params: cbParams, ret: initType }, expr.args[0]);
+            const cbParams =
+                cbArity === 3
+                    ? [initType, elemType, T_NUMBER]
+                    : [initType, elemType];
+            unify(
+                cbType,
+                { kind: "Fn", params: cbParams, ret: initType },
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, initType);
         }
 
         if (prop === "sort") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Array.sort() expects 1 comparator callback (a, b) => number, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.sort() expects 1 comparator callback (a, b) => number, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const cbType = ctx.analyzeExpression(expr.args[0], scope);
-            unify(cbType, { kind: "Fn", params: [elemType, elemType], ret: T_NUMBER }, expr.args[0]);
+            unify(
+                cbType,
+                { kind: "Fn", params: [elemType, elemType], ret: T_NUMBER },
+                expr.args[0],
+            );
             return ctx.setNodeType(expr, { kind: "Array", elem: elemType });
         }
 
         if (prop === "fill") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Array.fill() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.fill() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const fillType = ctx.analyzeExpression(expr.args[0], scope);
             const resolvedFill = resolve(fillType);
             const resolvedElem = resolve(elemType);
-            if (resolvedElem.kind === "TypeVar" && isNullishType(resolvedFill)) {
-                unify(elemType, { kind: "Nullable", inner: ctx.freshTypeVar() }, expr.args[0]);
+            if (
+                resolvedElem.kind === "TypeVar" &&
+                isNullishType(resolvedFill)
+            ) {
+                unify(
+                    elemType,
+                    { kind: "Nullable", inner: ctx.freshTypeVar() },
+                    expr.args[0],
+                );
             } else {
                 unify(elemType, fillType, expr.args[0]);
             }
@@ -546,7 +839,11 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
         if (prop === "concat") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Array.concat() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.concat() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const otherType = ctx.analyzeExpression(expr.args[0], scope);
             unify(otherType, { kind: "Array", elem: elemType }, expr.args[0]);
@@ -555,14 +852,22 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
         if (prop === "reverse") {
             if (expr.args.length !== 0) {
-                throw new SemanticError(`Array.reverse() expects 0 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.reverse() expects 0 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             return ctx.setNodeType(expr, { kind: "Array", elem: elemType });
         }
 
         if (prop === "slice") {
             if (expr.args.length > 2) {
-                throw new SemanticError(`Array.slice() expects 0..2 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.slice() expects 0..2 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             for (const arg of expr.args) {
                 unify(T_NUMBER, ctx.analyzeExpression(arg, scope), arg);
@@ -572,17 +877,32 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
         if (prop === "indexOf" || prop === "includes") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Array.${prop}() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.${prop}() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const argType = ctx.analyzeExpression(expr.args[0], scope);
             unify(elemType, argType, expr.args[0]);
-            constraints.push({ kind: "RefEquatable", type: elemType, node: expr });
-            return ctx.setNodeType(expr, prop === "includes" ? T_BOOLEAN : T_NUMBER);
+            constraints.push({
+                kind: "RefEquatable",
+                type: elemType,
+                node: expr,
+            });
+            return ctx.setNodeType(
+                expr,
+                prop === "includes" ? T_BOOLEAN : T_NUMBER,
+            );
         }
 
         if (prop === "toString") {
             if (expr.args.length !== 0) {
-                throw new SemanticError(`Array.toString() expects 0 arguments, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.toString() expects 0 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             constraints.push({ kind: "Printable", type: elemType, node: expr });
             return ctx.setNodeType(expr, T_STRING);
@@ -590,10 +910,18 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
         if (prop === "join") {
             if (expr.args.length > 1) {
-                throw new SemanticError(`Array.join() expects 0..1 argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.join() expects 0..1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             if (expr.args.length === 1) {
-                unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+                unify(
+                    T_STRING,
+                    ctx.analyzeExpression(expr.args[0], scope),
+                    expr.args[0],
+                );
             }
             constraints.push({ kind: "Printable", type: elemType, node: expr });
             return ctx.setNodeType(expr, T_STRING);
@@ -601,25 +929,44 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
         if (prop === "forEach" || prop === "map" || prop === "filter") {
             if (expr.args.length !== 1) {
-                throw new SemanticError(`Array.${prop}() expects 1 callback argument, got ${expr.args.length}`, expr.line, expr.col);
+                throw new SemanticError(
+                    `Array.${prop}() expects 1 callback argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
             }
             const cbType = ctx.analyzeExpression(expr.args[0], scope);
             const resolvedCb = resolve(cbType);
-            const cbArity = (resolvedCb.kind === "Fn" && resolvedCb.params.length === 2) ? 2 : 1;
+            const cbArity =
+                resolvedCb.kind === "Fn" && resolvedCb.params.length === 2
+                    ? 2
+                    : 1;
             expr.callbackArity = cbArity;
 
             const cbParams = cbArity === 2 ? [elemType, T_NUMBER] : [elemType];
             if (prop === "forEach") {
                 const cbRet = ctx.freshTypeVar();
-                unify(cbType, { kind: "Fn", params: cbParams, ret: cbRet }, expr.args[0]);
+                unify(
+                    cbType,
+                    { kind: "Fn", params: cbParams, ret: cbRet },
+                    expr.args[0],
+                );
                 return ctx.setNodeType(expr, T_VOID);
             }
             if (prop === "filter") {
-                unify(cbType, { kind: "Fn", params: cbParams, ret: T_BOOLEAN }, expr.args[0]);
+                unify(
+                    cbType,
+                    { kind: "Fn", params: cbParams, ret: T_BOOLEAN },
+                    expr.args[0],
+                );
                 return ctx.setNodeType(expr, { kind: "Array", elem: elemType });
             }
             const mappedElem = ctx.freshTypeVar();
-            unify(cbType, { kind: "Fn", params: cbParams, ret: mappedElem }, expr.args[0]);
+            unify(
+                cbType,
+                { kind: "Fn", params: cbParams, ret: mappedElem },
+                expr.args[0],
+            );
             constraints.push({
                 kind: "NonVoid",
                 type: mappedElem,
@@ -629,12 +976,18 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             return ctx.setNodeType(expr, { kind: "Array", elem: mappedElem });
         }
 
-        throw new SemanticError(`Unsupported array method '.${prop}()'`, expr.line, expr.col);
+        throw new SemanticError(
+            `Unsupported array method '.${prop}()'`,
+            expr.line,
+            expr.col,
+        );
     }
 
     // Defer method call on unconstrained TypeVar until Pass 3
     if (resolvedObj.kind === "TypeVar" && !STRING_ONLY_METHODS.has(prop)) {
-        const argTypes = expr.args.map((arg) => ctx.analyzeExpression(arg, scope));
+        const argTypes = expr.args.map((arg) =>
+            ctx.analyzeExpression(arg, scope),
+        );
         const retType = ctx.freshTypeVar();
         constraints.push({
             kind: "DeferredMethodCall",
@@ -673,18 +1026,26 @@ export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
             const sm = cur.staticMethods?.get(expr.property);
             if (sm) {
                 expr.boundStaticMethodInfo = sm;
-                return ctx.setNodeType(expr, { kind: "Fn", params: sm.rawParamTypes, ret: sm.rawReturnType });
+                return ctx.setNodeType(expr, {
+                    kind: "Fn",
+                    params: sm.rawParamTypes,
+                    ret: sm.rawReturnType,
+                });
             }
             cur = cur.superClass;
         }
         throw new SemanticError(
             `Static field '${expr.property}' does not exist on class '${clsInfo.displayName ?? clsInfo.name}'`,
             expr.line,
-            expr.col
+            expr.col,
         );
     };
 
-    if (expr.object.type === "ThisExpr" && ctx.currentClass !== null && ctx.inStaticContext) {
+    if (
+        expr.object.type === "ThisExpr" &&
+        ctx.currentClass !== null &&
+        ctx.inStaticContext
+    ) {
         return resolveStaticMember(ctx.currentClass);
     }
 
@@ -709,17 +1070,33 @@ export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
         }
         if (MATH_UNARY_METHODS.has(expr.property)) {
             expr.mathMethodRef = expr.property;
-            return ctx.setNodeType(expr, { kind: "Fn", params: [T_NUMBER], ret: T_NUMBER });
+            return ctx.setNodeType(expr, {
+                kind: "Fn",
+                params: [T_NUMBER],
+                ret: T_NUMBER,
+            });
         }
         if (expr.property === "pow") {
             expr.mathMethodRef = "pow";
-            return ctx.setNodeType(expr, { kind: "Fn", params: [T_NUMBER, T_NUMBER], ret: T_NUMBER });
+            return ctx.setNodeType(expr, {
+                kind: "Fn",
+                params: [T_NUMBER, T_NUMBER],
+                ret: T_NUMBER,
+            });
         }
         if (expr.property === "random") {
             expr.mathMethodRef = "random";
-            return ctx.setNodeType(expr, { kind: "Fn", params: [], ret: T_NUMBER });
+            return ctx.setNodeType(expr, {
+                kind: "Fn",
+                params: [],
+                ret: T_NUMBER,
+            });
         }
-        throw new SemanticError(`Unsupported Math constant 'Math.${expr.property}'`, expr.line, expr.col);
+        throw new SemanticError(
+            `Unsupported Math constant 'Math.${expr.property}'`,
+            expr.line,
+            expr.col,
+        );
     }
 
     if (classes.has(objName)) {
@@ -728,7 +1105,11 @@ export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
 
     if (objName === "Number") {
         if (!NUMBER_CONSTANTS.has(expr.property)) {
-            throw new SemanticError(`Unsupported Number constant 'Number.${expr.property}'`, expr.line, expr.col);
+            throw new SemanticError(
+                `Unsupported Number constant 'Number.${expr.property}'`,
+                expr.line,
+                expr.col,
+            );
         }
         expr.mathConstantValue = NUMBER_CONSTANTS.get(expr.property);
         return ctx.setNodeType(expr, T_NUMBER);

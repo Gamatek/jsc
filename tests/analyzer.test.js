@@ -31,7 +31,10 @@ test("infers parameter and return types of functions from usage (Rust-style)", (
     `);
 
     const addFn = functions.get("add");
-    assert.deepEqual(addFn.paramTypes, [PrimitiveType.NUMBER, PrimitiveType.NUMBER]);
+    assert.deepEqual(addFn.paramTypes, [
+        PrimitiveType.NUMBER,
+        PrimitiveType.NUMBER,
+    ]);
     assert.equal(addFn.returnType, PrimitiveType.NUMBER);
 });
 
@@ -44,7 +47,10 @@ test("infers string concatenation in generic add function", () => {
     `);
 
     const fn = functions.get("concat");
-    assert.deepEqual(fn.paramTypes, [PrimitiveType.STRING, PrimitiveType.STRING]);
+    assert.deepEqual(fn.paramTypes, [
+        PrimitiveType.STRING,
+        PrimitiveType.STRING,
+    ]);
     assert.equal(fn.returnType, PrimitiveType.STRING);
 });
 
@@ -98,73 +104,80 @@ test("handles variable shadowing in nested blocks with unique symbol names", () 
 
 test("rejects type mismatch on variable reassignment", () => {
     assert.throws(
-        () => analyzeSource(`
+        () =>
+            analyzeSource(`
             let x = 10;
             x = "not a number";
         `),
-        SemanticError
+        SemanticError,
     );
 });
 
 test("rejects reassigning a const variable", () => {
     assert.throws(
-        () => analyzeSource(`
+        () =>
+            analyzeSource(`
             const x = 10;
             x = 20;
         `),
-        SemanticError
+        SemanticError,
     );
 });
 
 test("rejects assigning void function result to a variable", () => {
     assert.throws(
-        () => analyzeSource(`
+        () =>
+            analyzeSource(`
             function sayHi() {
                 console.log("hi");
             }
             let x = sayHi();
         `),
-        SemanticError
+        SemanticError,
     );
 });
 
 test("rejects adding booleans", () => {
     assert.throws(
-        () => analyzeSource(`
+        () =>
+            analyzeSource(`
             function add(a, b) {
                 return a + b;
             }
             add(true, false);
         `),
-        SemanticError
+        SemanticError,
     );
 });
 
 test("rejects calling a function with wrong argument count", () => {
     assert.throws(
-        () => analyzeSource(`
+        () =>
+            analyzeSource(`
             function double(x) {
                 return x * 2;
             }
             double(1, 2);
         `),
-        SemanticError
+        SemanticError,
     );
 });
 
 test("rejects function whose parameter type cannot be inferred", () => {
     assert.throws(
-        () => analyzeSource(`
+        () =>
+            analyzeSource(`
             function unused(x) {
                 return x;
             }
         `),
-        SemanticError
+        SemanticError,
     );
 });
 
 test("regression: handles cyclic class in console.log without stack overflow", () => {
-    assert.doesNotThrow(() => analyzeSource(`
+    assert.doesNotThrow(() =>
+        analyzeSource(`
         class Node {
             constructor(v) {
                 this.value = v;
@@ -175,12 +188,14 @@ test("regression: handles cyclic class in console.log without stack overflow", (
         const b = new Node(2);
         a.next = b;
         console.log(a);
-    `));
+    `),
+    );
 });
 
 test("regression: rejects private method call on deferred TypeVar parameter", () => {
     assert.throws(
-        () => analyzeSource(`
+        () =>
+            analyzeSource(`
             class Secret {
                 #hidden() { return 42; }
             }
@@ -189,7 +204,7 @@ test("regression: rejects private method call on deferred TypeVar parameter", ()
             }
             leak(new Secret());
         `),
-        SemanticError
+        SemanticError,
     );
 });
 
@@ -208,7 +223,8 @@ test("regression: DeferredMethodCall resolves before DeferredArrayCtor", () => {
 });
 
 test("regression: parameter defaults can read enclosing scope and try preserves loop break/continue", () => {
-    assert.doesNotThrow(() => analyzeSource(`
+    assert.doesNotThrow(() =>
+        analyzeSource(`
         function outer(a) {
             const addA = (b = a) => b;
             return addA();
@@ -223,5 +239,6 @@ test("regression: parameter defaults can read enclosing scope and try preserves 
                 console.log(e.message);
             }
         }
-    `));
+    `),
+    );
 });

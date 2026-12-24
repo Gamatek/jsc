@@ -16,11 +16,11 @@ export function makeStyler(colorMode = "auto", stream = process.stdout) {
     const wrap = (code) => (s) => (enabled ? `\x1b[${code}m${s}\x1b[0m` : s);
     return {
         enabled,
-        jsBadge: wrap("1;30;43"),     // black bold on JS yellow background
-        accent: wrap("1;33"),         // JS yellow bold
-        accentSoft: wrap("33"),       // JS yellow
-        ok: wrap("32"),               // green
-        err: wrap("1;31"),            // red bold
+        jsBadge: wrap("1;30;43"), // black bold on JS yellow background
+        accent: wrap("1;33"), // JS yellow bold
+        accentSoft: wrap("33"), // JS yellow
+        ok: wrap("32"), // green
+        err: wrap("1;31"), // red bold
         bold: wrap("1"),
         dim: wrap("2"),
         cyan: wrap("36"),
@@ -43,13 +43,21 @@ export function formatCount(n) {
 
 export function formatDisplayPath(filePath, cwd = process.cwd()) {
     const rel = path.relative(cwd, path.resolve(filePath));
-    const display = rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : filePath;
+    const display =
+        rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : filePath;
     return display.replace(/\\/g, "/");
 }
 
-export function headerLine(styler, version, subtitle = "", stream = process.stderr) {
+export function headerLine(
+    styler,
+    version,
+    subtitle = "",
+    stream = process.stderr,
+) {
     const tail = subtitle ? `  ${styler.dim(subtitle)}` : "";
-    stream.write(`${styler.jsBadge(" JSc ")} ${styler.bold(`v${version}`)}${tail}\n`);
+    stream.write(
+        `${styler.jsBadge(" JSc ")} ${styler.bold(`v${version}`)}${tail}\n`,
+    );
 }
 
 export function stepLine(styler, message, stream = process.stderr) {
@@ -60,7 +68,10 @@ export function statusLine(styler, tag, message, stream = process.stderr) {
     stream.write(`${styler.accent("›")} ${styler.bold(tag)} ${message}\n`);
 }
 
-export function createSpinner(styler, { stream = process.stderr, enabled = true, indent = "  " } = {}) {
+export function createSpinner(
+    styler,
+    { stream = process.stderr, enabled = true, indent = "  " } = {},
+) {
     const isInteractive = Boolean(enabled && stream.isTTY);
     let timer = null;
     let frameIdx = 0;
@@ -69,7 +80,9 @@ export function createSpinner(styler, { stream = process.stderr, enabled = true,
 
     function render() {
         if (!isInteractive) return;
-        const frame = styler.accent(SPINNER_FRAMES[frameIdx % SPINNER_FRAMES.length]);
+        const frame = styler.accent(
+            SPINNER_FRAMES[frameIdx % SPINNER_FRAMES.length],
+        );
         stream.write(`\r\x1b[2K${indent}${frame} ${currentText}`);
         frameIdx++;
     }

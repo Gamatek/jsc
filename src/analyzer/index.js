@@ -54,7 +54,8 @@ export function analyze(ast) {
                 rawType: type,
                 type: null,
                 ownerFunction: ctx.currentFunction,
-                isTopLevelGlobal: ctx.currentFunction === null && scope === globalScope,
+                isTopLevelGlobal:
+                    ctx.currentFunction === null && scope === globalScope,
                 isCaptured: false,
                 directFnInfo: null,
             };
@@ -63,7 +64,10 @@ export function analyze(ast) {
         },
 
         captureVariable(sym) {
-            if (sym.isTopLevelGlobal || sym.ownerFunction === ctx.currentFunction) {
+            if (
+                sym.isTopLevelGlobal ||
+                sym.ownerFunction === ctx.currentFunction
+            ) {
                 return;
             }
             sym.isCaptured = true;
@@ -88,13 +92,14 @@ export function analyze(ast) {
                 throw new SemanticError(
                     `Private field or method '${propName}' is not accessible outside class '${classInfo.name}'`,
                     node.line,
-                    node.col
+                    node.col,
                 );
             }
         },
     };
 
-    const { analyzeStatement, analyzeFunctionBody, analyzeClass } = createStatementAnalyzer(ctx);
+    const { analyzeStatement, analyzeFunctionBody, analyzeClass } =
+        createStatementAnalyzer(ctx);
     const { analyzeExpression } = createExpressionAnalyzer(ctx);
     ctx.analyzeStatement = analyzeStatement;
     ctx.analyzeFunctionBody = analyzeFunctionBody;

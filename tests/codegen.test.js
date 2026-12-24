@@ -51,9 +51,18 @@ test("generates UTF-8 string constants and string concatenation calls", () => {
         console.log(msg);
     `);
 
-    assert.match(ir, /@\.str\.0 = private unnamed_addr constant \[8 x i8\] c"Hello, \\00"/);
-    assert.match(ir, /@\.str\.1 = private unnamed_addr constant \[8 x i8\] c"world!\\0A\\00"/);
-    assert.match(ir, /call ptr @js_string_concat\(ptr @\.str\.0, ptr @\.str\.1\)/);
+    assert.match(
+        ir,
+        /@\.str\.0 = private unnamed_addr constant \[8 x i8\] c"Hello, \\00"/,
+    );
+    assert.match(
+        ir,
+        /@\.str\.1 = private unnamed_addr constant \[8 x i8\] c"world!\\0A\\00"/,
+    );
+    assert.match(
+        ir,
+        /call ptr @js_string_concat\(ptr @\.str\.0, ptr @\.str\.1\)/,
+    );
     assert.match(ir, /call void @js_print_string\(ptr %t\d+\)/);
 });
 
@@ -105,8 +114,14 @@ test("regression: i32Symbols excludes params, handles int64 TernaryExpr, emits d
         console.log(bitParam(4), m, arr.length, true);
     `);
 
-    assert.match(ir, /define internal double @js_fn_bitParam\(ptr %env, double %param_0\)/);
-    assert.match(ir, /define internal fastcc i64 @js_fn_absI64\(i64 %param_0\)/);
+    assert.match(
+        ir,
+        /define internal double @js_fn_bitParam\(ptr %env, double %param_0\)/,
+    );
+    assert.match(
+        ir,
+        /define internal fastcc i64 @js_fn_absI64\(i64 %param_0\)/,
+    );
     assert.match(ir, /ti64_then_/);
     assert.match(ir, /js_array_len/);
     assert.match(ir, /js_array_cap/);

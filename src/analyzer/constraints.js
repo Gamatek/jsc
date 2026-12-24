@@ -15,8 +15,13 @@ import {
 } from "./types.js";
 
 const ERROR_NAMES = new Set([
-    "Error", "TypeError", "ReferenceError", "SyntaxError",
-    "RangeError", "EvalError", "URIError",
+    "Error",
+    "TypeError",
+    "ReferenceError",
+    "SyntaxError",
+    "RangeError",
+    "EvalError",
+    "URIError",
 ]);
 
 function isPrintableType(t) {
@@ -41,18 +46,25 @@ function isConsolePrintable(t, visited = new Set()) {
     let ok = false;
     if (r.kind === "Nullable") ok = isConsolePrintable(r.inner, visited);
     else if (r.kind === "Array") ok = isConsolePrintable(r.elem, visited);
-    else if (r.kind === "Tuple") ok = r.elems.every((e) => isConsolePrintable(e, visited));
+    else if (r.kind === "Tuple")
+        ok = r.elems.every((e) => isConsolePrintable(e, visited));
     else if (r.kind === "Object") {
         ok = true;
         for (const v of r.fields.values()) {
-            if (!isConsolePrintable(v, visited)) { ok = false; break; }
+            if (!isConsolePrintable(v, visited)) {
+                ok = false;
+                break;
+            }
         }
     } else if (r.kind === "Class") {
         ok = true;
         let cur = r.classInfo;
         while (cur !== null && ok) {
             for (const v of cur.ownFields.values()) {
-                if (!isConsolePrintable(v, visited)) { ok = false; break; }
+                if (!isConsolePrintable(v, visited)) {
+                    ok = false;
+                    break;
+                }
             }
             cur = cur.superClass;
         }
@@ -86,14 +98,18 @@ export function finalizeAnalysis(ctx) {
                 throw new SemanticError(
                     `Private field or method '${prop}' is not accessible outside class '${resolved.classInfo.name}'`,
                     expr.line,
-                    expr.col
+                    expr.col,
                 );
             }
             const mInfo = lookupClassMethod(resolved.classInfo, prop);
             if (!mInfo) {
                 const fieldType = lookupClassField(resolved.classInfo, prop);
                 if (fieldType) {
-                    unify(fieldType, { kind: "Fn", params: argTypes, ret: retType }, expr);
+                    unify(
+                        fieldType,
+                        { kind: "Fn", params: argTypes, ret: retType },
+                        expr,
+                    );
                     expr.callee.isObjectField = true;
                     ctx.setNodeType(expr.callee, fieldType);
                     expr.isIndirectCall = true;
@@ -103,7 +119,7 @@ export function finalizeAnalysis(ctx) {
                 throw new SemanticError(
                     `Method '${prop}' does not exist on class '${resolved.classInfo.name}'`,
                     expr.line,
-                    expr.col
+                    expr.col,
                 );
             }
             const expectedMax = mInfo.params.length - 1;
@@ -111,7 +127,7 @@ export function finalizeAnalysis(ctx) {
                 throw new SemanticError(
                     `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${argTypes.length}`,
                     expr.line,
-                    expr.col
+                    expr.col,
                 );
             }
             const defaultArgNodes = [];
@@ -120,18 +136,21 @@ export function finalizeAnalysis(ctx) {
                     throw new SemanticError(
                         `Method '${mInfo.name}' expects ${expectedMax} argument(s), got ${argTypes.length}`,
                         expr.line,
-                        expr.col
+                        expr.col,
                     );
                 }
                 defaultArgNodes.push(mInfo.paramDefaults[i + 1]);
             }
             for (let i = 0; i < argTypes.length; i++) {
                 const resolvedArg = resolve(argTypes[i]);
-                if (resolvedArg.kind === "Concrete" && resolvedArg.name === PrimitiveType.VOID) {
+                if (
+                    resolvedArg.kind === "Concrete" &&
+                    resolvedArg.name === PrimitiveType.VOID
+                ) {
                     throw new SemanticError(
                         `Cannot pass 'void' as argument ${i + 1} to '${mInfo.name}'`,
                         expr.args[i].line,
-                        expr.args[i].col
+                        expr.args[i].col,
                     );
                 }
                 unify(mInfo.rawParamTypes[i + 1], argTypes[i], expr.args[i]);
@@ -148,11 +167,15 @@ export function finalizeAnalysis(ctx) {
                 throw new SemanticError(
                     `Property '${prop}' does not exist on object type '${formatType(resolved)}'`,
                     expr.line,
-                    expr.col
+                    expr.col,
                 );
             }
             const fieldFnType = resolved.fields.get(prop);
-            unify(fieldFnType, { kind: "Fn", params: argTypes, ret: retType }, expr);
+            unify(
+                fieldFnType,
+                { kind: "Fn", params: argTypes, ret: retType },
+                expr,
+            );
             expr.callee.isObjectField = true;
             ctx.setNodeType(expr.callee, fieldFnType);
             expr.isIndirectCall = true;
@@ -163,7 +186,7 @@ export function finalizeAnalysis(ctx) {
         throw new SemanticError(
             `Cannot call method '.${prop}()' on type '${formatType(resolved)}'`,
             expr.line,
-            expr.col
+            expr.col,
         );
     }
 
@@ -191,7 +214,7 @@ export function finalizeAnalysis(ctx) {
                 throw new SemanticError(
                     `Object.values() expects an object or class instance, got '${formatType(resolved)}'`,
                     c.node.line,
-                    c.node.col
+                    c.node.col,
                 );
             }
         } else if (c.kind === "ObjectAssign") {
@@ -204,7 +227,8 @@ export function finalizeAnalysis(ctx) {
                 let cur = src.classInfo;
                 while (cur !== null) {
                     for (const [k, v] of cur.ownFields.entries()) {
-                        if (!k.startsWith("#") && !srcFields.has(k)) srcFields.set(k, v);
+                        if (!k.startsWith("#") && !srcFields.has(k))
+                            srcFields.set(k, v);
                     }
                     cur = cur.superClass;
                 }
@@ -212,7 +236,7 @@ export function finalizeAnalysis(ctx) {
                 throw new SemanticError(
                     `Object.assign() source must be an object or class instance, got '${formatType(src)}'`,
                     c.node.line,
-                    c.node.col
+                    c.node.col,
                 );
             }
             for (const [k, v] of srcFields.entries()) {
@@ -221,7 +245,7 @@ export function finalizeAnalysis(ctx) {
                         throw new SemanticError(
                             `Property '${k}' does not exist on target object type '${formatType(dst)}'`,
                             c.node.line,
-                            c.node.col
+                            c.node.col,
                         );
                     }
                     unify(dst.fields.get(k), v, c.node);
@@ -231,7 +255,7 @@ export function finalizeAnalysis(ctx) {
                         throw new SemanticError(
                             `Property '${k}' does not exist on class '${dst.classInfo.name}'`,
                             c.node.line,
-                            c.node.col
+                            c.node.col,
                         );
                     }
                     unify(found, v, c.node);
@@ -239,7 +263,7 @@ export function finalizeAnalysis(ctx) {
                     throw new SemanticError(
                         `Object.assign() target must be an object or class instance, got '${formatType(dst)}'`,
                         c.node.line,
-                        c.node.col
+                        c.node.col,
                     );
                 }
             }
@@ -249,7 +273,9 @@ export function finalizeAnalysis(ctx) {
     // 3. Default unconstrained function return types to void (only when no value is returned)
     for (const fnInfo of allFunctions) {
         if (!fnInfo.hasValueReturn) {
-            const raw = fnInfo.isAsync ? fnInfo.rawInnerReturnType : fnInfo.rawReturnType;
+            const raw = fnInfo.isAsync
+                ? fnInfo.rawInnerReturnType
+                : fnInfo.rawReturnType;
             const ret = resolve(raw);
             if (ret.kind === "TypeVar") {
                 ret.instance = T_VOID;
@@ -269,7 +295,10 @@ export function finalizeAnalysis(ctx) {
     for (const c of constraints) {
         if (c.kind !== "DeferredArrayCtor") continue;
         const resolvedArg = resolve(c.argType);
-        if (resolvedArg.kind === "Concrete" && resolvedArg.name === PrimitiveType.NUMBER) {
+        if (
+            resolvedArg.kind === "Concrete" &&
+            resolvedArg.name === PrimitiveType.NUMBER
+        ) {
             c.expr.arrayCtorMode = "sized";
         } else {
             c.expr.arrayCtorMode = "elements";
@@ -304,11 +333,15 @@ export function finalizeAnalysis(ctx) {
             c.kind === "DeferredArrayCtor" ||
             c.kind === "ObjectValues" ||
             c.kind === "ObjectAssign"
-        ) continue;
+        )
+            continue;
         const resolved = resolve(c.type);
 
         if (c.kind === "NonVoid") {
-            if (resolved.kind === "Concrete" && resolved.name === PrimitiveType.VOID) {
+            if (
+                resolved.kind === "Concrete" &&
+                resolved.name === PrimitiveType.VOID
+            ) {
                 throw new SemanticError(c.message, c.node.line, c.node.col);
             }
             continue;
@@ -318,7 +351,7 @@ export function finalizeAnalysis(ctx) {
             throw new SemanticError(
                 "Cannot infer concrete type for expression",
                 c.node.line,
-                c.node.col
+                c.node.col,
             );
         }
 
@@ -331,11 +364,19 @@ export function finalizeAnalysis(ctx) {
             const inner = isNullable ? resolve(resolved.inner) : resolved;
             expr.instanceofNullable = isNullable;
 
-            if (resolved.kind === "Concrete" && (resolved.name === PrimitiveType.NULL || resolved.name === PrimitiveType.UNDEFINED)) {
+            if (
+                resolved.kind === "Concrete" &&
+                (resolved.name === PrimitiveType.NULL ||
+                    resolved.name === PrimitiveType.UNDEFINED)
+            ) {
                 expr.instanceofConst = false;
                 continue;
             }
-            if (isNullable && inner.kind === "Concrete" && inner.name === PrimitiveType.VOID) {
+            if (
+                isNullable &&
+                inner.kind === "Concrete" &&
+                inner.name === PrimitiveType.VOID
+            ) {
                 expr.instanceofConst = false;
                 continue;
             }
@@ -347,7 +388,8 @@ export function finalizeAnalysis(ctx) {
                     } else if (isSubclassOf(targetCls, inner.classInfo)) {
                         const validIds = [];
                         for (const cls of classes.values()) {
-                            if (isSubclassOf(cls, targetCls)) validIds.push(cls.classId);
+                            if (isSubclassOf(cls, targetCls))
+                                validIds.push(cls.classId);
                         }
                         expr.instanceofClassIds = validIds;
                     } else {
@@ -359,24 +401,36 @@ export function finalizeAnalysis(ctx) {
                 continue;
             }
 
-            if (targetName === "Array" || targetName === "Map" || targetName === "Set" || targetName === "Promise") {
+            if (
+                targetName === "Array" ||
+                targetName === "Map" ||
+                targetName === "Set" ||
+                targetName === "Promise"
+            ) {
                 expr.instanceofConst = inner.kind === targetName;
                 continue;
             }
             if (targetName === "Function") {
-                expr.instanceofConst = inner.kind === "Fn" || inner.kind === "ClassCtor";
+                expr.instanceofConst =
+                    inner.kind === "Fn" || inner.kind === "ClassCtor";
                 continue;
             }
             if (targetName === "RegExp") {
-                expr.instanceofConst = inner.kind === "Concrete" && inner.name === PrimitiveType.REGEXP;
+                expr.instanceofConst =
+                    inner.kind === "Concrete" &&
+                    inner.name === PrimitiveType.REGEXP;
                 continue;
             }
 
             if (ERROR_NAMES.has(targetName)) {
                 if (inner.kind === "Object" && inner.fields.has("name")) {
                     const nameType = resolve(inner.fields.get("name"));
-                    if (nameType.kind === "Concrete" && nameType.name === PrimitiveType.STRING) {
-                        expr.instanceofErrorKind = targetName === "Error" ? "any" : targetName;
+                    if (
+                        nameType.kind === "Concrete" &&
+                        nameType.name === PrimitiveType.STRING
+                    ) {
+                        expr.instanceofErrorKind =
+                            targetName === "Error" ? "any" : targetName;
                         continue;
                     }
                 }
@@ -393,14 +447,17 @@ export function finalizeAnalysis(ctx) {
                 throw new SemanticError(
                     `Expected an object or class instance, got '${formatType(resolved)}'`,
                     c.node.line,
-                    c.node.col
+                    c.node.col,
                 );
             }
             continue;
         }
 
         if (c.kind === "HasLength") {
-            if (resolved.kind === "Concrete" && resolved.name === PrimitiveType.STRING) {
+            if (
+                resolved.kind === "Concrete" &&
+                resolved.name === PrimitiveType.STRING
+            ) {
                 c.expr.isStringLength = true;
             } else if (resolved.kind === "Array") {
                 c.expr.isArrayLength = true;
@@ -410,26 +467,34 @@ export function finalizeAnalysis(ctx) {
                 throw new SemanticError(
                     `Property 'length' is not supported on type '${formatType(resolved)}'`,
                     c.node.line,
-                    c.node.col
+                    c.node.col,
                 );
             }
             continue;
         }
 
         if (c.kind === "Addable") {
-            if (resolved.kind !== "Concrete" || (resolved.name !== PrimitiveType.NUMBER && resolved.name !== PrimitiveType.STRING && resolved.name !== PrimitiveType.BIGINT)) {
+            if (
+                resolved.kind !== "Concrete" ||
+                (resolved.name !== PrimitiveType.NUMBER &&
+                    resolved.name !== PrimitiveType.STRING &&
+                    resolved.name !== PrimitiveType.BIGINT)
+            ) {
                 throw new SemanticError(
                     `Operator '+' cannot be applied to type '${formatType(resolved)}'`,
                     c.node.line,
-                    c.node.col
+                    c.node.col,
                 );
             }
         } else if (c.kind === "Equatable") {
-            if (resolved.kind !== "Concrete" || resolved.name === PrimitiveType.VOID) {
+            if (
+                resolved.kind !== "Concrete" ||
+                resolved.name === PrimitiveType.VOID
+            ) {
                 throw new SemanticError(
                     `Operator '${c.node.operator ?? "=="}' cannot be applied to type '${formatType(resolved)}'`,
                     c.node.line,
-                    c.node.col
+                    c.node.col,
                 );
             }
         } else if (c.kind === "RefEquatable") {
@@ -445,11 +510,15 @@ export function finalizeAnalysis(ctx) {
                 resolved.kind === "Map" ||
                 resolved.kind === "Set" ||
                 resolved.kind === "Promise";
-            if (!isRef && (resolved.kind !== "Concrete" || resolved.name === PrimitiveType.VOID)) {
+            if (
+                !isRef &&
+                (resolved.kind !== "Concrete" ||
+                    resolved.name === PrimitiveType.VOID)
+            ) {
                 throw new SemanticError(
                     `Operator '${c.node.operator ?? "=="}' cannot be applied to type '${formatType(resolved)}'`,
                     c.node.line,
-                    c.node.col
+                    c.node.col,
                 );
             }
         } else if (c.kind === "Printable") {
@@ -457,7 +526,7 @@ export function finalizeAnalysis(ctx) {
                 throw new SemanticError(
                     `Cannot print or convert type '${formatType(resolved)}'`,
                     c.node.line,
-                    c.node.col
+                    c.node.col,
                 );
             }
         } else if (c.kind === "ConsolePrintable") {
@@ -465,7 +534,7 @@ export function finalizeAnalysis(ctx) {
                 throw new SemanticError(
                     `Cannot print type '${formatType(resolved)}'`,
                     c.node.line,
-                    c.node.col
+                    c.node.col,
                 );
             }
         }
@@ -477,19 +546,19 @@ export function finalizeAnalysis(ctx) {
             finalizeType(
                 raw,
                 fnInfo.node,
-                `Cannot infer type for parameter '${fnInfo.params[i]}' of function '${fnInfo.name}'`
-            )
+                `Cannot infer type for parameter '${fnInfo.params[i]}' of function '${fnInfo.name}'`,
+            ),
         );
         fnInfo.returnType = finalizeType(
             fnInfo.rawReturnType,
             fnInfo.node,
-            `Cannot infer return type of function '${fnInfo.name}'`
+            `Cannot infer return type of function '${fnInfo.name}'`,
         );
         if (fnInfo.isAsync) {
             fnInfo.innerReturnType = finalizeType(
                 fnInfo.rawInnerReturnType,
                 fnInfo.node,
-                `Cannot infer return type of async function '${fnInfo.name}'`
+                `Cannot infer return type of async function '${fnInfo.name}'`,
             );
         }
     }
@@ -503,8 +572,8 @@ export function finalizeAnalysis(ctx) {
                 finalizeType(
                     rawType,
                     classInfo.node,
-                    `Cannot infer type for field '${fieldName}' of class '${classInfo.name}'`
-                )
+                    `Cannot infer type for field '${fieldName}' of class '${classInfo.name}'`,
+                ),
             );
         }
         classInfo.resolvedStaticFields = new Map();
@@ -512,7 +581,7 @@ export function finalizeAnalysis(ctx) {
             sf.type = finalizeType(
                 sf.rawType,
                 classInfo.node,
-                `Cannot infer type for static field '${fieldName}' of class '${classInfo.name}'`
+                `Cannot infer type for static field '${fieldName}' of class '${classInfo.name}'`,
             );
             classInfo.resolvedStaticFields.set(fieldName, sf.type);
         }
@@ -520,12 +589,20 @@ export function finalizeAnalysis(ctx) {
 
     // Resolve all symbols
     for (const sym of trackedSymbols) {
-        sym.type = finalizeType(sym.rawType, null, `Cannot infer type for variable '${sym.name}'`);
+        sym.type = finalizeType(
+            sym.rawType,
+            null,
+            `Cannot infer type for variable '${sym.name}'`,
+        );
     }
 
     // Resolve all AST node types
     for (const node of trackedNodes) {
-        node.inferredType = finalizeType(node.rawType, node, "Cannot infer type for expression");
+        node.inferredType = finalizeType(
+            node.rawType,
+            node,
+            "Cannot infer type for expression",
+        );
     }
 
     // Keep IndexExpr / IndexAssignExpr types strictly in sync with their finalized array element type
@@ -545,7 +622,10 @@ export function finalizeAnalysis(ctx) {
             node.object.inferredType &&
             node.object.inferredType.kind === "Class"
         ) {
-            const getter = lookupClassGetter(node.object.inferredType.classInfo, node.property);
+            const getter = lookupClassGetter(
+                node.object.inferredType.classInfo,
+                node.property,
+            );
             if (getter) {
                 node.getterMethodInfo = getter;
                 node.isObjectField = false;

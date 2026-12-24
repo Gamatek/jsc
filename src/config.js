@@ -3,19 +3,45 @@ import os from "node:os";
 import path from "node:path";
 
 export const PROFILES = Object.freeze({
-    dev: Object.freeze({ name: "dev", optLevel: "O0", strip: false, dir: "debug" }),
-    release: Object.freeze({ name: "release", optLevel: "O3", strip: true, dir: "release" }),
+    dev: Object.freeze({
+        name: "dev",
+        optLevel: "O0",
+        strip: false,
+        dir: "debug",
+    }),
+    release: Object.freeze({
+        name: "release",
+        optLevel: "O3",
+        strip: true,
+        dir: "release",
+    }),
 });
 
 export const DIRECT_DEFAULT_OPT_LEVEL = "O2";
 export const OPT_LEVELS = Object.freeze(["0", "1", "2", "3"]);
 export const COLOR_MODES = Object.freeze(["auto", "always", "never"]);
-export const ENTRY_CANDIDATES = Object.freeze(["index.js", "src/main.js", "main.js"]);
+export const ENTRY_CANDIDATES = Object.freeze([
+    "index.js",
+    "src/main.js",
+    "main.js",
+]);
 export const BUILD_DIR_NAME = "build";
 
 export const TOOLCHAIN_CANDIDATES = Object.freeze([
-    Object.freeze({ kind: "zig", command: "zig", probeArgs: ["version"], prefixArgs: ["cc"], targetFlag: "separate" }),
-    Object.freeze({ kind: "clang", command: "clang", probeArgs: ["--version"], prefixArgs: [], targetFlag: "equals" }),
+    Object.freeze({
+        kind: "zig",
+        command: "zig",
+        probeArgs: ["version"],
+        prefixArgs: ["cc"],
+        targetFlag: "separate",
+    }),
+    Object.freeze({
+        kind: "clang",
+        command: "clang",
+        probeArgs: ["--version"],
+        prefixArgs: [],
+        targetFlag: "equals",
+    }),
 ]);
 
 function readJsonSafe(filePath) {
@@ -92,9 +118,12 @@ export function loadUserConfig(startDir = process.cwd()) {
         if (layer.targets && typeof layer.targets === "object") {
             Object.assign(merged.targets, layer.targets);
         }
-        if (typeof layer.defaultTarget === "string") merged.defaultTarget = layer.defaultTarget;
-        if (typeof layer.toolchain === "string") merged.toolchain = layer.toolchain;
-        if (typeof layer.optLevel === "string") merged.optLevel = layer.optLevel;
+        if (typeof layer.defaultTarget === "string")
+            merged.defaultTarget = layer.defaultTarget;
+        if (typeof layer.toolchain === "string")
+            merged.toolchain = layer.toolchain;
+        if (typeof layer.optLevel === "string")
+            merged.optLevel = layer.optLevel;
     }
 
     return merged;

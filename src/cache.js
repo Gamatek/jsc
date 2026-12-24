@@ -28,7 +28,9 @@ export function getCompilerSignature() {
     const hash = crypto.createHash("sha256");
     for (const f of files) {
         const stat = fs.statSync(f);
-        hash.update(`${path.relative(SRC_DIR, f)}:${stat.size}:${Math.trunc(stat.mtimeMs)}\0`);
+        hash.update(
+            `${path.relative(SRC_DIR, f)}:${stat.size}:${Math.trunc(stat.mtimeMs)}\0`,
+        );
     }
     cachedCompilerSig = hash.digest("hex").slice(0, 16);
     return cachedCompilerSig;
@@ -60,20 +62,34 @@ export function getRuntimeCacheDir(outputPath = null, inputPath = null) {
 function getFingerprintPath(outputPath, entryPath = null) {
     const absOut = path.resolve(outputPath);
     const dir = path.join(resolveCacheRoot(absOut, entryPath), "meta");
-    const id = crypto.createHash("sha256").update(absOut).digest("hex").slice(0, 16);
+    const id = crypto
+        .createHash("sha256")
+        .update(absOut)
+        .digest("hex")
+        .slice(0, 16);
     return path.join(dir, `${id}.json`);
 }
 
-export function getStandaloneRunOutputPath(inputPath, { optLevel, strip, target }) {
+export function getStandaloneRunOutputPath(
+    inputPath,
+    { optLevel, strip, target },
+) {
     const absIn = path.resolve(inputPath);
     const key = crypto
         .createHash("sha256")
-        .update(`${absIn}\0${optLevel}\0${strip ? "1" : "0"}\0${target ?? "host"}`)
+        .update(
+            `${absIn}\0${optLevel}\0${strip ? "1" : "0"}\0${target ?? "host"}`,
+        )
         .digest("hex")
         .slice(0, 16);
     const baseName = path.parse(absIn).name;
     const ext = isWindowsTarget(target) ? ".exe" : "";
-    return path.join(resolveCacheRoot(null, absIn), "run", key, `${baseName}${ext}`);
+    return path.join(
+        resolveCacheRoot(null, absIn),
+        "run",
+        key,
+        `${baseName}${ext}`,
+    );
 }
 
 export function computeBuildFingerprint({
@@ -230,7 +246,11 @@ export function writeBuildCache({
         try {
             fs.writeFileSync(metaPath, payload, "utf8");
         } finally {
-            try { fs.rmSync(tmpPath, { force: true }); } catch { /* ignore */ }
+            try {
+                fs.rmSync(tmpPath, { force: true });
+            } catch {
+                /* ignore */
+            }
         }
     }
 }

@@ -5,12 +5,12 @@ export const TokenType = Object.freeze({
     REGEXP: "REGEXP",
     STRING: "STRING",
     IDENT: "IDENT",
-    ESCAPED_KEYWORD: "ESCAPED_KEYWORD",   // e.g. def\u{61}ult (IdentifierName only)
-    HASH_IDENT: "HASH_IDENT",             // #private
-    TEMPLATE_NO_SUB: "TEMPLATE_NO_SUB",   // `plain`
-    TEMPLATE_HEAD: "TEMPLATE_HEAD",       // `head ${
-    TEMPLATE_MIDDLE: "TEMPLATE_MIDDLE",   // } mid ${
-    TEMPLATE_TAIL: "TEMPLATE_TAIL",       // } tail`
+    ESCAPED_KEYWORD: "ESCAPED_KEYWORD", // e.g. def\u{61}ult (IdentifierName only)
+    HASH_IDENT: "HASH_IDENT", // #private
+    TEMPLATE_NO_SUB: "TEMPLATE_NO_SUB", // `plain`
+    TEMPLATE_HEAD: "TEMPLATE_HEAD", // `head ${
+    TEMPLATE_MIDDLE: "TEMPLATE_MIDDLE", // } mid ${
+    TEMPLATE_TAIL: "TEMPLATE_TAIL", // } tail`
 
     // Keywords
     VAR: "VAR",
@@ -50,74 +50,74 @@ export const TokenType = Object.freeze({
     DEBUGGER: "DEBUGGER",
 
     // Arithmetic operators
-    PLUS: "PLUS",                       // +
-    MINUS: "MINUS",                     // -
-    STAR: "STAR",                       // *
-    SLASH: "SLASH",                     // /
-    PERCENT: "PERCENT",                 // %
-    STAR_STAR: "STAR_STAR",             // **
-    PLUS_PLUS: "PLUS_PLUS",             // ++
-    MINUS_MINUS: "MINUS_MINUS",         // --
+    PLUS: "PLUS", // +
+    MINUS: "MINUS", // -
+    STAR: "STAR", // *
+    SLASH: "SLASH", // /
+    PERCENT: "PERCENT", // %
+    STAR_STAR: "STAR_STAR", // **
+    PLUS_PLUS: "PLUS_PLUS", // ++
+    MINUS_MINUS: "MINUS_MINUS", // --
 
     // Assignment & Comparison
-    ASSIGN: "ASSIGN",                   // =
-    PLUS_ASSIGN: "PLUS_ASSIGN",         // +=
-    MINUS_ASSIGN: "MINUS_ASSIGN",       // -=
-    STAR_ASSIGN: "STAR_ASSIGN",         // *=
-    SLASH_ASSIGN: "SLASH_ASSIGN",       // /=
-    PERCENT_ASSIGN: "PERCENT_ASSIGN",   // %=
+    ASSIGN: "ASSIGN", // =
+    PLUS_ASSIGN: "PLUS_ASSIGN", // +=
+    MINUS_ASSIGN: "MINUS_ASSIGN", // -=
+    STAR_ASSIGN: "STAR_ASSIGN", // *=
+    SLASH_ASSIGN: "SLASH_ASSIGN", // /=
+    PERCENT_ASSIGN: "PERCENT_ASSIGN", // %=
     STAR_STAR_ASSIGN: "STAR_STAR_ASSIGN", // **=
-    EQ: "EQ",                           // ==
-    STRICT_EQ: "STRICT_EQ",             // ===
-    NEQ: "NEQ",                         // !=
-    STRICT_NEQ: "STRICT_NEQ",           // !==
-    LT: "LT",                           // <
-    LTE: "LTE",                         // <=
-    GT: "GT",                           // >
-    GTE: "GTE",                         // >=
+    EQ: "EQ", // ==
+    STRICT_EQ: "STRICT_EQ", // ===
+    NEQ: "NEQ", // !=
+    STRICT_NEQ: "STRICT_NEQ", // !==
+    LT: "LT", // <
+    LTE: "LTE", // <=
+    GT: "GT", // >
+    GTE: "GTE", // >=
 
     // Bitwise operators
-    BIT_AND: "BIT_AND",                               // &
-    BIT_OR: "BIT_OR",                                 // |
-    BIT_XOR: "BIT_XOR",                               // ^
-    BIT_NOT: "BIT_NOT",                               // ~
-    LSHIFT: "LSHIFT",                                 // <<
-    RSHIFT: "RSHIFT",                                 // >>
-    UNSIGNED_RSHIFT: "UNSIGNED_RSHIFT",               // >>>
-    BIT_AND_ASSIGN: "BIT_AND_ASSIGN",                 // &=
-    BIT_OR_ASSIGN: "BIT_OR_ASSIGN",                   // |=
-    BIT_XOR_ASSIGN: "BIT_XOR_ASSIGN",                 // ^=
-    LSHIFT_ASSIGN: "LSHIFT_ASSIGN",                   // <<=
-    RSHIFT_ASSIGN: "RSHIFT_ASSIGN",                   // >>=
+    BIT_AND: "BIT_AND", // &
+    BIT_OR: "BIT_OR", // |
+    BIT_XOR: "BIT_XOR", // ^
+    BIT_NOT: "BIT_NOT", // ~
+    LSHIFT: "LSHIFT", // <<
+    RSHIFT: "RSHIFT", // >>
+    UNSIGNED_RSHIFT: "UNSIGNED_RSHIFT", // >>>
+    BIT_AND_ASSIGN: "BIT_AND_ASSIGN", // &=
+    BIT_OR_ASSIGN: "BIT_OR_ASSIGN", // |=
+    BIT_XOR_ASSIGN: "BIT_XOR_ASSIGN", // ^=
+    LSHIFT_ASSIGN: "LSHIFT_ASSIGN", // <<=
+    RSHIFT_ASSIGN: "RSHIFT_ASSIGN", // >>=
     UNSIGNED_RSHIFT_ASSIGN: "UNSIGNED_RSHIFT_ASSIGN", // >>>=
 
     // Logical operators
-    AND: "AND",                                     // &&
-    OR: "OR",                                       // ||
-    BANG: "BANG",                                   // !
-    QUESTION_QUESTION: "QUESTION_QUESTION",         // ??
+    AND: "AND", // &&
+    OR: "OR", // ||
+    BANG: "BANG", // !
+    QUESTION_QUESTION: "QUESTION_QUESTION", // ??
     QUESTION_QUESTION_ASSIGN: "QUESTION_QUESTION_ASSIGN", // ??=
-    AND_ASSIGN: "AND_ASSIGN",                               // &&=
-    OR_ASSIGN: "OR_ASSIGN",                                 // ||=
+    AND_ASSIGN: "AND_ASSIGN", // &&=
+    OR_ASSIGN: "OR_ASSIGN", // ||=
 
     // Punctuation
-    LPAREN: "LPAREN",                   // (
-    RPAREN: "RPAREN",                   // )
-    LBRACE: "LBRACE",                   // {
-    RBRACE: "RBRACE",                   // }
-    LBRACKET: "LBRACKET",               // [
-    RBRACKET: "RBRACKET",               // ]
-    COMMA: "COMMA",                     // ,
-    DOT: "DOT",                         // .
-    DOT_DOT_DOT: "DOT_DOT_DOT",         // ...
-    SEMICOLON: "SEMICOLON",             // ;
-    QUESTION: "QUESTION",               // ?
-    QUESTION_DOT: "QUESTION_DOT",       // ?.
-    COLON: "COLON",                     // :
-    ARROW: "ARROW",                     // =>
+    LPAREN: "LPAREN", // (
+    RPAREN: "RPAREN", // )
+    LBRACE: "LBRACE", // {
+    RBRACE: "RBRACE", // }
+    LBRACKET: "LBRACKET", // [
+    RBRACKET: "RBRACKET", // ]
+    COMMA: "COMMA", // ,
+    DOT: "DOT", // .
+    DOT_DOT_DOT: "DOT_DOT_DOT", // ...
+    SEMICOLON: "SEMICOLON", // ;
+    QUESTION: "QUESTION", // ?
+    QUESTION_DOT: "QUESTION_DOT", // ?.
+    COLON: "COLON", // :
+    ARROW: "ARROW", // =>
 
     // End of file
-    EOF: "EOF"
+    EOF: "EOF",
 });
 
 const KEYWORDS = new Map([
@@ -176,18 +176,42 @@ const RE_ID_CONTINUE = /^\p{ID_Continue}$/u;
 
 // Unicode 17.0.0 ID_Start / ID_Continue code points not yet covered by Node 24 (Unicode 16.0.0)
 const UNICODE17_ID_START = [
-    [0x88f, 0x88f], [0xc5c, 0xc5c], [0xcdc, 0xcdc], [0xa7ce, 0xa7cf],
-    [0xa7d2, 0xa7d2], [0xa7d4, 0xa7d4], [0xa7f1, 0xa7f1], [0x10940, 0x10959],
-    [0x10ec5, 0x10ec7], [0x11db0, 0x11ddb], [0x16ea0, 0x16eb8], [0x16ebb, 0x16ed3],
-    [0x16ff2, 0x16ff6], [0x187f8, 0x187ff], [0x18d09, 0x18d1e], [0x18d80, 0x18df2],
-    [0x1e6c0, 0x1e6de], [0x1e6e0, 0x1e6e2], [0x1e6e4, 0x1e6e5], [0x1e6e7, 0x1e6ed],
-    [0x1e6f0, 0x1e6f4], [0x1e6fe, 0x1e6ff], [0x2b73a, 0x2b73f], [0x2cea2, 0x2cead],
+    [0x88f, 0x88f],
+    [0xc5c, 0xc5c],
+    [0xcdc, 0xcdc],
+    [0xa7ce, 0xa7cf],
+    [0xa7d2, 0xa7d2],
+    [0xa7d4, 0xa7d4],
+    [0xa7f1, 0xa7f1],
+    [0x10940, 0x10959],
+    [0x10ec5, 0x10ec7],
+    [0x11db0, 0x11ddb],
+    [0x16ea0, 0x16eb8],
+    [0x16ebb, 0x16ed3],
+    [0x16ff2, 0x16ff6],
+    [0x187f8, 0x187ff],
+    [0x18d09, 0x18d1e],
+    [0x18d80, 0x18df2],
+    [0x1e6c0, 0x1e6de],
+    [0x1e6e0, 0x1e6e2],
+    [0x1e6e4, 0x1e6e5],
+    [0x1e6e7, 0x1e6ed],
+    [0x1e6f0, 0x1e6f4],
+    [0x1e6fe, 0x1e6ff],
+    [0x2b73a, 0x2b73f],
+    [0x2cea2, 0x2cead],
     [0x323b0, 0x33479],
 ];
 
 const UNICODE17_ID_CONTINUE = [
-    [0x1acf, 0x1add], [0x1ae0, 0x1aeb], [0x10efa, 0x10efb], [0x11b60, 0x11b67],
-    [0x11de0, 0x11de9], [0x1e6e3, 0x1e6e3], [0x1e6e6, 0x1e6e6], [0x1e6ee, 0x1e6ef],
+    [0x1acf, 0x1add],
+    [0x1ae0, 0x1aeb],
+    [0x10efa, 0x10efb],
+    [0x11b60, 0x11b67],
+    [0x11de0, 0x11de9],
+    [0x1e6e3, 0x1e6e3],
+    [0x1e6e6, 0x1e6e6],
+    [0x1e6ee, 0x1e6ef],
     [0x1e6f5, 0x1e6f5],
 ];
 
@@ -215,7 +239,10 @@ function isIdentStart(ch) {
         return true;
     }
     const cp = ch.codePointAt(0);
-    return cp >= 0x80 && (RE_ID_START.test(ch) || inCodePointRanges(cp, UNICODE17_ID_START));
+    return (
+        cp >= 0x80 &&
+        (RE_ID_START.test(ch) || inCodePointRanges(cp, UNICODE17_ID_START))
+    );
 }
 
 function isIdentPart(ch) {
@@ -231,10 +258,11 @@ function isIdentPart(ch) {
         return true;
     }
     const cp = ch.codePointAt(0);
-    return cp >= 0x80 && (
-        RE_ID_CONTINUE.test(ch) ||
-        inCodePointRanges(cp, UNICODE17_ID_START) ||
-        inCodePointRanges(cp, UNICODE17_ID_CONTINUE)
+    return (
+        cp >= 0x80 &&
+        (RE_ID_CONTINUE.test(ch) ||
+            inCodePointRanges(cp, UNICODE17_ID_START) ||
+            inCodePointRanges(cp, UNICODE17_ID_CONTINUE))
     );
 }
 
@@ -382,35 +410,40 @@ export function tokenize(source) {
                 }
 
                 if (!closed) {
-                    throw new LexerError("Unterminated multi-line comment", startLine, startCol);
+                    throw new LexerError(
+                        "Unterminated multi-line comment",
+                        startLine,
+                        startCol,
+                    );
                 }
                 continue;
             }
 
             // RegExp literal: /pattern/flags (when '/' cannot be division)
             if (ch === "/") {
-                const prev = tokens.length > 0 ? tokens[tokens.length - 1] : null;
-                const prevEndsValue = prev !== null && (
-                    prev.type === TokenType.IDENT ||
-                    prev.type === TokenType.ESCAPED_KEYWORD ||
-                    prev.type === TokenType.HASH_IDENT ||
-                    prev.type === TokenType.NUMBER ||
-                    prev.type === TokenType.BIGINT ||
-                    prev.type === TokenType.STRING ||
-                    prev.type === TokenType.REGEXP ||
-                    prev.type === TokenType.TEMPLATE_NO_SUB ||
-                    prev.type === TokenType.TEMPLATE_TAIL ||
-                    prev.type === TokenType.TRUE ||
-                    prev.type === TokenType.FALSE ||
-                    prev.type === TokenType.NULL ||
-                    prev.type === TokenType.THIS ||
-                    prev.type === TokenType.SUPER ||
-                    prev.type === TokenType.RPAREN ||
-                    prev.type === TokenType.RBRACKET ||
-                    prev.type === TokenType.RBRACE ||
-                    prev.type === TokenType.PLUS_PLUS ||
-                    prev.type === TokenType.MINUS_MINUS
-                );
+                const prev =
+                    tokens.length > 0 ? tokens[tokens.length - 1] : null;
+                const prevEndsValue =
+                    prev !== null &&
+                    (prev.type === TokenType.IDENT ||
+                        prev.type === TokenType.ESCAPED_KEYWORD ||
+                        prev.type === TokenType.HASH_IDENT ||
+                        prev.type === TokenType.NUMBER ||
+                        prev.type === TokenType.BIGINT ||
+                        prev.type === TokenType.STRING ||
+                        prev.type === TokenType.REGEXP ||
+                        prev.type === TokenType.TEMPLATE_NO_SUB ||
+                        prev.type === TokenType.TEMPLATE_TAIL ||
+                        prev.type === TokenType.TRUE ||
+                        prev.type === TokenType.FALSE ||
+                        prev.type === TokenType.NULL ||
+                        prev.type === TokenType.THIS ||
+                        prev.type === TokenType.SUPER ||
+                        prev.type === TokenType.RPAREN ||
+                        prev.type === TokenType.RBRACKET ||
+                        prev.type === TokenType.RBRACE ||
+                        prev.type === TokenType.PLUS_PLUS ||
+                        prev.type === TokenType.MINUS_MINUS);
                 if (!prevEndsValue) {
                     const startLine = line;
                     const startCol = col;
@@ -421,12 +454,23 @@ export function tokenize(source) {
                     while (pos < source.length) {
                         const rc = peek();
                         if (isLineTerminator(rc)) {
-                            throw new LexerError("Unterminated regular expression literal", startLine, startCol);
+                            throw new LexerError(
+                                "Unterminated regular expression literal",
+                                startLine,
+                                startCol,
+                            );
                         }
                         if (rc === "\\") {
                             pattern += advance();
-                            if (pos >= source.length || isLineTerminator(peek())) {
-                                throw new LexerError("Unterminated regular expression literal", startLine, startCol);
+                            if (
+                                pos >= source.length ||
+                                isLineTerminator(peek())
+                            ) {
+                                throw new LexerError(
+                                    "Unterminated regular expression literal",
+                                    startLine,
+                                    startCol,
+                                );
                             }
                             pattern += advance();
                             continue;
@@ -441,20 +485,36 @@ export function tokenize(source) {
                         pattern += advance();
                     }
                     if (!closed) {
-                        throw new LexerError("Unterminated regular expression literal", startLine, startCol);
+                        throw new LexerError(
+                            "Unterminated regular expression literal",
+                            startLine,
+                            startCol,
+                        );
                     }
                     let flags = "";
-                    while (pos < source.length && /[a-zA-Z0-9_$]/.test(peek())) {
+                    while (
+                        pos < source.length &&
+                        /[a-zA-Z0-9_$]/.test(peek())
+                    ) {
                         flags += advance();
                     }
                     const seenFlags = new Set();
                     for (const f of flags) {
                         if (!"dgimsuy".includes(f) || seenFlags.has(f)) {
-                            throw new LexerError(`Invalid regular expression flags '${flags}'`, startLine, startCol);
+                            throw new LexerError(
+                                `Invalid regular expression flags '${flags}'`,
+                                startLine,
+                                startCol,
+                            );
                         }
                         seenFlags.add(f);
                     }
-                    tokens.push({ type: TokenType.REGEXP, value: { pattern, flags }, line: startLine, col: startCol });
+                    tokens.push({
+                        type: TokenType.REGEXP,
+                        value: { pattern, flags },
+                        line: startLine,
+                        col: startCol,
+                    });
                     continue;
                 }
             }
@@ -475,7 +535,11 @@ export function tokenize(source) {
                 const c = peek();
                 if (c === "_") {
                     if (digits.length === 0 || prevUnderscore) {
-                        throw new LexerError(`Invalid numeric separator in ${label}`, startLine, startCol);
+                        throw new LexerError(
+                            `Invalid numeric separator in ${label}`,
+                            startLine,
+                            startCol,
+                        );
                     }
                     prevUnderscore = true;
                     advance();
@@ -487,60 +551,127 @@ export function tokenize(source) {
                 }
             }
             if (prevUnderscore) {
-                throw new LexerError(`Trailing numeric separator in ${label}`, startLine, startCol);
+                throw new LexerError(
+                    `Trailing numeric separator in ${label}`,
+                    startLine,
+                    startCol,
+                );
             }
             return digits;
         };
 
         // Hex (0x), Binary (0b), Octal (0o)
         if (peek() === "0" && (peek(1) === "x" || peek(1) === "X")) {
-            advance(); advance();
+            advance();
+            advance();
             const digits = readDigitsWithSep(
-                (c) => (c >= "0" && c <= "9") || (c >= "a" && c <= "f") || (c >= "A" && c <= "F"),
-                "hexadecimal literal"
+                (c) =>
+                    (c >= "0" && c <= "9") ||
+                    (c >= "a" && c <= "f") ||
+                    (c >= "A" && c <= "F"),
+                "hexadecimal literal",
             );
             if (digits.length === 0) {
-                throw new LexerError("Invalid hexadecimal literal", startLine, startCol);
+                throw new LexerError(
+                    "Invalid hexadecimal literal",
+                    startLine,
+                    startCol,
+                );
             }
             if (peek() === "n") {
                 advance();
-                return { type: TokenType.BIGINT, value: `0x${digits}`, line: startLine, col: startCol };
+                return {
+                    type: TokenType.BIGINT,
+                    value: `0x${digits}`,
+                    line: startLine,
+                    col: startCol,
+                };
             }
-            return { type: TokenType.NUMBER, value: parseInt(digits, 16), line: startLine, col: startCol };
+            return {
+                type: TokenType.NUMBER,
+                value: parseInt(digits, 16),
+                line: startLine,
+                col: startCol,
+            };
         }
         if (peek() === "0" && (peek(1) === "b" || peek(1) === "B")) {
-            advance(); advance();
-            const digits = readDigitsWithSep((c) => c === "0" || c === "1", "binary literal");
+            advance();
+            advance();
+            const digits = readDigitsWithSep(
+                (c) => c === "0" || c === "1",
+                "binary literal",
+            );
             if (digits.length === 0) {
-                throw new LexerError("Invalid binary literal", startLine, startCol);
+                throw new LexerError(
+                    "Invalid binary literal",
+                    startLine,
+                    startCol,
+                );
             }
             if (peek() === "n") {
                 advance();
-                return { type: TokenType.BIGINT, value: `0b${digits}`, line: startLine, col: startCol };
+                return {
+                    type: TokenType.BIGINT,
+                    value: `0b${digits}`,
+                    line: startLine,
+                    col: startCol,
+                };
             }
-            return { type: TokenType.NUMBER, value: parseInt(digits, 2), line: startLine, col: startCol };
+            return {
+                type: TokenType.NUMBER,
+                value: parseInt(digits, 2),
+                line: startLine,
+                col: startCol,
+            };
         }
         if (peek() === "0" && (peek(1) === "o" || peek(1) === "O")) {
-            advance(); advance();
-            const digits = readDigitsWithSep((c) => c >= "0" && c <= "7", "octal literal");
+            advance();
+            advance();
+            const digits = readDigitsWithSep(
+                (c) => c >= "0" && c <= "7",
+                "octal literal",
+            );
             if (digits.length === 0) {
-                throw new LexerError("Invalid octal literal", startLine, startCol);
+                throw new LexerError(
+                    "Invalid octal literal",
+                    startLine,
+                    startCol,
+                );
             }
             if (peek() === "n") {
                 advance();
-                return { type: TokenType.BIGINT, value: `0o${digits}`, line: startLine, col: startCol };
+                return {
+                    type: TokenType.BIGINT,
+                    value: `0o${digits}`,
+                    line: startLine,
+                    col: startCol,
+                };
             }
-            return { type: TokenType.NUMBER, value: parseInt(digits, 8), line: startLine, col: startCol };
+            return {
+                type: TokenType.NUMBER,
+                value: parseInt(digits, 8),
+                line: startLine,
+                col: startCol,
+            };
         }
 
         raw += readDigitsWithSep(isDigit, "numeric literal");
 
         if (peek() === "n") {
             if (raw.length > 1 && raw[0] === "0") {
-                throw new LexerError("Legacy octal BigInt literal is not allowed", startLine, startCol);
+                throw new LexerError(
+                    "Legacy octal BigInt literal is not allowed",
+                    startLine,
+                    startCol,
+                );
             }
             advance();
-            return { type: TokenType.BIGINT, value: raw, line: startLine, col: startCol };
+            return {
+                type: TokenType.BIGINT,
+                value: raw,
+                line: startLine,
+                col: startCol,
+            };
         }
 
         if (peek() === ".") {
@@ -554,9 +685,16 @@ export function tokenize(source) {
             if (peek() === "+" || peek() === "-") {
                 raw += advance();
             }
-            const expDigits = readDigitsWithSep(isDigit, "scientific notation exponent");
+            const expDigits = readDigitsWithSep(
+                isDigit,
+                "scientific notation exponent",
+            );
             if (expDigits.length === 0) {
-                throw new LexerError("Invalid scientific notation exponent", startLine, startCol);
+                throw new LexerError(
+                    "Invalid scientific notation exponent",
+                    startLine,
+                    startCol,
+                );
             }
             raw += expDigits;
         }
@@ -573,36 +711,57 @@ export function tokenize(source) {
         advance(); // "\\"
         if (pos >= source.length) {
             throw new LexerError(
-                isTemplate ? "Unterminated template literal" : "Unterminated string literal",
+                isTemplate
+                    ? "Unterminated template literal"
+                    : "Unterminated string literal",
                 startLine,
-                startCol
+                startCol,
             );
         }
         const esc = advance();
         switch (esc) {
-            case "n": return "\n";
-            case "t": return "\t";
-            case "r": return "\r";
-            case "b": return "\b";
-            case "f": return "\f";
-            case "v": return "\v";
-            case "0": return "\0";
-            case "\\": return "\\";
-            case "\"": return "\"";
-            case "'": return "'";
-            case "`": return "`";
-            case "$": return "$";
+            case "n":
+                return "\n";
+            case "t":
+                return "\t";
+            case "r":
+                return "\r";
+            case "b":
+                return "\b";
+            case "f":
+                return "\f";
+            case "v":
+                return "\v";
+            case "0":
+                return "\0";
+            case "\\":
+                return "\\";
+            case '"':
+                return '"';
+            case "'":
+                return "'";
+            case "`":
+                return "`";
+            case "$":
+                return "$";
             case "\n":
             case "\r":
             case "\u2028":
             case "\u2029":
                 return ""; // LineContinuation (advance() already consumed \r\n)
             case "x": {
-                if (pos + 2 <= source.length && /^[0-9a-fA-F]{2}$/.test(source.slice(pos, pos + 2))) {
+                if (
+                    pos + 2 <= source.length &&
+                    /^[0-9a-fA-F]{2}$/.test(source.slice(pos, pos + 2))
+                ) {
                     const hex = advance() + advance();
                     return String.fromCharCode(parseInt(hex, 16));
                 }
-                throw new LexerError("Invalid hex escape sequence", startLine, startCol);
+                throw new LexerError(
+                    "Invalid hex escape sequence",
+                    startLine,
+                    startCol,
+                );
             }
             case "u": {
                 if (peek() === "{") {
@@ -612,20 +771,35 @@ export function tokenize(source) {
                         hex += advance();
                     }
                     if (peek() !== "}" || !/^[0-9a-fA-F]+$/.test(hex)) {
-                        throw new LexerError("Invalid unicode escape sequence", startLine, startCol);
+                        throw new LexerError(
+                            "Invalid unicode escape sequence",
+                            startLine,
+                            startCol,
+                        );
                     }
                     advance(); // "}"
                     const cp = parseInt(hex, 16);
                     if (cp > 0x10ffff) {
-                        throw new LexerError("Unicode code point out of range", startLine, startCol);
+                        throw new LexerError(
+                            "Unicode code point out of range",
+                            startLine,
+                            startCol,
+                        );
                     }
                     return String.fromCodePoint(cp);
                 }
-                if (pos + 4 <= source.length && /^[0-9a-fA-F]{4}$/.test(source.slice(pos, pos + 4))) {
+                if (
+                    pos + 4 <= source.length &&
+                    /^[0-9a-fA-F]{4}$/.test(source.slice(pos, pos + 4))
+                ) {
                     const hex = advance() + advance() + advance() + advance();
                     return String.fromCharCode(parseInt(hex, 16));
                 }
-                throw new LexerError("Invalid unicode escape sequence", startLine, startCol);
+                throw new LexerError(
+                    "Invalid unicode escape sequence",
+                    startLine,
+                    startCol,
+                );
             }
             default:
                 return esc;
@@ -642,7 +816,11 @@ export function tokenize(source) {
             const ch = peek();
 
             if (ch === "\n" || ch === "\r") {
-                throw new LexerError("Newline not allowed inside string literal", startLine, startCol);
+                throw new LexerError(
+                    "Newline not allowed inside string literal",
+                    startLine,
+                    startCol,
+                );
             }
 
             if (ch === "\\") {
@@ -653,7 +831,11 @@ export function tokenize(source) {
         }
 
         if (pos >= source.length) {
-            throw new LexerError("Unterminated string literal", startLine, startCol);
+            throw new LexerError(
+                "Unterminated string literal",
+                startLine,
+                startCol,
+            );
         }
 
         advance(); // closing quote
@@ -680,7 +862,9 @@ export function tokenize(source) {
                     templateBraceDepths.pop();
                 }
                 return {
-                    type: isHead ? TokenType.TEMPLATE_NO_SUB : TokenType.TEMPLATE_TAIL,
+                    type: isHead
+                        ? TokenType.TEMPLATE_NO_SUB
+                        : TokenType.TEMPLATE_TAIL,
                     value,
                     line: startLine,
                     col: startCol,
@@ -694,7 +878,9 @@ export function tokenize(source) {
                     templateBraceDepths.push(0);
                 }
                 return {
-                    type: isHead ? TokenType.TEMPLATE_HEAD : TokenType.TEMPLATE_MIDDLE,
+                    type: isHead
+                        ? TokenType.TEMPLATE_HEAD
+                        : TokenType.TEMPLATE_MIDDLE,
                     value,
                     line: startLine,
                     col: startCol,
@@ -714,7 +900,11 @@ export function tokenize(source) {
             }
         }
 
-        throw new LexerError("Unterminated template literal", startLine, startCol);
+        throw new LexerError(
+            "Unterminated template literal",
+            startLine,
+            startCol,
+        );
     }
 
     function readIdentUnicodeEscape(startLine, startCol) {
@@ -727,20 +917,35 @@ export function tokenize(source) {
                 hex += advance();
             }
             if (peek() !== "}" || !/^[0-9a-fA-F]+$/.test(hex)) {
-                throw new LexerError("Invalid unicode escape sequence in identifier", startLine, startCol);
+                throw new LexerError(
+                    "Invalid unicode escape sequence in identifier",
+                    startLine,
+                    startCol,
+                );
             }
             advance(); // "}"
             const cp = parseInt(hex, 16);
             if (cp > 0x10ffff) {
-                throw new LexerError("Unicode code point out of range", startLine, startCol);
+                throw new LexerError(
+                    "Unicode code point out of range",
+                    startLine,
+                    startCol,
+                );
             }
             return String.fromCodePoint(cp);
         }
-        if (pos + 4 <= source.length && /^[0-9a-fA-F]{4}$/.test(source.slice(pos, pos + 4))) {
+        if (
+            pos + 4 <= source.length &&
+            /^[0-9a-fA-F]{4}$/.test(source.slice(pos, pos + 4))
+        ) {
             const hex = advance() + advance() + advance() + advance();
             return String.fromCharCode(parseInt(hex, 16));
         }
-        throw new LexerError("Invalid unicode escape sequence in identifier", startLine, startCol);
+        throw new LexerError(
+            "Invalid unicode escape sequence in identifier",
+            startLine,
+            startCol,
+        );
     }
 
     function readIdentifierOrKeyword() {
@@ -756,8 +961,16 @@ export function tokenize(source) {
             } else if (cp === "\\" && peek(1) === "u") {
                 hasEscape = true;
                 const decoded = readIdentUnicodeEscape(startLine, startCol);
-                if (raw.length === 0 ? !isIdentStart(decoded) : !isIdentPart(decoded)) {
-                    throw new LexerError(`Invalid unicode escape character '${decoded}' in identifier`, startLine, startCol);
+                if (
+                    raw.length === 0
+                        ? !isIdentStart(decoded)
+                        : !isIdentPart(decoded)
+                ) {
+                    throw new LexerError(
+                        `Invalid unicode escape character '${decoded}' in identifier`,
+                        startLine,
+                        startCol,
+                    );
                 }
                 raw += decoded;
             } else {
@@ -813,7 +1026,7 @@ export function tokenize(source) {
         }
 
         // Strings
-        if (ch === "\"" || ch === "'") {
+        if (ch === '"' || ch === "'") {
             tokens.push(readString());
             continue;
         }
@@ -837,7 +1050,11 @@ export function tokenize(source) {
         }
 
         // Private identifiers: #name (including unicode escapes like #\u2118)
-        if (ch === "#" && (isIdentStart(peekCodePoint(1)) || (peek(1) === "\\" && peek(2) === "u"))) {
+        if (
+            ch === "#" &&
+            (isIdentStart(peekCodePoint(1)) ||
+                (peek(1) === "\\" && peek(2) === "u"))
+        ) {
             advance(); // "#"
             let raw = "#";
             let isFirst = true;
@@ -848,8 +1065,14 @@ export function tokenize(source) {
                     isFirst = false;
                 } else if (cp === "\\" && peek(1) === "u") {
                     const decoded = readIdentUnicodeEscape(startLine, startCol);
-                    if (isFirst ? !isIdentStart(decoded) : !isIdentPart(decoded)) {
-                        throw new LexerError(`Invalid unicode escape character '${decoded}' in private identifier`, startLine, startCol);
+                    if (
+                        isFirst ? !isIdentStart(decoded) : !isIdentPart(decoded)
+                    ) {
+                        throw new LexerError(
+                            `Invalid unicode escape character '${decoded}' in private identifier`,
+                            startLine,
+                            startCol,
+                        );
                     }
                     raw += decoded;
                     isFirst = false;
@@ -857,7 +1080,12 @@ export function tokenize(source) {
                     break;
                 }
             }
-            tokens.push({ type: TokenType.HASH_IDENT, value: raw, line: startLine, col: startCol });
+            tokens.push({
+                type: TokenType.HASH_IDENT,
+                value: raw,
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
 
@@ -868,101 +1096,232 @@ export function tokenize(source) {
         }
 
         // Multi-character operators (longest match first)
-        if (ch === ">" && peek(1) === ">" && peek(2) === ">" && peek(3) === "=") {
-            advance(); advance(); advance(); advance();
-            tokens.push({ type: TokenType.UNSIGNED_RSHIFT_ASSIGN, value: ">>>=", line: startLine, col: startCol });
+        if (
+            ch === ">" &&
+            peek(1) === ">" &&
+            peek(2) === ">" &&
+            peek(3) === "="
+        ) {
+            advance();
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.UNSIGNED_RSHIFT_ASSIGN,
+                value: ">>>=",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === ">" && peek(1) === ">" && peek(2) === ">") {
-            advance(); advance(); advance();
-            tokens.push({ type: TokenType.UNSIGNED_RSHIFT, value: ">>>", line: startLine, col: startCol });
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.UNSIGNED_RSHIFT,
+                value: ">>>",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "<" && peek(1) === "<" && peek(2) === "=") {
-            advance(); advance(); advance();
-            tokens.push({ type: TokenType.LSHIFT_ASSIGN, value: "<<=", line: startLine, col: startCol });
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.LSHIFT_ASSIGN,
+                value: "<<=",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === ">" && peek(1) === ">" && peek(2) === "=") {
-            advance(); advance(); advance();
-            tokens.push({ type: TokenType.RSHIFT_ASSIGN, value: ">>=", line: startLine, col: startCol });
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.RSHIFT_ASSIGN,
+                value: ">>=",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "." && peek(1) === "." && peek(2) === ".") {
-            advance(); advance(); advance();
-            tokens.push({ type: TokenType.DOT_DOT_DOT, value: "...", line: startLine, col: startCol });
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.DOT_DOT_DOT,
+                value: "...",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "?" && peek(1) === "?" && peek(2) === "=") {
-            advance(); advance(); advance();
-            tokens.push({ type: TokenType.QUESTION_QUESTION_ASSIGN, value: "??=", line: startLine, col: startCol });
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.QUESTION_QUESTION_ASSIGN,
+                value: "??=",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "&" && peek(1) === "&" && peek(2) === "=") {
-            advance(); advance(); advance();
-            tokens.push({ type: TokenType.AND_ASSIGN, value: "&&=", line: startLine, col: startCol });
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.AND_ASSIGN,
+                value: "&&=",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "|" && peek(1) === "|" && peek(2) === "=") {
-            advance(); advance(); advance();
-            tokens.push({ type: TokenType.OR_ASSIGN, value: "||=", line: startLine, col: startCol });
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.OR_ASSIGN,
+                value: "||=",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "*" && peek(1) === "*" && peek(2) === "=") {
-            advance(); advance(); advance();
-            tokens.push({ type: TokenType.STAR_STAR_ASSIGN, value: "**=", line: startLine, col: startCol });
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.STAR_STAR_ASSIGN,
+                value: "**=",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "?" && peek(1) === "." && !isDigit(peek(2))) {
-            advance(); advance();
-            tokens.push({ type: TokenType.QUESTION_DOT, value: "?.", line: startLine, col: startCol });
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.QUESTION_DOT,
+                value: "?.",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "=" && peek(1) === "=" && peek(2) === "=") {
-            advance(); advance(); advance();
-            tokens.push({ type: TokenType.STRICT_EQ, value: "===", line: startLine, col: startCol });
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.STRICT_EQ,
+                value: "===",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "!" && peek(1) === "=" && peek(2) === "=") {
-            advance(); advance(); advance();
-            tokens.push({ type: TokenType.STRICT_NEQ, value: "!==", line: startLine, col: startCol });
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.STRICT_NEQ,
+                value: "!==",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "=" && peek(1) === "=") {
-            advance(); advance();
-            tokens.push({ type: TokenType.EQ, value: "==", line: startLine, col: startCol });
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.EQ,
+                value: "==",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "!" && peek(1) === "=") {
-            advance(); advance();
-            tokens.push({ type: TokenType.NEQ, value: "!=", line: startLine, col: startCol });
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.NEQ,
+                value: "!=",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "<" && peek(1) === "=") {
-            advance(); advance();
-            tokens.push({ type: TokenType.LTE, value: "<=", line: startLine, col: startCol });
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.LTE,
+                value: "<=",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === ">" && peek(1) === "=") {
-            advance(); advance();
-            tokens.push({ type: TokenType.GTE, value: ">=", line: startLine, col: startCol });
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.GTE,
+                value: ">=",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "&" && peek(1) === "&") {
-            advance(); advance();
-            tokens.push({ type: TokenType.AND, value: "&&", line: startLine, col: startCol });
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.AND,
+                value: "&&",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         if (ch === "|" && peek(1) === "|") {
-            advance(); advance();
-            tokens.push({ type: TokenType.OR, value: "||", line: startLine, col: startCol });
+            advance();
+            advance();
+            tokens.push({
+                type: TokenType.OR,
+                value: "||",
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
         const twoChar = ch + peek(1);
         const twoType = TWO_CHAR_TOKENS[twoChar];
         if (twoType) {
-            advance(); advance();
-            tokens.push({ type: twoType, value: twoChar, line: startLine, col: startCol });
+            advance();
+            advance();
+            tokens.push({
+                type: twoType,
+                value: twoChar,
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
 
@@ -970,11 +1329,20 @@ export function tokenize(source) {
         const singleType = SINGLE_CHAR_TOKENS[ch];
         if (singleType) {
             advance();
-            tokens.push({ type: singleType, value: ch, line: startLine, col: startCol });
+            tokens.push({
+                type: singleType,
+                value: ch,
+                line: startLine,
+                col: startCol,
+            });
             continue;
         }
 
-        throw new LexerError(`Unexpected character '${ch}'`, startLine, startCol);
+        throw new LexerError(
+            `Unexpected character '${ch}'`,
+            startLine,
+            startCol,
+        );
     }
 
     tokens.push({ type: TokenType.EOF, value: null, line, col });

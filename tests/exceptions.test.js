@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { compareWithNode, compileAndRun, hasToolchain } from "./helpers.js";
 
 describe("exceptions", () => {
-    test("try/catch/finally, stack unwinding, rethrow, and return-from-try", { skip: !hasToolchain }, () => {
+    test("try/catch/finally, stack unwinding, rethrow, and return-from-try", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             function level2(x) {
                 if (x < 0) {
@@ -56,7 +58,9 @@ describe("exceptions", () => {
         `);
     });
 
-    test("uncaught exception exits non-zero and prints to stderr", { skip: !hasToolchain }, () => {
+    test("uncaught exception exits non-zero and prints to stderr", {
+        skip: !hasToolchain,
+    }, () => {
         const res = compileAndRun('throw new Error("fatal crash");');
         assert.notEqual(res.status, 0);
         assert.match(res.stderr, /Error: fatal crash/);

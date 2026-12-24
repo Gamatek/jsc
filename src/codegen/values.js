@@ -19,8 +19,16 @@ import {
 
 export function createValueHelpers(fn) {
     const {
-        emit, emitLabel, emitAlloca, freshTemp, freshLabel, freshName, internString,
-        emitLoadArrayLen, emitLoadArrayData, emitUncheckedElemPtr,
+        emit,
+        emitLabel,
+        emitAlloca,
+        freshTemp,
+        freshLabel,
+        freshName,
+        internString,
+        emitLoadArrayLen,
+        emitLoadArrayData,
+        emitUncheckedElemPtr,
     } = fn;
 
     function emitCoerceValue(val, fromType, toType) {
@@ -44,7 +52,9 @@ export function createValueHelpers(fn) {
         const t1 = freshTemp("opt");
         const t2 = freshTemp("opt");
         emit(`${t1} = insertvalue ${llvmType} zeroinitializer, i8 1, 0`);
-        emit(`${t2} = insertvalue ${llvmType} ${t1}, ${toLlvmType(fromType)} ${val}, 1`);
+        emit(
+            `${t2} = insertvalue ${llvmType} ${t1}, ${toLlvmType(fromType)} ${val}, 1`,
+        );
         return t2;
     }
 
@@ -66,7 +76,9 @@ export function createValueHelpers(fn) {
             return;
         }
         if (type === PrimitiveType.UNDEFINED) {
-            emit(`call void @js_print_string(ptr ${internString("undefined")})`);
+            emit(
+                `call void @js_print_string(ptr ${internString("undefined")})`,
+            );
             return;
         }
         if (isNullableType(type)) {
@@ -80,7 +92,9 @@ export function createValueHelpers(fn) {
             const doneLabel = freshLabel("opt_done");
 
             emit(`${isNull} = icmp eq i8 ${tag}, 0`);
-            emit(`br i1 ${isNull}, label %${nullLabel}, label %${notNullLabel}`);
+            emit(
+                `br i1 ${isNull}, label %${nullLabel}, label %${notNullLabel}`,
+            );
 
             emitLabel(nullLabel);
             emit(`call void @js_print_string(ptr ${internString("null")})`);
@@ -91,13 +105,17 @@ export function createValueHelpers(fn) {
             emit(`br i1 ${isUndef}, label %${undefLabel}, label %${someLabel}`);
 
             emitLabel(undefLabel);
-            emit(`call void @js_print_string(ptr ${internString("undefined")})`);
+            emit(
+                `call void @js_print_string(ptr ${internString("undefined")})`,
+            );
             emit(`br label %${doneLabel}`);
 
             emitLabel(someLabel);
             if (type.inner !== PrimitiveType.VOID) {
                 const innerVal = freshTemp("opt_val");
-                emit(`${innerVal} = extractvalue ${toLlvmType(type)} ${val}, 1`);
+                emit(
+                    `${innerVal} = extractvalue ${toLlvmType(type)} ${val}, 1`,
+                );
                 emitPrintValue(innerVal, type.inner, inArray);
             }
             emit(`br label %${doneLabel}`);
@@ -107,9 +125,13 @@ export function createValueHelpers(fn) {
         }
         if (isClassType(type)) {
             const layout = getClassLayout(type.classInfo);
-            const keys = layout.insertionOrderKeys.filter((k) => !k.startsWith("#"));
+            const keys = layout.insertionOrderKeys.filter(
+                (k) => !k.startsWith("#"),
+            );
             const clsLabel = type.classInfo.displayName ?? type.classInfo.name;
-            emit(`call void @js_print_string(ptr ${internString(`${clsLabel} `)})`);
+            emit(
+                `call void @js_print_string(ptr ${internString(`${clsLabel} `)})`,
+            );
             if (keys.length === 0) {
                 emit(`call void @js_print_string(ptr ${internString("{}")})`);
                 return;
@@ -117,15 +139,23 @@ export function createValueHelpers(fn) {
             emit(`call void @js_print_string(ptr ${internString("{ ")})`);
             for (let i = 0; i < keys.length; i++) {
                 if (i > 0) {
-                    emit(`call void @js_print_string(ptr ${internString(", ")})`);
+                    emit(
+                        `call void @js_print_string(ptr ${internString(", ")})`,
+                    );
                 }
                 const key = keys[i];
                 const info = layout.fieldMap.get(key);
-                emit(`call void @js_print_string(ptr ${internString(`${key}: `)})`);
+                emit(
+                    `call void @js_print_string(ptr ${internString(`${key}: `)})`,
+                );
                 const fptr = freshTemp("cfptr");
                 const fval = freshTemp("cfval");
-                emit(`${fptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`);
-                emit(`${fval} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
+                emit(
+                    `${fptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`,
+                );
+                emit(
+                    `${fval} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`,
+                );
                 emitPrintValue(fval, info.type, true);
             }
             emit(`call void @js_print_string(ptr ${internString(" }")})`);
@@ -142,15 +172,23 @@ export function createValueHelpers(fn) {
             emit(`call void @js_print_string(ptr ${internString("{ ")})`);
             for (let i = 0; i < keys.length; i++) {
                 if (i > 0) {
-                    emit(`call void @js_print_string(ptr ${internString(", ")})`);
+                    emit(
+                        `call void @js_print_string(ptr ${internString(", ")})`,
+                    );
                 }
                 const key = keys[i];
                 const info = layout.fieldMap.get(key);
-                emit(`call void @js_print_string(ptr ${internString(`${key}: `)})`);
+                emit(
+                    `call void @js_print_string(ptr ${internString(`${key}: `)})`,
+                );
                 const fptr = freshTemp("ofptr");
                 const fval = freshTemp("ofval");
-                emit(`${fptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`);
-                emit(`${fval} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
+                emit(
+                    `${fptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`,
+                );
+                emit(
+                    `${fval} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`,
+                );
                 emitPrintValue(fval, info.type, true);
             }
             emit(`call void @js_print_string(ptr ${internString(" }")})`);
@@ -165,12 +203,19 @@ export function createValueHelpers(fn) {
             }
             emit(`call void @js_print_string(ptr ${internString("[ ")})`);
             for (let i = 0; i < layout.fields.length; i++) {
-                if (i > 0) emit(`call void @js_print_string(ptr ${internString(", ")})`);
+                if (i > 0)
+                    emit(
+                        `call void @js_print_string(ptr ${internString(", ")})`,
+                    );
                 const info = layout.fields[i];
                 const eptr = freshTemp("tfptr");
                 const evalTmp = freshTemp("tfval");
-                emit(`${eptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`);
-                emit(`${evalTmp} = load ${info.llvmType}, ptr ${eptr}, align ${info.align}`);
+                emit(
+                    `${eptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`,
+                );
+                emit(
+                    `${evalTmp} = load ${info.llvmType}, ptr ${eptr}, align ${info.align}`,
+                );
                 emitPrintValue(evalTmp, info.type, true);
             }
             emit(`call void @js_print_string(ptr ${internString(" ]")})`);
@@ -190,7 +235,9 @@ export function createValueHelpers(fn) {
             const itemLabel = freshLabel("arr_print_item");
             const doneLabel = freshLabel("arr_print_done");
 
-            emit(`br i1 ${isEmpty}, label %${emptyLabel}, label %${nonEmptyLabel}`);
+            emit(
+                `br i1 ${isEmpty}, label %${emptyLabel}, label %${nonEmptyLabel}`,
+            );
 
             emitLabel(emptyLabel);
             emit(`call void @js_print_string(ptr ${internString("[]")})`);
@@ -223,7 +270,9 @@ export function createValueHelpers(fn) {
             const elemPtr = emitUncheckedElemPtr(dataPtr, curIdx, type.elem);
             const elemVal = freshTemp("peval");
             const elemLlvm = toLlvmType(type.elem);
-            emit(`${elemVal} = load ${elemLlvm}, ptr ${elemPtr}, align ${alignOf(type.elem)}, !tbaa !4`);
+            emit(
+                `${elemVal} = load ${elemLlvm}, ptr ${elemPtr}, align ${alignOf(type.elem)}, !tbaa !4`,
+            );
             emitPrintValue(elemVal, type.elem, true);
 
             const nextIdx = freshTemp("pnext");
@@ -298,13 +347,18 @@ export function createValueHelpers(fn) {
             const isPresent = freshTemp("npres");
             const checkValLabel = freshLabel("neq_val");
             const doneLabel = freshLabel("neq_done");
-            const resPtr = emitAlloca(freshName("neq_res"), PrimitiveType.BOOLEAN);
+            const resPtr = emitAlloca(
+                freshName("neq_res"),
+                PrimitiveType.BOOLEAN,
+            );
             emit(`${sameTag} = icmp eq i8 ${ltag}, ${rtag}`);
             emit(`store i1 ${sameTag}, ptr ${resPtr}, align 1`);
             emit(`${isPresent} = icmp eq i8 ${ltag}, 1`);
             const bothPresent = freshTemp("nbp");
             emit(`${bothPresent} = and i1 ${sameTag}, ${isPresent}`);
-            emit(`br i1 ${bothPresent}, label %${checkValLabel}, label %${doneLabel}`);
+            emit(
+                `br i1 ${bothPresent}, label %${checkValLabel}, label %${doneLabel}`,
+            );
             emitLabel(checkValLabel);
             const lval = freshTemp("nlv");
             const rval = freshTemp("nrv");
@@ -318,7 +372,16 @@ export function createValueHelpers(fn) {
             emit(`${out} = load i1, ptr ${resPtr}, align 1`);
             return out;
         }
-        if (type === PrimitiveType.REGEXP || isArrayType(type) || isTupleType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) {
+        if (
+            type === PrimitiveType.REGEXP ||
+            isArrayType(type) ||
+            isTupleType(type) ||
+            isObjectType(type) ||
+            isClassType(type) ||
+            isMapType(type) ||
+            isSetType(type) ||
+            isPromiseType(type)
+        ) {
             const tmp = freshTemp();
             emit(`${tmp} = icmp eq ptr ${lhs}, ${rhs}`);
             return tmp;
@@ -346,13 +409,18 @@ export function createValueHelpers(fn) {
     function emitJsonStringify(val, type) {
         if (isNullableType(type)) {
             const tag = emitExtractTag(val, type);
-            const resPtr = emitAlloca(freshName("jopt_res"), PrimitiveType.STRING);
+            const resPtr = emitAlloca(
+                freshName("jopt_res"),
+                PrimitiveType.STRING,
+            );
             const presentLabel = freshLabel("jopt_some");
             const nullLabel = freshLabel("jopt_null");
             const doneLabel = freshLabel("jopt_done");
             const isPresent = freshTemp("jopt_p");
             emit(`${isPresent} = icmp eq i8 ${tag}, 1`);
-            emit(`br i1 ${isPresent}, label %${presentLabel}, label %${nullLabel}`);
+            emit(
+                `br i1 ${isPresent}, label %${presentLabel}, label %${nullLabel}`,
+            );
 
             emitLabel(nullLabel);
             emit(`store ptr ${internString("null")}, ptr ${resPtr}, align 8`);
@@ -361,11 +429,15 @@ export function createValueHelpers(fn) {
             emitLabel(presentLabel);
             if (type.inner !== PrimitiveType.VOID) {
                 const innerVal = freshTemp("jopt_v");
-                emit(`${innerVal} = extractvalue ${toLlvmType(type)} ${val}, 1`);
+                emit(
+                    `${innerVal} = extractvalue ${toLlvmType(type)} ${val}, 1`,
+                );
                 const innerStr = emitJsonStringify(innerVal, type.inner);
                 emit(`store ptr ${innerStr}, ptr ${resPtr}, align 8`);
             } else {
-                emit(`store ptr ${internString("null")}, ptr ${resPtr}, align 8`);
+                emit(
+                    `store ptr ${internString("null")}, ptr ${resPtr}, align 8`,
+                );
             }
             emit(`br label %${doneLabel}`);
 
@@ -393,22 +465,35 @@ export function createValueHelpers(fn) {
             const layout = getTupleLayout(type);
             const sb = freshTemp("jsb");
             emit(`${sb} = call ptr @js_sb_new(i64 64)`);
-            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("[")})`);
+            emit(
+                `call void @js_sb_append(ptr ${sb}, ptr ${internString("[")})`,
+            );
             for (let i = 0; i < layout.fields.length; i++) {
-                if (i > 0) emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString(",")})`);
+                if (i > 0)
+                    emit(
+                        `call void @js_sb_append(ptr ${sb}, ptr ${internString(",")})`,
+                    );
                 const info = layout.fields[i];
                 const eptr = freshTemp("jtfptr");
                 const evalTmp = freshTemp("jtfval");
-                emit(`${eptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`);
-                emit(`${evalTmp} = load ${info.llvmType}, ptr ${eptr}, align ${info.align}`);
+                emit(
+                    `${eptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`,
+                );
+                emit(
+                    `${evalTmp} = load ${info.llvmType}, ptr ${eptr}, align ${info.align}`,
+                );
                 if (info.type === PrimitiveType.NUMBER) {
-                    emit(`call void @js_sb_append_number(ptr ${sb}, double ${evalTmp}, i1 true)`);
+                    emit(
+                        `call void @js_sb_append_number(ptr ${sb}, double ${evalTmp}, i1 true)`,
+                    );
                 } else {
                     const itemJson = emitJsonStringify(evalTmp, info.type);
                     emit(`call void @js_sb_append(ptr ${sb}, ptr ${itemJson})`);
                 }
             }
-            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("]")})`);
+            emit(
+                `call void @js_sb_append(ptr ${sb}, ptr ${internString("]")})`,
+            );
             const res = freshTemp("jtup_out");
             emit(`${res} = call ptr @js_sb_finish(ptr ${sb})`);
             return res;
@@ -418,7 +503,9 @@ export function createValueHelpers(fn) {
             const dataPtr = emitLoadArrayData(val);
             const sb = freshTemp("jsb");
             emit(`${sb} = call ptr @js_sb_new(i64 64)`);
-            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("[")})`);
+            emit(
+                `call void @js_sb_append(ptr ${sb}, ptr ${internString("[")})`,
+            );
             const idxPtr = emitAlloca(freshName("jidx"), PrimitiveType.STRING);
             emit(`store i64 0, ptr ${idxPtr}, align 8`);
 
@@ -442,15 +529,21 @@ export function createValueHelpers(fn) {
             emit(`br i1 ${needSep}, label %${sepLabel}, label %${itemLabel}`);
 
             emitLabel(sepLabel);
-            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString(",")})`);
+            emit(
+                `call void @js_sb_append(ptr ${sb}, ptr ${internString(",")})`,
+            );
             emit(`br label %${itemLabel}`);
 
             emitLabel(itemLabel);
             const eptr = emitUncheckedElemPtr(dataPtr, curIdx, type.elem);
             const evalTmp = freshTemp("jeval");
-            emit(`${evalTmp} = load ${toLlvmType(type.elem)}, ptr ${eptr}, align ${alignOf(type.elem)}, !tbaa !4`);
+            emit(
+                `${evalTmp} = load ${toLlvmType(type.elem)}, ptr ${eptr}, align ${alignOf(type.elem)}, !tbaa !4`,
+            );
             if (type.elem === PrimitiveType.NUMBER) {
-                emit(`call void @js_sb_append_number(ptr ${sb}, double ${evalTmp}, i1 true)`);
+                emit(
+                    `call void @js_sb_append_number(ptr ${sb}, double ${evalTmp}, i1 true)`,
+                );
             } else {
                 const itemJson = emitJsonStringify(evalTmp, type.elem);
                 emit(`call void @js_sb_append(ptr ${sb}, ptr ${itemJson})`);
@@ -462,7 +555,9 @@ export function createValueHelpers(fn) {
             emit(`br label %${condLabel}`);
 
             emitLabel(doneLabel);
-            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("]")})`);
+            emit(
+                `call void @js_sb_append(ptr ${sb}, ptr ${internString("]")})`,
+            );
             const res = freshTemp("jarr_out");
             emit(`${res} = call ptr @js_sb_finish(ptr ${sb})`);
             return res;
@@ -474,26 +569,41 @@ export function createValueHelpers(fn) {
                 : [...type.fields.keys()];
             const sb = freshTemp("jsb");
             emit(`${sb} = call ptr @js_sb_new(i64 64)`);
-            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("{")})`);
+            emit(
+                `call void @js_sb_append(ptr ${sb}, ptr ${internString("{")})`,
+            );
             let emitted = 0;
             for (const key of keys) {
                 const info = layout.fieldMap.get(key);
                 if (isFnType(info.type)) continue;
-                const prefix = emitted > 0 ? `,${JSON.stringify(key)}:` : `${JSON.stringify(key)}:`;
-                emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString(prefix)})`);
+                const prefix =
+                    emitted > 0
+                        ? `,${JSON.stringify(key)}:`
+                        : `${JSON.stringify(key)}:`;
+                emit(
+                    `call void @js_sb_append(ptr ${sb}, ptr ${internString(prefix)})`,
+                );
                 const fptr = freshTemp("jfptr");
                 const fval = freshTemp("jfval");
-                emit(`${fptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`);
-                emit(`${fval} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
+                emit(
+                    `${fptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`,
+                );
+                emit(
+                    `${fval} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`,
+                );
                 if (info.type === PrimitiveType.NUMBER) {
-                    emit(`call void @js_sb_append_number(ptr ${sb}, double ${fval}, i1 true)`);
+                    emit(
+                        `call void @js_sb_append_number(ptr ${sb}, double ${fval}, i1 true)`,
+                    );
                 } else {
                     const valJson = emitJsonStringify(fval, info.type);
                     emit(`call void @js_sb_append(ptr ${sb}, ptr ${valJson})`);
                 }
                 emitted++;
             }
-            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("}")})`);
+            emit(
+                `call void @js_sb_append(ptr ${sb}, ptr ${internString("}")})`,
+            );
             const out = freshTemp("jobj_out");
             emit(`${out} = call ptr @js_sb_finish(ptr ${sb})`);
             return out;
@@ -517,7 +627,9 @@ export function createValueHelpers(fn) {
             const doneLabel = freshLabel("tostr_done");
 
             emit(`${isNull} = icmp eq i8 ${tag}, 0`);
-            emit(`br i1 ${isNull}, label %${nullLabel}, label %${notNullLabel}`);
+            emit(
+                `br i1 ${isNull}, label %${nullLabel}, label %${notNullLabel}`,
+            );
 
             emitLabel(nullLabel);
             emit(`store ptr ${internString("null")}, ptr ${resPtr}, align 8`);
@@ -528,17 +640,23 @@ export function createValueHelpers(fn) {
             emit(`br i1 ${isUndef}, label %${undefLabel}, label %${someLabel}`);
 
             emitLabel(undefLabel);
-            emit(`store ptr ${internString("undefined")}, ptr ${resPtr}, align 8`);
+            emit(
+                `store ptr ${internString("undefined")}, ptr ${resPtr}, align 8`,
+            );
             emit(`br label %${doneLabel}`);
 
             emitLabel(someLabel);
             if (type.inner !== PrimitiveType.VOID) {
                 const innerVal = freshTemp("tostr_iv");
-                emit(`${innerVal} = extractvalue ${toLlvmType(type)} ${val}, 1`);
+                emit(
+                    `${innerVal} = extractvalue ${toLlvmType(type)} ${val}, 1`,
+                );
                 const innerStr = emitToString(innerVal, type.inner);
                 emit(`store ptr ${innerStr}, ptr ${resPtr}, align 8`);
             } else {
-                emit(`store ptr ${internString("undefined")}, ptr ${resPtr}, align 8`);
+                emit(
+                    `store ptr ${internString("undefined")}, ptr ${resPtr}, align 8`,
+                );
             }
             emit(`br label %${doneLabel}`);
 
@@ -564,7 +682,9 @@ export function createValueHelpers(fn) {
             emit(`${tmp} = call ptr @js_bool_to_string(i1 ${val})`);
             return tmp;
         }
-        throw new Error(`Cannot convert type '${JSON.stringify(type)}' to string`);
+        throw new Error(
+            `Cannot convert type '${JSON.stringify(type)}' to string`,
+        );
     }
 
     function emitToInt32(val) {
@@ -594,7 +714,9 @@ export function createValueHelpers(fn) {
 
         emitLabel(doneLabel);
         const out = freshTemp("i32");
-        emit(`${out} = phi i32 [ ${fastVal}, %${fastLabel} ], [ ${slowVal}, %${slowLabel} ]`);
+        emit(
+            `${out} = phi i32 [ ${fastVal}, %${fastLabel} ], [ ${slowVal}, %${slowLabel} ]`,
+        );
         return out;
     }
 
@@ -658,18 +780,37 @@ export function createValueHelpers(fn) {
             emit(`${tmp} = xor i32 ${a}, -1`);
             return tmp;
         }
-        if (expr.type === "UnaryExpr" && expr.operator === "-" && expr.argument.type === "NumberLiteral") {
-            return String((-expr.argument.value) | 0);
+        if (
+            expr.type === "UnaryExpr" &&
+            expr.operator === "-" &&
+            expr.argument.type === "NumberLiteral"
+        ) {
+            return String(-expr.argument.value | 0);
         }
         if (expr.type === "BinaryExpr") {
             const op = expr.operator;
-            if (op === "|" && expr.right.type === "NumberLiteral" && (expr.right.value | 0) === 0) {
+            if (
+                op === "|" &&
+                expr.right.type === "NumberLiteral" &&
+                (expr.right.value | 0) === 0
+            ) {
                 return emitExprAsInt32(expr.left);
             }
-            if (op === "|" && expr.left.type === "NumberLiteral" && (expr.left.value | 0) === 0) {
+            if (
+                op === "|" &&
+                expr.left.type === "NumberLiteral" &&
+                (expr.left.value | 0) === 0
+            ) {
                 return emitExprAsInt32(expr.right);
             }
-            if (op === "&" || op === "|" || op === "^" || op === "<<" || op === ">>" || op === ">>>") {
+            if (
+                op === "&" ||
+                op === "|" ||
+                op === "^" ||
+                op === "<<" ||
+                op === ">>" ||
+                op === ">>>"
+            ) {
                 const li = emitExprAsInt32(expr.left);
                 const ri = emitExprAsInt32(expr.right);
                 return emitBitwiseBinaryI32(op, li, ri);

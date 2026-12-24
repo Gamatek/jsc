@@ -15,7 +15,7 @@ test("tokenizes a variable declaration and arithmetic expression", () => {
             [TokenType.NUMBER, 3.5],
             [TokenType.SEMICOLON, ";"],
             [TokenType.EOF, null],
-        ]
+        ],
     );
 });
 
@@ -38,7 +38,7 @@ test("handles comments, strings, and escape sequences", () => {
             [TokenType.RPAREN, ")"],
             [TokenType.SEMICOLON, ";"],
             [TokenType.EOF, null],
-        ]
+        ],
     );
 });
 
@@ -58,24 +58,28 @@ test("distinguishes =, ==, ===, !, !=, !==, <=, >=, &&, ||", () => {
             TokenType.AND,
             TokenType.OR,
             TokenType.EOF,
-        ]
+        ],
     );
 });
 
 test("throws LexerError with line and column on unknown character", () => {
     assert.throws(
         () => tokenize("let x = @;"),
-        (err) => err instanceof LexerError && err.line === 1 && err.col === 9
+        (err) => err instanceof LexerError && err.line === 1 && err.col === 9,
     );
 });
 
 test("throws LexerError on unterminated string literal", () => {
-    assert.throws(() => tokenize("let s = \"oops;"), LexerError);
+    assert.throws(() => tokenize('let s = "oops;'), LexerError);
 });
 
 test("supports Unicode identifiers and validates unicode escapes", () => {
-    const tokens = tokenize("const café = 1; let π = 3.14; let \u0061 = 2; let 𝐱 = 5;");
-    const idents = tokens.filter((t) => t.type === TokenType.IDENT).map((t) => t.value);
+    const tokens = tokenize(
+        "const café = 1; let π = 3.14; let \u0061 = 2; let 𝐱 = 5;",
+    );
+    const idents = tokens
+        .filter((t) => t.type === TokenType.IDENT)
+        .map((t) => t.value);
     assert.deepEqual(idents, ["café", "π", "a", "𝐱"]);
 
     assert.throws(() => tokenize("let \\u0020x = 1;"), LexerError);
@@ -84,7 +88,9 @@ test("supports Unicode identifiers and validates unicode escapes", () => {
 
 test("supports unicode escapes in private identifiers and validates numeric separators", () => {
     const tokens = tokenize("class C { #\\u2118 = 1; #x\\u0041 = 2; }");
-    const privs = tokens.filter((t) => t.type === TokenType.HASH_IDENT).map((t) => t.value);
+    const privs = tokens
+        .filter((t) => t.type === TokenType.HASH_IDENT)
+        .map((t) => t.value);
     assert.deepEqual(privs, ["#\u2118", "#xA"]);
 
     assert.throws(() => tokenize("const x = 1__2;"), LexerError);
@@ -93,9 +99,15 @@ test("supports unicode escapes in private identifiers and validates numeric sepa
 });
 
 test("supports Unicode 17.0.0 identifier start and continue code points", () => {
-    const tokens = tokenize("let \u088f = 1; let _\u1acf = 2; let \\u088f = 3; class C { #_\u1acf = 4; #\\u088f = 5; }");
-    const idents = tokens.filter((t) => t.type === TokenType.IDENT).map((t) => t.value);
-    const privs = tokens.filter((t) => t.type === TokenType.HASH_IDENT).map((t) => t.value);
+    const tokens = tokenize(
+        "let \u088f = 1; let _\u1acf = 2; let \\u088f = 3; class C { #_\u1acf = 4; #\\u088f = 5; }",
+    );
+    const idents = tokens
+        .filter((t) => t.type === TokenType.IDENT)
+        .map((t) => t.value);
+    const privs = tokens
+        .filter((t) => t.type === TokenType.HASH_IDENT)
+        .map((t) => t.value);
     assert.deepEqual(idents, ["\u088f", "_\u1acf", "\u088f", "C"]);
     assert.deepEqual(privs, ["#_\u1acf", "#\u088f"]);
 });

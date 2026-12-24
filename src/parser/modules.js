@@ -56,12 +56,22 @@ export function createModuleParsers(p) {
     function parseNamedImportList(namedImports) {
         expect(TokenType.LBRACE, "Expected '{' in import statement");
         while (!check(TokenType.RBRACE) && !isAtEnd()) {
-            const importedTok = expectExportName("Expected imported identifier");
+            const importedTok = expectExportName(
+                "Expected imported identifier",
+            );
             let local = importedTok.value;
             if (matchContextual("as")) {
-                local = expect(TokenType.IDENT, "Expected local alias after 'as'").value;
+                local = expect(
+                    TokenType.IDENT,
+                    "Expected local alias after 'as'",
+                ).value;
             }
-            namedImports.push({ imported: importedTok.value, local, line: importedTok.line, col: importedTok.col });
+            namedImports.push({
+                imported: importedTok.value,
+                local,
+                line: importedTok.line,
+                col: importedTok.col,
+            });
             if (!match(TokenType.COMMA)) break;
         }
         expect(TokenType.RBRACE, "Expected '}' after named imports");
@@ -90,14 +100,26 @@ export function createModuleParsers(p) {
         const namedImports = [];
 
         if (match(TokenType.STAR)) {
-            expectContextual("as", "Expected 'as' after '*' in import statement");
-            namespaceImport = expect(TokenType.IDENT, "Expected namespace identifier after 'as'").value;
+            expectContextual(
+                "as",
+                "Expected 'as' after '*' in import statement",
+            );
+            namespaceImport = expect(
+                TokenType.IDENT,
+                "Expected namespace identifier after 'as'",
+            ).value;
         } else if (check(TokenType.IDENT)) {
             defaultImport = advance().value;
             if (match(TokenType.COMMA)) {
                 if (match(TokenType.STAR)) {
-                    expectContextual("as", "Expected 'as' after '*' in import statement");
-                    namespaceImport = expect(TokenType.IDENT, "Expected namespace identifier after 'as'").value;
+                    expectContextual(
+                        "as",
+                        "Expected 'as' after '*' in import statement",
+                    );
+                    namespaceImport = expect(
+                        TokenType.IDENT,
+                        "Expected namespace identifier after 'as'",
+                    ).value;
                 } else {
                     parseNamedImportList(namedImports);
                 }
@@ -106,11 +128,18 @@ export function createModuleParsers(p) {
             parseNamedImportList(namedImports);
         } else {
             const bad = peek();
-            throw new ParseError("Expected import specifier", bad.line, bad.col);
+            throw new ParseError(
+                "Expected import specifier",
+                bad.line,
+                bad.col,
+            );
         }
 
         expectContextual("from", "Expected 'from' in import statement");
-        const srcTok = expect(TokenType.STRING, "Expected module path string after 'from'");
+        const srcTok = expect(
+            TokenType.STRING,
+            "Expected module path string after 'from'",
+        );
         consumeOptionalSemicolon();
 
         return {
@@ -136,7 +165,8 @@ export function createModuleParsers(p) {
                 if (check(TokenType.IDENT)) {
                     name = advance().value;
                 }
-                const { params, paramDefaults, restParam, prelude } = parseParamList();
+                const { params, paramDefaults, restParam, prelude } =
+                    parseParamList();
                 const body = prependPrelude(parseBlockStmt(), prelude);
                 return {
                     type: "ExportDecl",
@@ -163,7 +193,8 @@ export function createModuleParsers(p) {
                 if (check(TokenType.IDENT)) {
                     name = advance().value;
                 }
-                const { params, paramDefaults, restParam, prelude } = parseParamList();
+                const { params, paramDefaults, restParam, prelude } =
+                    parseParamList();
                 const body = prependPrelude(parseBlockStmt(), prelude);
                 return {
                     type: "ExportDecl",
@@ -210,10 +241,15 @@ export function createModuleParsers(p) {
         if (match(TokenType.STAR)) {
             let exportAllAs = null;
             if (matchContextual("as")) {
-                exportAllAs = expectExportName("Expected namespace name after 'as'").value;
+                exportAllAs = expectExportName(
+                    "Expected namespace name after 'as'",
+                ).value;
             }
             expectContextual("from", "Expected 'from' in export statement");
-            const srcTok = expect(TokenType.STRING, "Expected module path string after 'from'");
+            const srcTok = expect(
+                TokenType.STRING,
+                "Expected module path string after 'from'",
+            );
             consumeOptionalSemicolon();
             return {
                 type: "ExportDecl",
@@ -232,18 +268,30 @@ export function createModuleParsers(p) {
         if (match(TokenType.LBRACE)) {
             const specifiers = [];
             while (!check(TokenType.RBRACE) && !isAtEnd()) {
-                const localTok = expectExportName("Expected exported identifier");
+                const localTok = expectExportName(
+                    "Expected exported identifier",
+                );
                 let exported = localTok.value;
                 if (matchContextual("as")) {
-                    exported = expectExportName("Expected export alias after 'as'").value;
+                    exported = expectExportName(
+                        "Expected export alias after 'as'",
+                    ).value;
                 }
-                specifiers.push({ local: localTok.value, exported, line: localTok.line, col: localTok.col });
+                specifiers.push({
+                    local: localTok.value,
+                    exported,
+                    line: localTok.line,
+                    col: localTok.col,
+                });
                 if (!match(TokenType.COMMA)) break;
             }
             expect(TokenType.RBRACE, "Expected '}' after export list");
             let source = null;
             if (matchContextual("from")) {
-                source = expect(TokenType.STRING, "Expected module path string after 'from'").value;
+                source = expect(
+                    TokenType.STRING,
+                    "Expected module path string after 'from'",
+                ).value;
             }
             consumeOptionalSemicolon();
             return {
@@ -258,7 +306,11 @@ export function createModuleParsers(p) {
         }
 
         // export var/const/let/function/class
-        if (check(TokenType.VAR) || check(TokenType.LET) || check(TokenType.CONST)) {
+        if (
+            check(TokenType.VAR) ||
+            check(TokenType.LET) ||
+            check(TokenType.CONST)
+        ) {
             return {
                 type: "ExportDecl",
                 isDefault: false,
@@ -300,9 +352,17 @@ export function createModuleParsers(p) {
         }
 
         const bad = peek();
-        throw new ParseError("Expected declaration, '{', or 'default' after 'export'", bad.line, bad.col);
+        throw new ParseError(
+            "Expected declaration, '{', or 'default' after 'export'",
+            bad.line,
+            bad.col,
+        );
     }
 
-
-    return { parseImportDecl, parseExportDecl, expectContextual, matchContextual };
+    return {
+        parseImportDecl,
+        parseExportDecl,
+        expectContextual,
+        matchContextual,
+    };
 }

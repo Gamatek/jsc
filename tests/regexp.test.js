@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { compareWithNode, compileAndRun, hasToolchain } from "./helpers.js";
 
 describe("RegExp", () => {
-    test("literals, constructor, flags, properties, test, exec, and String integration", { skip: !hasToolchain }, () => {
+    test("literals, constructor, flags, properties, test, exec, and String integration", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const re = /foo(\\d+)/gi;
             console.log("meta:", re.source, re.flags, re.global, re.ignoreCase, re.multiline, re.sticky);
@@ -44,7 +46,9 @@ describe("RegExp", () => {
         `);
     });
 
-    test("handles invalid regex flags and syntax", { skip: !hasToolchain }, () => {
+    test("handles invalid regex flags and syntax", {
+        skip: !hasToolchain,
+    }, () => {
         assert.throws(() => compileAndRun("const r = /abc/gg;"));
         assert.throws(() => compileAndRun("const r = /abc/z;"));
         const res = compileAndRun('const r = new RegExp("[unclosed");');

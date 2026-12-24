@@ -10,16 +10,19 @@ describe("classes", () => {
 
     test("rejects accessing a non-existent field on an instance", () => {
         assert.throws(
-            () => analyzeSource(`
+            () =>
+                analyzeSource(`
                 class Box { constructor(v) { this.v = v; } }
                 const b = new Box(1);
                 console.log(b.missing);
             `),
-            SemanticError
+            SemanticError,
         );
     });
 
-    test("inheritance, super(), super.method(), defaults, and arrows capturing 'this'", { skip: !hasToolchain }, () => {
+    test("inheritance, super(), super.method(), defaults, and arrows capturing 'this'", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             class Animal {
                 constructor(name, energy = 10) {
@@ -70,18 +73,21 @@ describe("classes", () => {
 
     test("rejects accessing a #private field outside its class", () => {
         assert.throws(
-            () => analyzeSource(`
+            () =>
+                analyzeSource(`
                 class Vault {
                     #pin = 1234;
                 }
                 const v = new Vault();
                 console.log(v.#pin);
             `),
-            SemanticError
+            SemanticError,
         );
     });
 
-    test("static fields/methods, instance fields, #private members, and get/set", { skip: !hasToolchain }, () => {
+    test("static fields/methods, instance fields, #private members, and get/set", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             class Counter {
                 static totalCreated = 0;
@@ -128,7 +134,9 @@ describe("classes", () => {
         `);
     });
 
-    test("instanceof on classes, inheritance, polymorphism, nullables, and built-ins", { skip: !hasToolchain }, () => {
+    test("instanceof on classes, inheritance, polymorphism, nullables, and built-ins", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             class Animal {
                 constructor(name) { this.name = name; }
@@ -177,7 +185,9 @@ describe("classes", () => {
         `);
     });
 
-    test("class expressions (anonymous, named, extends, static, inline new)", { skip: !hasToolchain }, () => {
+    test("class expressions (anonymous, named, extends, static, inline new)", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const Point = class {
                 constructor(x, y) {
@@ -222,7 +232,9 @@ describe("classes", () => {
         `);
     });
 
-    test("static blocks, static get/set, static this, and string/keyword/computed member names", { skip: !hasToolchain }, () => {
+    test("static blocks, static get/set, static this, and string/keyword/computed member names", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             class Config {
                 static base = 10;
@@ -260,7 +272,9 @@ describe("classes", () => {
         `);
     });
 
-    test("duplicate getters, static/instance methods as values, and nested classes", { skip: !hasToolchain }, () => {
+    test("duplicate getters, static/instance methods as values, and nested classes", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             class Dup {
                 get val() { return "first"; }
@@ -287,7 +301,9 @@ describe("classes", () => {
         `);
     });
 
-    test("private field nullish assignment and contextual await class names", { skip: !hasToolchain }, () => {
+    test("private field nullish assignment and contextual await class names", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             class Holder {
                 #val = null;

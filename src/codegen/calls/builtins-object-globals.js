@@ -26,7 +26,14 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
         emitExpression,
         values,
     } = fn;
-    const { emitCoerceValue, emitExtractTag, emitEquals, emitKeyToBits, emitJsonStringify, emitToString } = values;
+    const {
+        emitCoerceValue,
+        emitExtractTag,
+        emitEquals,
+        emitKeyToBits,
+        emitJsonStringify,
+        emitToString,
+    } = values;
 
     if (expr.objectMethod) {
         const m = expr.objectMethod;
@@ -69,7 +76,10 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
                     emit(`${res} = icmp eq i8 ${aTag}, ${bTag}`);
                     return res;
                 }
-                const resPtr = emitAlloca(freshName("ois_r"), PrimitiveType.BOOLEAN);
+                const resPtr = emitAlloca(
+                    freshName("ois_r"),
+                    PrimitiveType.BOOLEAN,
+                );
                 const tagsEq = freshTemp("teq");
                 const bothPresent = freshTemp("bp");
                 const isOne = freshTemp("isone");
@@ -79,12 +89,32 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
                 emit(`store i1 ${tagsEq}, ptr ${resPtr}, align 1`);
                 emit(`${isOne} = icmp eq i8 ${aTag}, 1`);
                 emit(`${bothPresent} = and i1 ${tagsEq}, ${isOne}`);
-                emit(`br i1 ${bothPresent}, label %${cmpInner}, label %${doneLabel}`);
+                emit(
+                    `br i1 ${bothPresent}, label %${cmpInner}, label %${doneLabel}`,
+                );
 
                 emitLabel(cmpInner);
-                const av = isNullableType(aType) ? (() => { const t = freshTemp("oa"); emit(`${t} = extractvalue ${toLlvmType(aType)} ${aVal}, 1`); return t; })() : aVal;
-                const bv = isNullableType(bType) ? (() => { const t = freshTemp("ob"); emit(`${t} = extractvalue ${toLlvmType(bType)} ${bVal}, 1`); return t; })() : bVal;
-                const innerT = isNullableType(aType) ? aType.inner : bType.inner;
+                const av = isNullableType(aType)
+                    ? (() => {
+                          const t = freshTemp("oa");
+                          emit(
+                              `${t} = extractvalue ${toLlvmType(aType)} ${aVal}, 1`,
+                          );
+                          return t;
+                      })()
+                    : aVal;
+                const bv = isNullableType(bType)
+                    ? (() => {
+                          const t = freshTemp("ob");
+                          emit(
+                              `${t} = extractvalue ${toLlvmType(bType)} ${bVal}, 1`,
+                          );
+                          return t;
+                      })()
+                    : bVal;
+                const innerT = isNullableType(aType)
+                    ? aType.inner
+                    : bType.inner;
                 if (innerT !== PrimitiveType.VOID) {
                     const innerEq = emitSameValue(av, bv, innerT);
                     emit(`store i1 ${innerEq}, ptr ${resPtr}, align 1`);
@@ -107,10 +137,14 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
                 ? layout.insertionOrderKeys.filter((k) => !k.startsWith("#"))
                 : [...objType.fields.keys()];
             const arrPtr = freshTemp("okeys");
-            emit(`${arrPtr} = call ptr @js_array_new(i64 8, i64 ${Math.max(4, keys.length)})`);
+            emit(
+                `${arrPtr} = call ptr @js_array_new(i64 8, i64 ${Math.max(4, keys.length)})`,
+            );
             for (const k of keys) {
                 const slot = emitInlinePushSlot(arrPtr, PrimitiveType.STRING);
-                emit(`store ptr ${internString(k)}, ptr ${slot}, align 8, !tbaa !4`);
+                emit(
+                    `store ptr ${internString(k)}, ptr ${slot}, align 8, !tbaa !4`,
+                );
             }
             return arrPtr;
         }
@@ -126,16 +160,24 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
             const elemLlvm = toLlvmType(elemType);
             const elemAlign = alignOf(elemType);
             const arrPtr = freshTemp("ovals");
-            emit(`${arrPtr} = call ptr @js_array_new(i64 ${sizeOf(elemType)}, i64 ${Math.max(4, keys.length)})`);
+            emit(
+                `${arrPtr} = call ptr @js_array_new(i64 ${sizeOf(elemType)}, i64 ${Math.max(4, keys.length)})`,
+            );
             for (const k of keys) {
                 const info = layout.fieldMap.get(k);
                 const fptr = freshTemp("ofp");
                 const rawVal = freshTemp("ofv");
-                emit(`${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
-                emit(`${rawVal} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
+                emit(
+                    `${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+                );
+                emit(
+                    `${rawVal} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`,
+                );
                 const val = emitCoerceValue(rawVal, info.type, elemType);
                 const slot = emitInlinePushSlot(arrPtr, elemType);
-                emit(`store ${elemLlvm} ${val}, ptr ${slot}, align ${elemAlign}, !tbaa !4`);
+                emit(
+                    `store ${elemLlvm} ${val}, ptr ${slot}, align ${elemAlign}, !tbaa !4`,
+                );
             }
             return arrPtr;
         }
@@ -153,11 +195,15 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
             const needle = emitExpression(expr.args[1]);
             if (keys.length === 0) return "false";
             let acc = freshTemp("ho");
-            emit(`${acc} = call i1 @js_string_eq(ptr ${needle}, ptr ${internString(keys[0])})`);
+            emit(
+                `${acc} = call i1 @js_string_eq(ptr ${needle}, ptr ${internString(keys[0])})`,
+            );
             for (let i = 1; i < keys.length; i++) {
                 const eq = freshTemp("ho");
                 const next = freshTemp("ho");
-                emit(`${eq} = call i1 @js_string_eq(ptr ${needle}, ptr ${internString(keys[i])})`);
+                emit(
+                    `${eq} = call i1 @js_string_eq(ptr ${needle}, ptr ${internString(keys[i])})`,
+                );
                 emit(`${next} = or i1 ${acc}, ${eq}`);
                 acc = next;
             }
@@ -166,15 +212,18 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
 
         if (m === "assignClone" || m === "assignMutate") {
             const dstLayout = getStructLayout(expr.inferredType);
-            const dstPtr = m === "assignClone"
-                ? emitInlineAlloc(dstLayout.totalSize)
-                : emitExpression(expr.args[0]);
+            const dstPtr =
+                m === "assignClone"
+                    ? emitInlineAlloc(dstLayout.totalSize)
+                    : emitExpression(expr.args[0]);
             for (let i = 1; i < expr.args.length; i++) {
                 const srcPtr = emitExpression(expr.args[i]);
                 const srcType = expr.args[i].inferredType;
                 const srcLayout = getStructLayout(srcType);
                 const srcKeys = isClassType(srcType)
-                    ? srcLayout.insertionOrderKeys.filter((k) => !k.startsWith("#"))
+                    ? srcLayout.insertionOrderKeys.filter(
+                          (k) => !k.startsWith("#"),
+                      )
                     : [...srcType.fields.keys()];
                 for (const k of srcKeys) {
                     const sInfo = srcLayout.fieldMap.get(k);
@@ -182,11 +231,19 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
                     const sptr = freshTemp("as_sp");
                     const sval = freshTemp("as_sv");
                     const dptr = freshTemp("as_dp");
-                    emit(`${sptr} = getelementptr inbounds i8, ptr ${srcPtr}, i64 ${sInfo.offset}`);
-                    emit(`${sval} = load ${sInfo.llvmType}, ptr ${sptr}, align ${sInfo.align}`);
+                    emit(
+                        `${sptr} = getelementptr inbounds i8, ptr ${srcPtr}, i64 ${sInfo.offset}`,
+                    );
+                    emit(
+                        `${sval} = load ${sInfo.llvmType}, ptr ${sptr}, align ${sInfo.align}`,
+                    );
                     const cval = emitCoerceValue(sval, sInfo.type, dInfo.type);
-                    emit(`${dptr} = getelementptr inbounds i8, ptr ${dstPtr}, i64 ${dInfo.offset}`);
-                    emit(`store ${dInfo.llvmType} ${cval}, ptr ${dptr}, align ${dInfo.align}`);
+                    emit(
+                        `${dptr} = getelementptr inbounds i8, ptr ${dstPtr}, i64 ${dInfo.offset}`,
+                    );
+                    emit(
+                        `store ${dInfo.llvmType} ${cval}, ptr ${dptr}, align ${dInfo.align}`,
+                    );
                 }
             }
             return dstPtr;
@@ -218,21 +275,31 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
         }
         if (m === "delete") {
             const tmp = freshTemp("mdel");
-            emit(`${tmp} = call i1 @js_map_delete(ptr ${mapPtr}, i64 ${keyBits})`);
+            emit(
+                `${tmp} = call i1 @js_map_delete(ptr ${mapPtr}, i64 ${keyBits})`,
+            );
             return tmp;
         }
         if (m === "get") {
             const slot = freshTemp("mslot");
             const tmp = freshTemp("mval");
-            emit(`${slot} = call ptr @js_map_get_slot(ptr ${mapPtr}, i64 ${keyBits})`);
-            emit(`${tmp} = load ${toLlvmType(mapType.val)}, ptr ${slot}, align ${alignOf(mapType.val)}`);
+            emit(
+                `${slot} = call ptr @js_map_get_slot(ptr ${mapPtr}, i64 ${keyBits})`,
+            );
+            emit(
+                `${tmp} = load ${toLlvmType(mapType.val)}, ptr ${slot}, align ${alignOf(mapType.val)}`,
+            );
             return tmp;
         }
         if (m === "set") {
             const val = emitExpression(expr.args[1]);
             const slot = freshTemp("mslot");
-            emit(`${slot} = call ptr @js_map_set_slot(ptr ${mapPtr}, i64 ${keyBits})`);
-            emit(`store ${toLlvmType(mapType.val)} ${val}, ptr ${slot}, align ${alignOf(mapType.val)}`);
+            emit(
+                `${slot} = call ptr @js_map_set_slot(ptr ${mapPtr}, i64 ${keyBits})`,
+            );
+            emit(
+                `store ${toLlvmType(mapType.val)} ${val}, ptr ${slot}, align ${alignOf(mapType.val)}`,
+            );
             return mapPtr;
         }
     }
@@ -251,7 +318,9 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
 
         if (m === "add") {
             const ignored = freshTemp("sadd");
-            emit(`${ignored} = call ptr @js_map_set_slot(ptr ${setPtr}, i64 ${keyBits})`);
+            emit(
+                `${ignored} = call ptr @js_map_set_slot(ptr ${setPtr}, i64 ${keyBits})`,
+            );
             return setPtr;
         }
         if (m === "has") {
@@ -261,7 +330,9 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
         }
         if (m === "delete") {
             const tmp = freshTemp("sdel");
-            emit(`${tmp} = call i1 @js_map_delete(ptr ${setPtr}, i64 ${keyBits})`);
+            emit(
+                `${tmp} = call i1 @js_map_delete(ptr ${setPtr}, i64 ${keyBits})`,
+            );
             return tmp;
         }
     }
@@ -270,13 +341,16 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
         const b = expr.builtinGlobal;
         if (b === "setTimeout") {
             const cbVal = emitExpression(expr.args[0]);
-            const delay = expr.args.length === 2 ? emitExpression(expr.args[1]) : "0.0";
+            const delay =
+                expr.args.length === 2 ? emitExpression(expr.args[1]) : "0.0";
             const fnPtr = freshTemp("tfn");
             const envPtr = freshTemp("tenv");
             const idTmp = freshTemp("tid");
             emit(`${fnPtr} = extractvalue { ptr, ptr } ${cbVal}, 0`);
             emit(`${envPtr} = extractvalue { ptr, ptr } ${cbVal}, 1`);
-            emit(`${idTmp} = call double @js_set_timeout(ptr ${fnPtr}, ptr ${envPtr}, double ${delay})`);
+            emit(
+                `${idTmp} = call double @js_set_timeout(ptr ${fnPtr}, ptr ${envPtr}, double ${delay})`,
+            );
             return idTmp;
         }
         if (b === "clearTimeout") {
@@ -293,9 +367,12 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
         if (b === "parseInt") {
             const s = emitExpression(expr.args[0]);
             const hasRadix = expr.args.length === 2 ? "true" : "false";
-            const radix = expr.args.length === 2 ? emitExpression(expr.args[1]) : "0.0";
+            const radix =
+                expr.args.length === 2 ? emitExpression(expr.args[1]) : "0.0";
             const tmp = freshTemp("pi");
-            emit(`${tmp} = call double @js_parse_int(ptr ${s}, i1 ${hasRadix}, double ${radix})`);
+            emit(
+                `${tmp} = call double @js_parse_int(ptr ${s}, i1 ${hasRadix}, double ${radix})`,
+            );
             return tmp;
         }
         if (b === "parseFloat") {
@@ -323,7 +400,6 @@ export function emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget) {
             return tmp;
         }
     }
-
 
     return UNHANDLED;
 }

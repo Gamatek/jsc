@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { compareWithNode, compileAndRun, hasToolchain } from "./helpers.js";
 
 describe("BigInt", () => {
-    test("arbitrary-precision literals, arithmetic, bitwise, comparisons, typeof, and conversions", { skip: !hasToolchain }, () => {
+    test("arbitrary-precision literals, arithmetic, bitwise, comparisons, typeof, and conversions", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const a = 123456789012345678901234567890n;
             const b = 987654321098765432109876543210n;
@@ -24,7 +26,9 @@ describe("BigInt", () => {
         `);
     });
 
-    test("rejects invalid BigInt operations (unary +, mixing number, >>>, division by zero)", { skip: !hasToolchain }, () => {
+    test("rejects invalid BigInt operations (unary +, mixing number, >>>, division by zero)", {
+        skip: !hasToolchain,
+    }, () => {
         assert.throws(() => compileAndRun("const x = +1n;"));
         assert.throws(() => compileAndRun("const x = 1n + 2;"));
         assert.throws(() => compileAndRun("const x = 1n >>> 1n;"));

@@ -5,13 +5,30 @@ import { analyzeSource, compareWithNode, hasToolchain } from "./helpers.js";
 
 describe("arrays", () => {
     test("rejects heterogeneous array mutations and invalid tuple indexing", () => {
-        assert.throws(() => analyzeSource('let a = [1, 2]; a.push("two");'), SemanticError);
-        assert.throws(() => analyzeSource('const t = [1, "two"]; let i = 0; const x = t[i];'), SemanticError);
-        assert.throws(() => analyzeSource('const t = [1, "two"]; const x = t[2];'), SemanticError);
-        assert.throws(() => analyzeSource('const t = [1, "two"]; t[0] = "nope";'), SemanticError);
+        assert.throws(
+            () => analyzeSource('let a = [1, 2]; a.push("two");'),
+            SemanticError,
+        );
+        assert.throws(
+            () =>
+                analyzeSource(
+                    'const t = [1, "two"]; let i = 0; const x = t[i];',
+                ),
+            SemanticError,
+        );
+        assert.throws(
+            () => analyzeSource('const t = [1, "two"]; const x = t[2];'),
+            SemanticError,
+        );
+        assert.throws(
+            () => analyzeSource('const t = [1, "two"]; t[0] = "nope";'),
+            SemanticError,
+        );
     });
 
-    test("heterogeneous tuples (indexing, destructuring, mutation, JSON, console.log)", { skip: !hasToolchain }, () => {
+    test("heterogeneous tuples (indexing, destructuring, mutation, JSON, console.log)", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const H264_LEVEL_LIMITS = [
                 ["4.1", 8_192, 245_760],
@@ -36,7 +53,9 @@ describe("arrays", () => {
         `);
     });
 
-    test("literals, empty inference, indexing, push/pop/slice/reverse/join, and 2D matrices", { skip: !hasToolchain }, () => {
+    test("literals, empty inference, indexing, push/pop/slice/reverse/join, and 2D matrices", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const nums = [10, 20, 30];
             console.log(nums, nums.length, nums[0], nums[2]);
@@ -65,7 +84,9 @@ describe("arrays", () => {
         `);
     });
 
-    test("for...of, forEach, map, and filter with closures", { skip: !hasToolchain }, () => {
+    test("for...of, forEach, map, and filter with closures", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const items = [1, 2, 3, 4, 5, 6];
             let sum = 0;
@@ -94,7 +115,9 @@ describe("arrays", () => {
         `);
     });
 
-    test("shift, unshift, reduce, some, every, and sort", { skip: !hasToolchain }, () => {
+    test("shift, unshift, reduce, some, every, and sort", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const arr = [3, 4];
             console.log(arr.unshift(1, 2), arr);
@@ -125,7 +148,9 @@ describe("arrays", () => {
         `);
     });
 
-    test("destructuring (holes, rest) and spread", { skip: !hasToolchain }, () => {
+    test("destructuring (holes, rest) and spread", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             function makePair() {
                 console.log("evaluated once");
@@ -141,7 +166,9 @@ describe("arrays", () => {
         `);
     });
 
-    test("new Array(n), fill(null), concat, Array.isArray, and Array.from", { skip: !hasToolchain }, () => {
+    test("new Array(n), fill(null), concat, Array.isArray, and Array.from", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const a = new Array(4).fill(0);
             a[1] = 10;

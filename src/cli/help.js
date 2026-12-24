@@ -6,26 +6,33 @@ function formatOptionLabel(spec) {
     }
     const shortPart = spec.short ? `-${spec.short}` : "  ";
     const sep = spec.short && spec.long ? ", " : spec.long ? "  " : "";
-    const longPart = spec.long ? `${spec.long}${spec.kind === "count" ? "..." : ""}` : "";
+    const longPart = spec.long
+        ? `${spec.long}${spec.kind === "count" ? "..." : ""}`
+        : "";
     const argPart = spec.kind !== "opt" && spec.arg ? ` ${spec.arg}` : "";
     const plain = `${shortPart}${sep}${longPart}${argPart}`;
     return {
         plain,
-        styled: (c, d) => `${c(`${shortPart}${sep}${longPart}`)}${argPart ? d(argPart) : ""}`,
+        styled: (c, d) =>
+            `${c(`${shortPart}${sep}${longPart}`)}${argPart ? d(argPart) : ""}`,
     };
 }
 
 function renderOptions(specs, styler) {
     const labels = specs.map(formatOptionLabel);
     const width = Math.max(...labels.map((l) => l.plain.length));
-    return specs.map((spec, i) => {
-        const pad = " ".repeat(width - labels[i].plain.length + 3);
-        return `  ${labels[i].styled(styler.accent, styler.dim)}${pad}${spec.desc}`;
-    }).join("\n");
+    return specs
+        .map((spec, i) => {
+            const pad = " ".repeat(width - labels[i].plain.length + 3);
+            return `  ${labels[i].styled(styler.accent, styler.dim)}${pad}${spec.desc}`;
+        })
+        .join("\n");
 }
 
 function renderCommands(styler) {
-    const labels = COMMAND_SPECS.map((cmd) => (cmd.alias ? `${cmd.name}, ${cmd.alias}` : cmd.name));
+    const labels = COMMAND_SPECS.map((cmd) =>
+        cmd.alias ? `${cmd.name}, ${cmd.alias}` : cmd.name,
+    );
     const width = Math.max(...labels.map((l) => l.length));
     return COMMAND_SPECS.map((cmd, i) => {
         const pad = " ".repeat(width - labels[i].length + 4);
@@ -40,7 +47,7 @@ export function printHelp(styler, version, rawSubcommand = null) {
         const cmd = COMMAND_SPECS.find((item) => item.name === name);
         if (cmd) {
             const cmdOpts = OPTION_SPECS.filter(
-                (o) => o.global || (o.commands && o.commands.includes(name))
+                (o) => o.global || (o.commands && o.commands.includes(name)),
             );
             console.log(`${styler.jsBadge(" JSc ")} ${styler.bold(cmd.name)} ${styler.dim("-")} ${cmd.desc}
 

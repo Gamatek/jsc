@@ -1,9 +1,18 @@
 import { PrimitiveType } from "../analyzer.js";
 import { alignOf, sizeOf, toLlvmType } from "./layout.js";
-import { emitBuiltinMathAsync, MATH_ASYNC_UNHANDLED } from "./calls/builtins-math-async.js";
-import { emitBuiltinObjectGlobals, OBJECT_GLOBALS_UNHANDLED } from "./calls/builtins-object-globals.js";
+import {
+    emitBuiltinMathAsync,
+    MATH_ASYNC_UNHANDLED,
+} from "./calls/builtins-math-async.js";
+import {
+    emitBuiltinObjectGlobals,
+    OBJECT_GLOBALS_UNHANDLED,
+} from "./calls/builtins-object-globals.js";
 import { emitBuiltinStringCall } from "./calls/builtins-string.js";
-import { emitBuiltinArrayCall, ARRAY_UNHANDLED } from "./calls/builtins-array.js";
+import {
+    emitBuiltinArrayCall,
+    ARRAY_UNHANDLED,
+} from "./calls/builtins-array.js";
 
 export function emitCallExpr(fn, expr) {
     const {
@@ -25,7 +34,10 @@ export function emitCallExpr(fn, expr) {
     function emitCallbackTarget(cbNode) {
         if (cbNode.type === "FunctionExpr" && cbNode.fnInfo) {
             if (cbNode.fnInfo.captures.length === 0) {
-                return { fnTarget: `@${cbNode.fnInfo.llvmName}`, envPtr: "null" };
+                return {
+                    fnTarget: `@${cbNode.fnInfo.llvmName}`,
+                    envPtr: "null",
+                };
             }
             const cbVal = emitExpression(cbNode);
             const envPtr = freshTemp("cb_env");
@@ -53,7 +65,6 @@ export function emitCallExpr(fn, expr) {
         return { fnTarget: fnPtr, envPtr };
     }
 
-
     const mathAsyncRes = emitBuiltinMathAsync(fn, expr, emitCallbackTarget);
     if (mathAsyncRes !== MATH_ASYNC_UNHANDLED) return mathAsyncRes;
 
@@ -80,7 +91,11 @@ export function emitCallExpr(fn, expr) {
         for (let i = 0; i < allArgs.length; i++) {
             const rawVal = emitExpression(allArgs[i]);
             const targetType = ctor.paramTypes[i + 1];
-            const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+            const val = emitCoerceValue(
+                rawVal,
+                allArgs[i].inferredType,
+                targetType,
+            );
             argParts.push(`${toLlvmType(targetType)} ${val}`);
         }
         emit(`call void @${ctor.llvmName}(${argParts.join(", ")})`);
@@ -98,7 +113,11 @@ export function emitCallExpr(fn, expr) {
         for (let i = 0; i < allArgs.length; i++) {
             const rawVal = emitExpression(allArgs[i]);
             const targetType = mInfo.paramTypes[i + 1];
-            const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+            const val = emitCoerceValue(
+                rawVal,
+                allArgs[i].inferredType,
+                targetType,
+            );
             argParts.push(`${toLlvmType(targetType)} ${val}`);
         }
         const retLlvm = toLlvmType(mInfo.returnType);
@@ -107,7 +126,9 @@ export function emitCallExpr(fn, expr) {
             return null;
         }
         const tmp = freshTemp();
-        emit(`${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`);
+        emit(
+            `${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`,
+        );
         return tmp;
     }
 
@@ -118,7 +139,11 @@ export function emitCallExpr(fn, expr) {
         for (let i = 0; i < allArgs.length; i++) {
             const rawVal = emitExpression(allArgs[i]);
             const targetType = mInfo.paramTypes[i];
-            const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+            const val = emitCoerceValue(
+                rawVal,
+                allArgs[i].inferredType,
+                targetType,
+            );
             argParts.push(`${toLlvmType(targetType)} ${val}`);
         }
         const retLlvm = toLlvmType(mInfo.returnType);
@@ -127,7 +152,9 @@ export function emitCallExpr(fn, expr) {
             return null;
         }
         const tmp = freshTemp();
-        emit(`${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`);
+        emit(
+            `${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`,
+        );
         return tmp;
     }
 
@@ -139,7 +166,11 @@ export function emitCallExpr(fn, expr) {
         for (let i = 0; i < allArgs.length; i++) {
             const rawVal = emitExpression(allArgs[i]);
             const targetType = mInfo.paramTypes[i + 1];
-            const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+            const val = emitCoerceValue(
+                rawVal,
+                allArgs[i].inferredType,
+                targetType,
+            );
             argParts.push(`${toLlvmType(targetType)} ${val}`);
         }
         const retLlvm = toLlvmType(mInfo.returnType);
@@ -148,13 +179,21 @@ export function emitCallExpr(fn, expr) {
             return null;
         }
         const tmp = freshTemp();
-        emit(`${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`);
+        emit(
+            `${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`,
+        );
         return tmp;
     }
 
     if (expr.isBuiltinRegExp) {
-        const pat = expr.args.length >= 1 ? emitExpression(expr.args[0]) : internString("");
-        const fl = expr.args.length === 2 ? emitExpression(expr.args[1]) : internString("");
+        const pat =
+            expr.args.length >= 1
+                ? emitExpression(expr.args[0])
+                : internString("");
+        const fl =
+            expr.args.length === 2
+                ? emitExpression(expr.args[1])
+                : internString("");
         const tmp = freshTemp("re");
         emit(`${tmp} = call ptr @js_regexp_new(ptr ${pat}, ptr ${fl})`);
         return tmp;
@@ -212,7 +251,10 @@ export function emitCallExpr(fn, expr) {
         const argParts = [...initialParts];
         if (expr.packRestFromIndex !== undefined) {
             const fixedCount = expr.packRestFromIndex;
-            const fixedNodes = [...expr.args.slice(0, Math.min(expr.args.length, fixedCount)), ...(expr.defaultArgNodes ?? [])];
+            const fixedNodes = [
+                ...expr.args.slice(0, Math.min(expr.args.length, fixedCount)),
+                ...(expr.defaultArgNodes ?? []),
+            ];
             for (let i = 0; i < fixedNodes.length; i++) {
                 const val = emitExpression(fixedNodes[i]);
                 argParts.push(`${toLlvmType(paramTypes[i])} ${val}`);
@@ -223,15 +265,27 @@ export function emitCallExpr(fn, expr) {
             const elemLlvm = toLlvmType(elemType);
             const elemAlign = alignOf(elemType);
             const restArr = freshTemp("rest_arr");
-            emit(`${restArr} = call ptr @js_array_new_sized(i64 ${sizeOf(elemType)}, i64 ${restNodes.length})`);
+            emit(
+                `${restArr} = call ptr @js_array_new_sized(i64 ${sizeOf(elemType)}, i64 ${restNodes.length})`,
+            );
             if (restNodes.length > 0) {
                 const dataPtr = emitLoadArrayData(restArr);
                 for (let i = 0; i < restNodes.length; i++) {
                     const rn = restNodes[i];
                     const rawRv = emitExpression(rn);
-                    const rv = emitCoerceValue(rawRv, rn.inferredType, elemType);
-                    const slot = emitUncheckedElemPtr(dataPtr, String(i), elemType);
-                    emit(`store ${elemLlvm} ${rv}, ptr ${slot}, align ${elemAlign}, !tbaa !4`);
+                    const rv = emitCoerceValue(
+                        rawRv,
+                        rn.inferredType,
+                        elemType,
+                    );
+                    const slot = emitUncheckedElemPtr(
+                        dataPtr,
+                        String(i),
+                        elemType,
+                    );
+                    emit(
+                        `store ${elemLlvm} ${rv}, ptr ${slot}, align ${elemAlign}, !tbaa !4`,
+                    );
                 }
             }
             argParts.push(`ptr ${restArr}`);
@@ -241,7 +295,11 @@ export function emitCallExpr(fn, expr) {
         for (let i = 0; i < allArgs.length; i++) {
             const rawVal = emitExpression(allArgs[i]);
             const targetType = paramTypes[i];
-            const val = emitCoerceValue(rawVal, allArgs[i].inferredType, targetType);
+            const val = emitCoerceValue(
+                rawVal,
+                allArgs[i].inferredType,
+                targetType,
+            );
             argParts.push(`${toLlvmType(targetType)} ${val}`);
         }
         return argParts;
@@ -259,7 +317,9 @@ export function emitCallExpr(fn, expr) {
         }
 
         const tmp = freshTemp();
-        emit(`${tmp} = call ${retLlvmType} ${fnTarget}(${argParts.join(", ")})`);
+        emit(
+            `${tmp} = call ${retLlvmType} ${fnTarget}(${argParts.join(", ")})`,
+        );
         return tmp;
     }
 
@@ -267,7 +327,9 @@ export function emitCallExpr(fn, expr) {
     if (int64Fns?.has(fnInfo)) {
         const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
         const i64Args = allArgs.map((arg) => {
-            const v64 = canEmitExprAsI64(arg, true) ? tryEmitExprAsI64(arg, true) : null;
+            const v64 = canEmitExprAsI64(arg, true)
+                ? tryEmitExprAsI64(arg, true)
+                : null;
             if (v64 !== null) return `i64 ${v64}`;
             const vd = emitExpression(arg);
             const conv = freshTemp("argi64");
@@ -276,7 +338,9 @@ export function emitCallExpr(fn, expr) {
         });
         const rawI64 = freshTemp();
         const asDouble = freshTemp();
-        emit(`${rawI64} = call fastcc i64 @${fnInfo.llvmName}(${i64Args.join(", ")})`);
+        emit(
+            `${rawI64} = call fastcc i64 @${fnInfo.llvmName}(${i64Args.join(", ")})`,
+        );
         emit(`${asDouble} = sitofp i64 ${rawI64} to double`);
         return asDouble;
     }

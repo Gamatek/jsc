@@ -47,7 +47,6 @@ export function createStatementEmitter(ctx) {
     function emitStatement(stmt) {
         if (state.blockTerminated) return;
 
-
         switch (stmt.type) {
             case "EmptyStmt":
             case "DebuggerStmt":
@@ -58,10 +57,20 @@ export function createStatementEmitter(ctx) {
                 if (stmt.bindingSym) {
                     const classInfo = stmt.classInfo;
                     for (const sf of classInfo.staticFields.values()) {
-                        if (sf.initExpr && sf.type && sf.type !== PrimitiveType.VOID) {
+                        if (
+                            sf.initExpr &&
+                            sf.type &&
+                            sf.type !== PrimitiveType.VOID
+                        ) {
                             const rawVal = emitExpression(sf.initExpr);
-                            const val = emitCoerceValue(rawVal, sf.initExpr.inferredType, sf.type);
-                            emit(`store ${toLlvmType(sf.type)} ${val}, ptr @${sf.uniqueName}, align ${alignOf(sf.type)}`);
+                            const val = emitCoerceValue(
+                                rawVal,
+                                sf.initExpr.inferredType,
+                                sf.type,
+                            );
+                            emit(
+                                `store ${toLlvmType(sf.type)} ${val}, ptr @${sf.uniqueName}, align ${alignOf(sf.type)}`,
+                            );
                         }
                     }
                     for (const sb of classInfo.staticBlocks ?? []) {
@@ -107,7 +116,10 @@ export function createStatementEmitter(ctx) {
                 state.pendingLabels = [];
                 const endLabel = freshLabel("lbl_end");
                 for (const lbl of labels) {
-                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: null });
+                    labelTargets.set(lbl, {
+                        breakLabel: endLabel,
+                        continueLabel: null,
+                    });
                 }
                 emitStatement(stmt.body);
                 for (const lbl of labels) {
@@ -131,18 +143,34 @@ export function createStatementEmitter(ctx) {
                             emit(`store i32 ${init32}, ptr ${ptr}, align 4`);
                         } else {
                             const rawInit = emitExpression(stmt.init);
-                            const initVal = emitCoerceValue(rawInit, stmt.init.inferredType, sym.type);
-                            emit(`store ${llvmType} ${initVal}, ptr ${ptr}, align ${align}`);
+                            const initVal = emitCoerceValue(
+                                rawInit,
+                                stmt.init.inferredType,
+                                sym.type,
+                            );
+                            emit(
+                                `store ${llvmType} ${initVal}, ptr ${ptr}, align ${align}`,
+                            );
                         }
                     }
                     return;
                 }
 
-                if (isInt64Fn && !sym.isGlobal && !sym.isCaptured && sym.type === PrimitiveType.NUMBER) {
+                if (
+                    isInt64Fn &&
+                    !sym.isGlobal &&
+                    !sym.isCaptured &&
+                    sym.type === PrimitiveType.NUMBER
+                ) {
                     emitAllocaI64(sym.uniqueName);
                     i64Symbols.add(sym);
-                    const initI64 = stmt.init !== null ? tryEmitExprAsI64(stmt.init, true) : "0";
-                    emit(`store i64 ${initI64}, ptr %${sym.uniqueName}, align 8`);
+                    const initI64 =
+                        stmt.init !== null
+                            ? tryEmitExprAsI64(stmt.init, true)
+                            : "0";
+                    emit(
+                        `store i64 ${initI64}, ptr %${sym.uniqueName}, align 8`,
+                    );
                     return;
                 }
 
@@ -151,18 +179,38 @@ export function createStatementEmitter(ctx) {
                         emitAllocaI32(sym.uniqueName);
                     }
                     const ptr = emitSymPtr(sym);
-                    const init32 = stmt.init !== null ? values.emitExprAsInt32(stmt.init) : "0";
+                    const init32 =
+                        stmt.init !== null
+                            ? values.emitExprAsInt32(stmt.init)
+                            : "0";
                     emit(`store i32 ${init32}, ptr ${ptr}, align 4`);
                     return;
                 }
 
                 if (!sym.isGlobal && sym.isCaptured) {
-                    emitAlloca(`${sym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                    emitAlloca(
+                        `${sym.uniqueName}_cellslot`,
+                        PrimitiveType.STRING,
+                    );
                     const cell = emitInlineAlloc(sizeOf(sym.type));
-                    emit(`store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`);
-                    const rawInit = stmt.init !== null ? emitExpression(stmt.init) : zeroValueOf(sym.type);
-                    const initVal = stmt.init !== null ? emitCoerceValue(rawInit, stmt.init.inferredType, sym.type) : rawInit;
-                    emit(`store ${llvmType} ${initVal}, ptr ${cell}, align ${align}`);
+                    emit(
+                        `store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`,
+                    );
+                    const rawInit =
+                        stmt.init !== null
+                            ? emitExpression(stmt.init)
+                            : zeroValueOf(sym.type);
+                    const initVal =
+                        stmt.init !== null
+                            ? emitCoerceValue(
+                                  rawInit,
+                                  stmt.init.inferredType,
+                                  sym.type,
+                              )
+                            : rawInit;
+                    emit(
+                        `store ${llvmType} ${initVal}, ptr ${cell}, align ${align}`,
+                    );
                     return;
                 }
 
@@ -172,12 +220,20 @@ export function createStatementEmitter(ctx) {
 
                 if (stmt.init !== null) {
                     const rawInit = emitExpression(stmt.init);
-                    const initVal = emitCoerceValue(rawInit, stmt.init.inferredType, sym.type);
+                    const initVal = emitCoerceValue(
+                        rawInit,
+                        stmt.init.inferredType,
+                        sym.type,
+                    );
                     const ptr = emitSymPtr(sym);
-                    emit(`store ${llvmType} ${initVal}, ptr ${ptr}, align ${align}`);
+                    emit(
+                        `store ${llvmType} ${initVal}, ptr ${ptr}, align ${align}`,
+                    );
                 } else if (!sym.isGlobal) {
                     const ptr = emitSymPtr(sym);
-                    emit(`store ${llvmType} ${zeroValueOf(sym.type)}, ptr ${ptr}, align ${align}`);
+                    emit(
+                        `store ${llvmType} ${zeroValueOf(sym.type)}, ptr ${ptr}, align ${align}`,
+                    );
                 }
                 return;
             }
@@ -222,33 +278,55 @@ export function createStatementEmitter(ctx) {
                 const retState = stmt.tryRetState;
                 const useRetCells = retState !== null && retState.used;
                 const retType = useRetCells
-                    ? (retState.enclosingFn.isAsync ? retState.enclosingFn.innerReturnType : retState.enclosingFn.returnType)
+                    ? retState.enclosingFn.isAsync
+                        ? retState.enclosingFn.innerReturnType
+                        : retState.enclosingFn.returnType
                     : PrimitiveType.VOID;
                 const hasValRet = useRetCells && retType !== PrimitiveType.VOID;
 
                 if (useRetCells) {
-                    emitAlloca(`${retState.didReturnSym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                    emitAlloca(
+                        `${retState.didReturnSym.uniqueName}_cellslot`,
+                        PrimitiveType.STRING,
+                    );
                     const didCell = freshTemp("cell");
                     emit(`${didCell} = call ptr @js_alloc(i64 8)`);
-                    emit(`store ptr ${didCell}, ptr %${retState.didReturnSym.uniqueName}_cellslot, align 8`);
+                    emit(
+                        `store ptr ${didCell}, ptr %${retState.didReturnSym.uniqueName}_cellslot, align 8`,
+                    );
                     emit(`store i1 false, ptr ${didCell}, align 1`);
 
                     if (hasValRet) {
-                        emitAlloca(`${retState.retValSym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                        emitAlloca(
+                            `${retState.retValSym.uniqueName}_cellslot`,
+                            PrimitiveType.STRING,
+                        );
                         const valCell = freshTemp("cell");
-                        emit(`${valCell} = call ptr @js_alloc(i64 ${sizeOf(retType)})`);
-                        emit(`store ptr ${valCell}, ptr %${retState.retValSym.uniqueName}_cellslot, align 8`);
-                        emit(`store ${toLlvmType(retType)} ${zeroValueOf(retType)}, ptr ${valCell}, align ${alignOf(retType)}`);
+                        emit(
+                            `${valCell} = call ptr @js_alloc(i64 ${sizeOf(retType)})`,
+                        );
+                        emit(
+                            `store ptr ${valCell}, ptr %${retState.retValSym.uniqueName}_cellslot, align 8`,
+                        );
+                        emit(
+                            `store ${toLlvmType(retType)} ${zeroValueOf(retType)}, ptr ${valCell}, align ${alignOf(retType)}`,
+                        );
                     }
                 }
 
                 const tryEnv = emitBuildClosureEnv(stmt.tryFnInfo);
                 const threw = freshTemp("threw");
-                emit(`${threw} = call i1 @js_try_exec(ptr @${stmt.tryFnInfo.llvmName}, ptr ${tryEnv})`);
+                emit(
+                    `${threw} = call i1 @js_try_exec(ptr @${stmt.tryFnInfo.llvmName}, ptr ${tryEnv})`,
+                );
 
-                const pendingRethrowPtr = stmt.finalizer !== null
-                    ? emitAlloca(freshName("rethrow"), PrimitiveType.BOOLEAN)
-                    : null;
+                const pendingRethrowPtr =
+                    stmt.finalizer !== null
+                        ? emitAlloca(
+                              freshName("rethrow"),
+                              PrimitiveType.BOOLEAN,
+                          )
+                        : null;
                 if (pendingRethrowPtr !== null) {
                     emit(`store i1 false, ptr ${pendingRethrowPtr}, align 1`);
                 }
@@ -257,14 +335,20 @@ export function createStatementEmitter(ctx) {
                 const afterTryLabel = freshLabel("try_after");
 
                 if (stmt.handler !== null) {
-                    emit(`br i1 ${threw}, label %${catchLabel}, label %${afterTryLabel}`);
+                    emit(
+                        `br i1 ${threw}, label %${catchLabel}, label %${afterTryLabel}`,
+                    );
                     emitLabel(catchLabel);
 
                     if (stmt.catchFnInfo) {
                         const catchEnv = emitBuildClosureEnv(stmt.catchFnInfo);
                         const catchThrew = freshTemp("cthrew");
-                        emit(`${catchThrew} = call i1 @js_try_exec(ptr @${stmt.catchFnInfo.llvmName}, ptr ${catchEnv})`);
-                        emit(`store i1 ${catchThrew}, ptr ${pendingRethrowPtr}, align 1`);
+                        emit(
+                            `${catchThrew} = call i1 @js_try_exec(ptr @${stmt.catchFnInfo.llvmName}, ptr ${catchEnv})`,
+                        );
+                        emit(
+                            `store i1 ${catchThrew}, ptr ${pendingRethrowPtr}, align 1`,
+                        );
                         emit(`br label %${afterTryLabel}`);
                     } else {
                         if (stmt.catchParamSym) {
@@ -272,14 +356,23 @@ export function createStatementEmitter(ctx) {
                             const errPtr = freshTemp("caught");
                             emit(`${errPtr} = call ptr @js_get_exception()`);
                             if (sym.isCaptured) {
-                                emitAlloca(`${sym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                                emitAlloca(
+                                    `${sym.uniqueName}_cellslot`,
+                                    PrimitiveType.STRING,
+                                );
                                 const cell = freshTemp("cell");
                                 emit(`${cell} = call ptr @js_alloc(i64 8)`);
-                                emit(`store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`);
-                                emit(`store ptr ${errPtr}, ptr ${cell}, align 8`);
+                                emit(
+                                    `store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`,
+                                );
+                                emit(
+                                    `store ptr ${errPtr}, ptr ${cell}, align 8`,
+                                );
                             } else {
                                 emitAlloca(sym.uniqueName, sym.type);
-                                emit(`store ptr ${errPtr}, ptr %${sym.uniqueName}, align 8`);
+                                emit(
+                                    `store ptr ${errPtr}, ptr %${sym.uniqueName}, align 8`,
+                                );
                             }
                         }
                         emitHoistedNestedFns(stmt.handler.body);
@@ -292,7 +385,9 @@ export function createStatementEmitter(ctx) {
                         }
                     }
                 } else {
-                    emit(`store i1 ${threw}, ptr ${pendingRethrowPtr}, align 1`);
+                    emit(
+                        `store i1 ${threw}, ptr ${pendingRethrowPtr}, align 1`,
+                    );
                     emit(`br label %${afterTryLabel}`);
                 }
 
@@ -308,8 +403,12 @@ export function createStatementEmitter(ctx) {
                         const needRethrow = freshTemp("nrethrow");
                         const rethrowLabel = freshLabel("try_rethrow");
                         const contLabel = freshLabel("try_cont");
-                        emit(`${needRethrow} = load i1, ptr ${pendingRethrowPtr}, align 1`);
-                        emit(`br i1 ${needRethrow}, label %${rethrowLabel}, label %${contLabel}`);
+                        emit(
+                            `${needRethrow} = load i1, ptr ${pendingRethrowPtr}, align 1`,
+                        );
+                        emit(
+                            `br i1 ${needRethrow}, label %${rethrowLabel}, label %${contLabel}`,
+                        );
                         emitLabel(rethrowLabel);
                         emit("call void @js_rethrow()");
                         emit("unreachable");
@@ -323,7 +422,9 @@ export function createStatementEmitter(ctx) {
                     const doRetLabel = freshLabel("try_doret");
                     const doneLabel = freshLabel("try_done");
                     emit(`${didRet} = load i1, ptr ${didPtr}, align 1`);
-                    emit(`br i1 ${didRet}, label %${doRetLabel}, label %${doneLabel}`);
+                    emit(
+                        `br i1 ${didRet}, label %${doRetLabel}, label %${doneLabel}`,
+                    );
 
                     emitLabel(doRetLabel);
                     if (asyncPromisePtr !== null) {
@@ -331,16 +432,26 @@ export function createStatementEmitter(ctx) {
                             const valPtr = emitSymPtr(retState.retValSym);
                             const rv = freshTemp("trv");
                             const pslot = freshTemp("apslot");
-                            emit(`${rv} = load ${toLlvmType(retType)}, ptr ${valPtr}, align ${alignOf(retType)}`);
-                            emit(`${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`);
-                            emit(`store ${toLlvmType(retType)} ${rv}, ptr ${pslot}, align ${alignOf(retType)}`);
+                            emit(
+                                `${rv} = load ${toLlvmType(retType)}, ptr ${valPtr}, align ${alignOf(retType)}`,
+                            );
+                            emit(
+                                `${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`,
+                            );
+                            emit(
+                                `store ${toLlvmType(retType)} ${rv}, ptr ${pslot}, align ${alignOf(retType)}`,
+                            );
                         }
-                        emit(`call void @js_promise_notify_fulfilled(ptr ${asyncPromisePtr})`);
+                        emit(
+                            `call void @js_promise_notify_fulfilled(ptr ${asyncPromisePtr})`,
+                        );
                         emit("ret void");
                     } else if (hasValRet) {
                         const valPtr = emitSymPtr(retState.retValSym);
                         const rv = freshTemp("trv");
-                        emit(`${rv} = load ${toLlvmType(retType)}, ptr ${valPtr}, align ${alignOf(retType)}`);
+                        emit(
+                            `${rv} = load ${toLlvmType(retType)}, ptr ${valPtr}, align ${alignOf(retType)}`,
+                        );
                         emit(`ret ${toLlvmType(retType)} ${rv}`);
                     } else {
                         emit("ret void");
@@ -352,13 +463,12 @@ export function createStatementEmitter(ctx) {
             }
 
             case "ReturnStmt": {
-                const undefinedValOf = (t) => (
+                const undefinedValOf = (t) =>
                     isNullableType(t)
                         ? `{ i8 2, ${toLlvmType(t.inner)} ${zeroValueOf(t.inner)} }`
                         : t === PrimitiveType.UNDEFINED
-                            ? "2"
-                            : zeroValueOf(t)
-                );
+                          ? "2"
+                          : zeroValueOf(t);
                 if (stmt.tryReturnState) {
                     const rs = stmt.tryReturnState;
                     if (stmt.argument !== null) {
@@ -366,20 +476,31 @@ export function createStatementEmitter(ctx) {
                         let valType = stmt.argument.inferredType;
                         if (stmt.unwrapsReturnedPromise) {
                             const vptr = freshTemp("aw_ret");
-                            emit(`${vptr} = call ptr @js_promise_await(ptr ${val})`);
+                            emit(
+                                `${vptr} = call ptr @js_promise_await(ptr ${val})`,
+                            );
                             valType = stmt.inferredType;
                             if (valType !== PrimitiveType.VOID) {
                                 val = freshTemp("aw_val");
-                                emit(`${val} = load ${toLlvmType(valType)}, ptr ${vptr}, align ${alignOf(valType)}`);
+                                emit(
+                                    `${val} = load ${toLlvmType(valType)}, ptr ${vptr}, align ${alignOf(valType)}`,
+                                );
                             }
                         }
                         if (valType !== PrimitiveType.VOID) {
                             const valPtr = emitSymPtr(rs.retValSym);
-                            emit(`store ${toLlvmType(valType)} ${val}, ptr ${valPtr}, align ${alignOf(valType)}`);
+                            emit(
+                                `store ${toLlvmType(valType)} ${val}, ptr ${valPtr}, align ${alignOf(valType)}`,
+                            );
                         }
-                    } else if (rs.retValSym.type && rs.retValSym.type !== PrimitiveType.VOID) {
+                    } else if (
+                        rs.retValSym.type &&
+                        rs.retValSym.type !== PrimitiveType.VOID
+                    ) {
                         const valPtr = emitSymPtr(rs.retValSym);
-                        emit(`store ${toLlvmType(rs.retValSym.type)} ${undefinedValOf(rs.retValSym.type)}, ptr ${valPtr}, align ${alignOf(rs.retValSym.type)}`);
+                        emit(
+                            `store ${toLlvmType(rs.retValSym.type)} ${undefinedValOf(rs.retValSym.type)}, ptr ${valPtr}, align ${alignOf(rs.retValSym.type)}`,
+                        );
                     }
                     const didPtr = emitSymPtr(rs.didReturnSym);
                     emit(`store i1 true, ptr ${didPtr}, align 1`);
@@ -394,24 +515,41 @@ export function createStatementEmitter(ctx) {
                         let valType = stmt.argument.inferredType;
                         if (stmt.unwrapsReturnedPromise) {
                             const vptr = freshTemp("aw_ret");
-                            emit(`${vptr} = call ptr @js_promise_await(ptr ${val})`);
+                            emit(
+                                `${vptr} = call ptr @js_promise_await(ptr ${val})`,
+                            );
                             valType = stmt.inferredType;
                             if (valType !== PrimitiveType.VOID) {
                                 val = freshTemp("aw_val");
-                                emit(`${val} = load ${toLlvmType(valType)}, ptr ${vptr}, align ${alignOf(valType)}`);
+                                emit(
+                                    `${val} = load ${toLlvmType(valType)}, ptr ${vptr}, align ${alignOf(valType)}`,
+                                );
                             }
                         }
                         if (valType !== PrimitiveType.VOID) {
                             const pslot = freshTemp("apslot");
-                            emit(`${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`);
-                            emit(`store ${toLlvmType(valType)} ${val}, ptr ${pslot}, align ${alignOf(valType)}`);
+                            emit(
+                                `${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`,
+                            );
+                            emit(
+                                `store ${toLlvmType(valType)} ${val}, ptr ${pslot}, align ${alignOf(valType)}`,
+                            );
                         }
-                    } else if (asyncInnerReturnType && asyncInnerReturnType !== PrimitiveType.VOID) {
+                    } else if (
+                        asyncInnerReturnType &&
+                        asyncInnerReturnType !== PrimitiveType.VOID
+                    ) {
                         const pslot = freshTemp("apslot");
-                        emit(`${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`);
-                        emit(`store ${toLlvmType(asyncInnerReturnType)} ${undefinedValOf(asyncInnerReturnType)}, ptr ${pslot}, align ${alignOf(asyncInnerReturnType)}`);
+                        emit(
+                            `${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`,
+                        );
+                        emit(
+                            `store ${toLlvmType(asyncInnerReturnType)} ${undefinedValOf(asyncInnerReturnType)}, ptr ${pslot}, align ${alignOf(asyncInnerReturnType)}`,
+                        );
                     }
-                    emit(`call void @js_promise_notify_fulfilled(ptr ${asyncPromisePtr})`);
+                    emit(
+                        `call void @js_promise_notify_fulfilled(ptr ${asyncPromisePtr})`,
+                    );
                     emit("ret void");
                     state.blockTerminated = true;
                     return;
@@ -437,7 +575,9 @@ export function createStatementEmitter(ctx) {
                 } else if (isInt64Fn) {
                     emit("ret i64 0");
                 } else {
-                    emit(`ret ${toLlvmType(returnType)} ${undefinedValOf(returnType)}`);
+                    emit(
+                        `ret ${toLlvmType(returnType)} ${undefinedValOf(returnType)}`,
+                    );
                 }
                 state.blockTerminated = true;
                 return;
@@ -449,14 +589,18 @@ export function createStatementEmitter(ctx) {
                 const endLabel = freshLabel("if_end");
 
                 if (stmt.alternate === null) {
-                    emit(`br i1 ${cond}, label %${thenLabel}, label %${endLabel}`);
+                    emit(
+                        `br i1 ${cond}, label %${thenLabel}, label %${endLabel}`,
+                    );
                     emitLabel(thenLabel);
                     emitStatement(stmt.consequent);
                     if (!state.blockTerminated) emit(`br label %${endLabel}`);
                     emitLabel(endLabel);
                 } else {
                     const elseLabel = freshLabel("if_else");
-                    emit(`br i1 ${cond}, label %${thenLabel}, label %${elseLabel}`);
+                    emit(
+                        `br i1 ${cond}, label %${thenLabel}, label %${elseLabel}`,
+                    );
 
                     emitLabel(thenLabel);
                     emitStatement(stmt.consequent);
@@ -490,7 +634,10 @@ export function createStatementEmitter(ctx) {
                 const loopLabels = state.pendingLabels;
                 state.pendingLabels = [];
                 for (const lbl of loopLabels) {
-                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: condLabel });
+                    labelTargets.set(lbl, {
+                        breakLabel: endLabel,
+                        continueLabel: condLabel,
+                    });
                 }
                 breakTargets.push(endLabel);
                 continueTargets.push(condLabel);
@@ -517,7 +664,10 @@ export function createStatementEmitter(ctx) {
                 const loopLabels = state.pendingLabels;
                 state.pendingLabels = [];
                 for (const lbl of loopLabels) {
-                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: condLabel });
+                    labelTargets.set(lbl, {
+                        breakLabel: endLabel,
+                        continueLabel: condLabel,
+                    });
                 }
                 breakTargets.push(endLabel);
                 continueTargets.push(condLabel);
@@ -546,12 +696,18 @@ export function createStatementEmitter(ctx) {
                 const sym = stmt.symbol;
 
                 if (sym.isCaptured) {
-                    emitAlloca(`${sym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                    emitAlloca(
+                        `${sym.uniqueName}_cellslot`,
+                        PrimitiveType.STRING,
+                    );
                 } else {
                     emitAlloca(sym.uniqueName, elemType);
                 }
 
-                const idxPtr = emitAlloca(freshName("forof_idx"), PrimitiveType.STRING);
+                const idxPtr = emitAlloca(
+                    freshName("forof_idx"),
+                    PrimitiveType.STRING,
+                );
                 emit(`store i64 0, ptr ${idxPtr}, align 8`);
 
                 const condLabel = freshLabel("forof_cond");
@@ -566,12 +722,17 @@ export function createStatementEmitter(ctx) {
                 const hasMore = freshTemp("fmore");
                 emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
                 emit(`${hasMore} = icmp slt i64 ${curIdx}, ${len}`);
-                emit(`br i1 ${hasMore}, label %${bodyLabel}, label %${endLabel}`);
+                emit(
+                    `br i1 ${hasMore}, label %${bodyLabel}, label %${endLabel}`,
+                );
 
                 const loopLabels = state.pendingLabels;
                 state.pendingLabels = [];
                 for (const lbl of loopLabels) {
-                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: nextLabel });
+                    labelTargets.set(lbl, {
+                        breakLabel: endLabel,
+                        continueLabel: nextLabel,
+                    });
                 }
                 breakTargets.push(endLabel);
                 continueTargets.push(nextLabel);
@@ -579,14 +740,22 @@ export function createStatementEmitter(ctx) {
                 const dataPtr = emitLoadArrayData(arrVal);
                 const elemPtr = emitUncheckedElemPtr(dataPtr, curIdx, elemType);
                 const elemVal = freshTemp("feval");
-                emit(`${elemVal} = load ${elemLlvm}, ptr ${elemPtr}, align ${elemAlign}, !tbaa !4`);
+                emit(
+                    `${elemVal} = load ${elemLlvm}, ptr ${elemPtr}, align ${elemAlign}, !tbaa !4`,
+                );
 
                 if (sym.isCaptured) {
                     const cell = emitInlineAlloc(sizeOf(elemType));
-                    emit(`store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`);
-                    emit(`store ${elemLlvm} ${elemVal}, ptr ${cell}, align ${elemAlign}`);
+                    emit(
+                        `store ptr ${cell}, ptr %${sym.uniqueName}_cellslot, align 8`,
+                    );
+                    emit(
+                        `store ${elemLlvm} ${elemVal}, ptr ${cell}, align ${elemAlign}`,
+                    );
                 } else {
-                    emit(`store ${elemLlvm} ${elemVal}, ptr %${sym.uniqueName}, align ${elemAlign}`);
+                    emit(
+                        `store ${elemLlvm} ${elemVal}, ptr %${sym.uniqueName}, align ${elemAlign}`,
+                    );
                 }
 
                 emitStatement(stmt.body);
@@ -631,27 +800,49 @@ export function createStatementEmitter(ctx) {
                     const boundI64 = tryEmitExprAsI64(bound, false);
                     const cond = freshTemp("fcond");
                     if (boundI64 !== null) {
-                        const pred = op === "<" ? "slt" : op === "<=" ? "sle" : op === ">" ? "sgt" : "sge";
+                        const pred =
+                            op === "<"
+                                ? "slt"
+                                : op === "<="
+                                  ? "sle"
+                                  : op === ">"
+                                    ? "sgt"
+                                    : "sge";
                         emit(`${cond} = icmp ${pred} i64 ${cur}, ${boundI64}`);
                     } else {
                         const curD = freshTemp("fid");
                         const boundD = emitExpression(bound);
-                        const pred = op === "<" ? "olt" : op === "<=" ? "ole" : op === ">" ? "ogt" : "oge";
+                        const pred =
+                            op === "<"
+                                ? "olt"
+                                : op === "<="
+                                  ? "ole"
+                                  : op === ">"
+                                    ? "ogt"
+                                    : "oge";
                         emit(`${curD} = sitofp i64 ${cur} to double`);
-                        emit(`${cond} = fcmp ${pred} double ${curD}, ${boundD}`);
+                        emit(
+                            `${cond} = fcmp ${pred} double ${curD}, ${boundD}`,
+                        );
                     }
-                    emit(`br i1 ${cond}, label %${bodyLabel}, label %${endLabel}`);
+                    emit(
+                        `br i1 ${cond}, label %${bodyLabel}, label %${endLabel}`,
+                    );
 
                     const loopLabels = state.pendingLabels;
                     state.pendingLabels = [];
                     for (const lbl of loopLabels) {
-                        labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: updateLabel });
+                        labelTargets.set(lbl, {
+                            breakLabel: endLabel,
+                            continueLabel: updateLabel,
+                        });
                     }
                     breakTargets.push(endLabel);
                     continueTargets.push(updateLabel);
                     emitLabel(bodyLabel);
                     emitStatement(stmt.body);
-                    if (!state.blockTerminated) emit(`br label %${updateLabel}`);
+                    if (!state.blockTerminated)
+                        emit(`br label %${updateLabel}`);
                     breakTargets.pop();
                     continueTargets.pop();
                     for (const lbl of loopLabels) {
@@ -672,7 +863,10 @@ export function createStatementEmitter(ctx) {
                 }
 
                 if (stmt.init !== null) {
-                    if (stmt.init.type === "VarDecl" || stmt.init.type === "DestructureDecl") {
+                    if (
+                        stmt.init.type === "VarDecl" ||
+                        stmt.init.type === "DestructureDecl"
+                    ) {
                         emitStatement(stmt.init);
                     } else {
                         emitExpression(stmt.init);
@@ -689,7 +883,9 @@ export function createStatementEmitter(ctx) {
 
                 if (stmt.test !== null) {
                     const cond = emitExpression(stmt.test);
-                    emit(`br i1 ${cond}, label %${bodyLabel}, label %${endLabel}`);
+                    emit(
+                        `br i1 ${cond}, label %${bodyLabel}, label %${endLabel}`,
+                    );
                 } else {
                     emit(`br label %${bodyLabel}`);
                 }
@@ -697,7 +893,10 @@ export function createStatementEmitter(ctx) {
                 const loopLabels = state.pendingLabels;
                 state.pendingLabels = [];
                 for (const lbl of loopLabels) {
-                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: updateLabel });
+                    labelTargets.set(lbl, {
+                        breakLabel: endLabel,
+                        continueLabel: updateLabel,
+                    });
                 }
                 breakTargets.push(endLabel);
                 continueTargets.push(updateLabel);
@@ -731,7 +930,9 @@ export function createStatementEmitter(ctx) {
                     return;
                 }
 
-                const bodyLabels = stmt.cases.map(() => freshLabel("switch_case"));
+                const bodyLabels = stmt.cases.map(() =>
+                    freshLabel("switch_case"),
+                );
                 let defaultIdx = -1;
                 const testIndices = [];
 
@@ -740,34 +941,51 @@ export function createStatementEmitter(ctx) {
                     else testIndices.push(i);
                 }
 
-                const fallbackLabel = defaultIdx !== -1 ? bodyLabels[defaultIdx] : endLabel;
+                const fallbackLabel =
+                    defaultIdx !== -1 ? bodyLabels[defaultIdx] : endLabel;
 
                 if (testIndices.length === 0) {
                     emit(`br label %${fallbackLabel}`);
                 } else {
-                    const checkLabels = testIndices.map(() => freshLabel("switch_check"));
+                    const checkLabels = testIndices.map(() =>
+                        freshLabel("switch_check"),
+                    );
                     emit(`br label %${checkLabels[0]}`);
 
                     for (let t = 0; t < testIndices.length; t++) {
                         const caseIdx = testIndices[t];
-                        const nextLabel = t + 1 < testIndices.length ? checkLabels[t + 1] : fallbackLabel;
+                        const nextLabel =
+                            t + 1 < testIndices.length
+                                ? checkLabels[t + 1]
+                                : fallbackLabel;
 
                         emitLabel(checkLabels[t]);
-                        const caseVal = emitExpression(stmt.cases[caseIdx].test);
+                        const caseVal = emitExpression(
+                            stmt.cases[caseIdx].test,
+                        );
                         const cmpTmp = freshTemp();
                         if (discType === PrimitiveType.NUMBER) {
-                            emit(`${cmpTmp} = fcmp oeq double ${disc}, ${caseVal}`);
+                            emit(
+                                `${cmpTmp} = fcmp oeq double ${disc}, ${caseVal}`,
+                            );
                         } else if (discType === PrimitiveType.BOOLEAN) {
                             emit(`${cmpTmp} = icmp eq i1 ${disc}, ${caseVal}`);
                         } else if (discType === PrimitiveType.STRING) {
-                            emit(`${cmpTmp} = call i1 @js_string_eq(ptr ${disc}, ptr ${caseVal})`);
+                            emit(
+                                `${cmpTmp} = call i1 @js_string_eq(ptr ${disc}, ptr ${caseVal})`,
+                            );
                         }
-                        emit(`br i1 ${cmpTmp}, label %${bodyLabels[caseIdx]}, label %${nextLabel}`);
+                        emit(
+                            `br i1 ${cmpTmp}, label %${bodyLabels[caseIdx]}, label %${nextLabel}`,
+                        );
                     }
                 }
 
                 for (const lbl of switchLabels) {
-                    labelTargets.set(lbl, { breakLabel: endLabel, continueLabel: null });
+                    labelTargets.set(lbl, {
+                        breakLabel: endLabel,
+                        continueLabel: null,
+                    });
                 }
                 breakTargets.push(endLabel);
                 for (let i = 0; i < stmt.cases.length; i++) {
@@ -777,7 +995,10 @@ export function createStatementEmitter(ctx) {
                         emitStatement(innerStmt);
                     }
                     if (!state.blockTerminated) {
-                        const fallthrough = i + 1 < stmt.cases.length ? bodyLabels[i + 1] : endLabel;
+                        const fallthrough =
+                            i + 1 < stmt.cases.length
+                                ? bodyLabels[i + 1]
+                                : endLabel;
                         emit(`br label %${fallthrough}`);
                     }
                 }
@@ -791,25 +1012,29 @@ export function createStatementEmitter(ctx) {
             }
 
             case "BreakStmt": {
-                const target = stmt.label != null
-                    ? labelTargets.get(stmt.label).breakLabel
-                    : breakTargets[breakTargets.length - 1];
+                const target =
+                    stmt.label != null
+                        ? labelTargets.get(stmt.label).breakLabel
+                        : breakTargets[breakTargets.length - 1];
                 emit(`br label %${target}`);
                 state.blockTerminated = true;
                 return;
             }
 
             case "ContinueStmt": {
-                const target = stmt.label != null
-                    ? labelTargets.get(stmt.label).continueLabel
-                    : continueTargets[continueTargets.length - 1];
+                const target =
+                    stmt.label != null
+                        ? labelTargets.get(stmt.label).continueLabel
+                        : continueTargets[continueTargets.length - 1];
                 emit(`br label %${target}`);
                 state.blockTerminated = true;
                 return;
             }
 
             default:
-                throw new Error(`Unsupported statement in codegen: ${stmt.type}`);
+                throw new Error(
+                    `Unsupported statement in codegen: ${stmt.type}`,
+                );
         }
     }
 

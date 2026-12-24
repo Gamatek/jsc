@@ -46,7 +46,7 @@ class TodoList {
     }
 
     pendingCount() {
-        return this.#tasks.filter(t => !t.done).length;
+        return this.#tasks.filter((t) => !t.done).length;
     }
 
     print() {

@@ -2,7 +2,9 @@ import { describe, test } from "node:test";
 import { compareWithNode, hasToolchain } from "./helpers.js";
 
 describe("async, promises & event loop", () => {
-    test("setTimeout, clearTimeout, and microtask-before-timer ordering", { skip: !hasToolchain }, () => {
+    test("setTimeout, clearTimeout, and microtask-before-timer ordering", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             console.log("1: sync start");
 
@@ -20,7 +22,9 @@ describe("async, promises & event loop", () => {
         `);
     });
 
-    test("Promise chaining, flattening, 2-arg then, timers, and catch recovery", { skip: !hasToolchain }, () => {
+    test("Promise chaining, flattening, 2-arg then, timers, and catch recovery", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             Promise.resolve(10)
                 .then(x => x * 2)
@@ -61,8 +65,11 @@ describe("async, promises & event loop", () => {
         `);
     });
 
-    test("async functions, async arrows, async class methods, await loops, and top-level await", { skip: !hasToolchain }, () => {
-        compareWithNode(`
+    test("async functions, async arrows, async class methods, await loops, and top-level await", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(
+            `
             function delayValue(val, ms) {
                 return new Promise((resolve) => {
                     setTimeout(() => resolve(val), ms);
@@ -120,11 +127,16 @@ describe("async, promises & event loop", () => {
 
             const recovered = await mayFail(true).catch(e => \`recovered:\${e.message}\`);
             console.log(recovered);
-        `, { esm: true });
+        `,
+            { esm: true },
+        );
     });
 
-    test("Promise.all preserves order, handles sync values, and propagates rejection", { skip: !hasToolchain }, () => {
-        compareWithNode(`
+    test("Promise.all preserves order, handles sync values, and propagates rejection", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(
+            `
             function later(v, ms) {
                 return new Promise((resolve) => {
                     setTimeout(() => resolve(v), ms);
@@ -144,11 +156,16 @@ describe("async, promises & event loop", () => {
                 rejectedMsg = e.message;
             }
             console.log("rejected:", rejectedMsg);
-        `, { esm: true });
+        `,
+            { esm: true },
+        );
     });
 
-    test("Promise.race settles with the first fulfilled or rejected promise", { skip: !hasToolchain }, () => {
-        compareWithNode(`
+    test("Promise.race settles with the first fulfilled or rejected promise", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(
+            `
             function later(v, ms) {
                 return new Promise((resolve) => {
                     setTimeout(() => resolve(v), ms);
@@ -165,6 +182,8 @@ describe("async, promises & event loop", () => {
                 err = e.message;
             }
             console.log("race err:", err);
-        `, { esm: true });
+        `,
+            { esm: true },
+        );
     });
 });

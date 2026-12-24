@@ -29,12 +29,22 @@ function isSignedInt32Expr(node, i32CandidateSet = null) {
     if (!node) return false;
     if (isSignedInt32Literal(node)) return true;
     if (node.type === "UnaryExpr" && node.operator === "~") return true;
-    if (node.type === "UnaryExpr" && node.operator === "-" && isSignedInt32Literal(node.argument)) {
+    if (
+        node.type === "UnaryExpr" &&
+        node.operator === "-" &&
+        isSignedInt32Literal(node.argument)
+    ) {
         const v = -node.argument.value;
         return v >= -2147483648 && v <= 2147483647;
     }
-    if (node.type === "BinaryExpr" && SIGNED_BITWISE_BINARY.has(node.operator)) return true;
-    if (node.type === "Identifier" && i32CandidateSet && i32CandidateSet.has(node.symbol)) return true;
+    if (node.type === "BinaryExpr" && SIGNED_BITWISE_BINARY.has(node.operator))
+        return true;
+    if (
+        node.type === "Identifier" &&
+        i32CandidateSet &&
+        i32CandidateSet.has(node.symbol)
+    )
+        return true;
     return false;
 }
 
@@ -42,15 +52,28 @@ function walkAst(node, visitor) {
     if (!node || typeof node !== "object") return;
     visitor(node);
     for (const [k, val] of Object.entries(node)) {
-        if (k === "symbol" || k === "fnInfo" || k === "fnRef" || k === "classInfo" ||
-            k === "inferredType" || k === "rawType" || k === "classMethodInfo" ||
-            k === "getterMethodInfo" || k === "setterMethodInfo" || k === "staticFieldInfo" ||
-            k === "tryFnInfo" || k === "catchFnInfo" || k === "tryRetState" || k === "tryReturnState") {
+        if (
+            k === "symbol" ||
+            k === "fnInfo" ||
+            k === "fnRef" ||
+            k === "classInfo" ||
+            k === "inferredType" ||
+            k === "rawType" ||
+            k === "classMethodInfo" ||
+            k === "getterMethodInfo" ||
+            k === "setterMethodInfo" ||
+            k === "staticFieldInfo" ||
+            k === "tryFnInfo" ||
+            k === "catchFnInfo" ||
+            k === "tryRetState" ||
+            k === "tryReturnState"
+        ) {
             continue;
         }
         if (Array.isArray(val)) {
             for (const item of val) {
-                if (item && typeof item === "object" && item.type) walkAst(item, visitor);
+                if (item && typeof item === "object" && item.type)
+                    walkAst(item, visitor);
             }
         } else if (val && typeof val === "object" && val.type) {
             walkAst(val, visitor);
@@ -80,7 +103,11 @@ export function findInt32Symbols(ast) {
     const getInfo = (sym) => {
         let entry = info.get(sym);
         if (!entry) {
-            entry = { declaredInVarDecl: false, eligible: true, hasBitwise: false };
+            entry = {
+                declaredInVarDecl: false,
+                eligible: true,
+                hasBitwise: false,
+            };
             info.set(sym, entry);
         }
         return entry;
@@ -96,9 +123,15 @@ export function findInt32Symbols(ast) {
                 return;
             }
             if (node.init !== null) {
-                if (node.init.type === "BinaryExpr" && SIGNED_BITWISE_BINARY.has(node.init.operator)) {
+                if (
+                    node.init.type === "BinaryExpr" &&
+                    SIGNED_BITWISE_BINARY.has(node.init.operator)
+                ) {
                     entry.hasBitwise = true;
-                } else if (node.init.type === "UnaryExpr" && node.init.operator === "~") {
+                } else if (
+                    node.init.type === "UnaryExpr" &&
+                    node.init.operator === "~"
+                ) {
                     entry.hasBitwise = true;
                 } else if (!isSignedInt32Expr(node.init)) {
                     entry.eligible = false;
@@ -110,9 +143,15 @@ export function findInt32Symbols(ast) {
             if (SIGNED_BITWISE_ASSIGN.has(op)) {
                 entry.hasBitwise = true;
             } else if (op === "=") {
-                if (node.value.type === "BinaryExpr" && SIGNED_BITWISE_BINARY.has(node.value.operator)) {
+                if (
+                    node.value.type === "BinaryExpr" &&
+                    SIGNED_BITWISE_BINARY.has(node.value.operator)
+                ) {
                     entry.hasBitwise = true;
-                } else if (node.value.type === "UnaryExpr" && node.value.operator === "~") {
+                } else if (
+                    node.value.type === "UnaryExpr" &&
+                    node.value.operator === "~"
+                ) {
                     entry.hasBitwise = true;
                 } else if (!isSignedInt32Expr(node.value)) {
                     entry.eligible = false;
@@ -138,7 +177,10 @@ export function isSymbolMutatedIn(node, sym) {
     let mutated = false;
     walkAst(node, (n) => {
         if (mutated) return;
-        if ((n.type === "AssignExpr" || n.type === "UpdateExpr") && n.symbol === sym) {
+        if (
+            (n.type === "AssignExpr" || n.type === "UpdateExpr") &&
+            n.symbol === sym
+        ) {
             mutated = true;
         }
     });
@@ -146,20 +188,33 @@ export function isSymbolMutatedIn(node, sym) {
 }
 
 export function analyzeI64ForLoop(stmt, i64Symbols, constInts) {
-    if (!stmt.init || stmt.init.type !== "VarDecl" || !stmt.init.init) return null;
+    if (!stmt.init || stmt.init.type !== "VarDecl" || !stmt.init.init)
+        return null;
     const sym = stmt.init.symbol;
-    if (!sym || sym.type !== PrimitiveType.NUMBER || sym.isGlobal || sym.isCaptured) return null;
+    if (
+        !sym ||
+        sym.type !== PrimitiveType.NUMBER ||
+        sym.isGlobal ||
+        sym.isCaptured
+    )
+        return null;
 
     // Check init is integer-valued
     const init = stmt.init.init;
     const isI64Atom = (e) =>
         isSafeIntLiteral(e) ||
-        (e.type === "Identifier" && (i64Symbols.has(e.symbol) || constInts.has(e.symbol))) ||
+        (e.type === "Identifier" &&
+            (i64Symbols.has(e.symbol) || constInts.has(e.symbol))) ||
         (e.type === "MemberExpr" && e.isArrayLength);
     const isI64SimpleInit = (e) =>
         isI64Atom(e) ||
-        (e.type === "UnaryExpr" && e.operator === "-" && isSafeIntLiteral(e.argument)) ||
-        (e.type === "BinaryExpr" && (e.operator === "+" || e.operator === "-") && isI64Atom(e.left) && isI64Atom(e.right));
+        (e.type === "UnaryExpr" &&
+            e.operator === "-" &&
+            isSafeIntLiteral(e.argument)) ||
+        (e.type === "BinaryExpr" &&
+            (e.operator === "+" || e.operator === "-") &&
+            isI64Atom(e.left) &&
+            isI64Atom(e.right));
     if (!isI64SimpleInit(init)) return null;
 
     // Check update is +/- small integer step on sym
@@ -169,7 +224,11 @@ export function analyzeI64ForLoop(stmt, i64Symbols, constInts) {
     if (upd.type === "UpdateExpr" && upd.symbol === sym) {
         step = upd.operator === "++" ? 1 : -1;
     } else if (upd.type === "AssignExpr" && upd.symbol === sym) {
-        if ((upd.operator === "+=" || upd.operator === "-=") && isSafeIntLiteral(upd.value) && Math.abs(upd.value.value) <= 1048576) {
+        if (
+            (upd.operator === "+=" || upd.operator === "-=") &&
+            isSafeIntLiteral(upd.value) &&
+            Math.abs(upd.value.value) <= 1048576
+        ) {
             step = upd.operator === "+=" ? upd.value.value : -upd.value.value;
         } else if (
             upd.operator === "=" &&
@@ -180,7 +239,10 @@ export function analyzeI64ForLoop(stmt, i64Symbols, constInts) {
             isSafeIntLiteral(upd.value.right) &&
             Math.abs(upd.value.right.value) <= 1048576
         ) {
-            step = upd.value.operator === "+" ? upd.value.right.value : -upd.value.right.value;
+            step =
+                upd.value.operator === "+"
+                    ? upd.value.right.value
+                    : -upd.value.right.value;
         }
     }
     if (step === null) return null;
@@ -192,7 +254,10 @@ export function analyzeI64ForLoop(stmt, i64Symbols, constInts) {
         test.type !== "BinaryExpr" ||
         test.left.type !== "Identifier" ||
         test.left.symbol !== sym ||
-        (test.operator !== "<" && test.operator !== "<=" && test.operator !== ">" && test.operator !== ">=")
+        (test.operator !== "<" &&
+            test.operator !== "<=" &&
+            test.operator !== ">" &&
+            test.operator !== ">=")
     ) {
         return null;
     }
@@ -216,7 +281,10 @@ export function findInt64Functions(ast, constInts) {
     const candidates = new Set();
     const fnDecls = new Map();
     for (const rawStmt of ast.body) {
-        const stmt = rawStmt.type === "ExportDecl" && rawStmt.declaration ? rawStmt.declaration : rawStmt;
+        const stmt =
+            rawStmt.type === "ExportDecl" && rawStmt.declaration
+                ? rawStmt.declaration
+                : rawStmt;
         if (stmt.type !== "FunctionDecl") continue;
         const fnInfo = stmt.fnInfo;
         if (
@@ -251,14 +319,26 @@ export function findInt64Functions(ast, constInts) {
             case "NumberLiteral":
                 return isSafeIntLiteral(expr);
             case "Identifier":
-                return localI64Syms.has(expr.symbol) || constInts.has(expr.symbol) || i64LoopVars.has(expr.symbol);
+                return (
+                    localI64Syms.has(expr.symbol) ||
+                    constInts.has(expr.symbol) ||
+                    i64LoopVars.has(expr.symbol)
+                );
             case "UnaryExpr":
                 if (expr.operator === "-" || expr.operator === "+") {
-                    return isIntExprInCtx(expr.argument, localI64Syms, activeSet);
+                    return isIntExprInCtx(
+                        expr.argument,
+                        localI64Syms,
+                        activeSet,
+                    );
                 }
                 return false;
             case "BinaryExpr":
-                if (expr.operator === "+" || expr.operator === "-" || expr.operator === "*") {
+                if (
+                    expr.operator === "+" ||
+                    expr.operator === "-" ||
+                    expr.operator === "*"
+                ) {
                     return (
                         isIntExprInCtx(expr.left, localI64Syms, activeSet) &&
                         isIntExprInCtx(expr.right, localI64Syms, activeSet)
@@ -273,7 +353,9 @@ export function findInt64Functions(ast, constInts) {
                 );
             case "CallExpr":
                 if (!expr.fnInfo || !activeSet.has(expr.fnInfo)) return false;
-                return expr.args.every((a) => isIntExprInCtx(a, localI64Syms, activeSet));
+                return expr.args.every((a) =>
+                    isIntExprInCtx(a, localI64Syms, activeSet),
+                );
             case "MemberExpr":
                 return Boolean(expr.isArrayLength);
             default:
@@ -289,10 +371,20 @@ export function findInt64Functions(ast, constInts) {
         }
         if (expr.type === "BinaryExpr") {
             if (expr.operator === "&&" || expr.operator === "||") {
-                return isSafeBoolExpr(expr.left, localI64Syms, activeSet) && isSafeBoolExpr(expr.right, localI64Syms, activeSet);
+                return (
+                    isSafeBoolExpr(expr.left, localI64Syms, activeSet) &&
+                    isSafeBoolExpr(expr.right, localI64Syms, activeSet)
+                );
             }
-            if (["<", "<=", ">", ">=", "==", "===", "!=", "!=="].includes(expr.operator)) {
-                return isIntExprInCtx(expr.left, localI64Syms, activeSet) && isIntExprInCtx(expr.right, localI64Syms, activeSet);
+            if (
+                ["<", "<=", ">", ">=", "==", "===", "!=", "!=="].includes(
+                    expr.operator,
+                )
+            ) {
+                return (
+                    isIntExprInCtx(expr.left, localI64Syms, activeSet) &&
+                    isIntExprInCtx(expr.right, localI64Syms, activeSet)
+                );
             }
         }
         return false;
@@ -312,8 +404,16 @@ export function findInt64Functions(ast, constInts) {
                 case "BlockStmt":
                     return s.body.every(checkStmt);
                 case "VarDecl":
-                    if (s.symbol.type !== PrimitiveType.NUMBER || s.symbol.isCaptured) return false;
-                    if (s.init !== null && !isIntExprInCtx(s.init, localI64, activeSet)) return false;
+                    if (
+                        s.symbol.type !== PrimitiveType.NUMBER ||
+                        s.symbol.isCaptured
+                    )
+                        return false;
+                    if (
+                        s.init !== null &&
+                        !isIntExprInCtx(s.init, localI64, activeSet)
+                    )
+                        return false;
                     localI64.add(s.symbol);
                     return true;
                 case "IfStmt":
@@ -323,20 +423,34 @@ export function findInt64Functions(ast, constInts) {
                         (s.alternate === null || checkStmt(s.alternate))
                     );
                 case "WhileStmt":
-                    return isSafeBoolExpr(s.test, localI64, activeSet) && checkStmt(s.body);
+                    return (
+                        isSafeBoolExpr(s.test, localI64, activeSet) &&
+                        checkStmt(s.body)
+                    );
                 case "ForStmt": {
                     if (s.init !== null) {
-                        if (s.init.type !== "VarDecl" || !checkStmt(s.init)) return false;
+                        if (s.init.type !== "VarDecl" || !checkStmt(s.init))
+                            return false;
                     }
-                    if (s.test !== null && !isSafeBoolExpr(s.test, localI64, activeSet)) return false;
+                    if (
+                        s.test !== null &&
+                        !isSafeBoolExpr(s.test, localI64, activeSet)
+                    )
+                        return false;
                     if (s.update !== null) {
                         const u = s.update;
                         if (u.type === "UpdateExpr") {
                             if (!localI64.has(u.symbol)) return false;
                         } else if (u.type === "AssignExpr") {
                             if (!localI64.has(u.symbol)) return false;
-                            if (!["=", "+=", "-=", "*="].includes(u.operator ?? "=")) return false;
-                            if (!isIntExprInCtx(u.value, localI64, activeSet)) return false;
+                            if (
+                                !["=", "+=", "-=", "*="].includes(
+                                    u.operator ?? "=",
+                                )
+                            )
+                                return false;
+                            if (!isIntExprInCtx(u.value, localI64, activeSet))
+                                return false;
                         } else {
                             return false;
                         }
@@ -344,13 +458,21 @@ export function findInt64Functions(ast, constInts) {
                     return checkStmt(s.body);
                 }
                 case "ReturnStmt":
-                    return s.argument !== null && isIntExprInCtx(s.argument, localI64, activeSet);
+                    return (
+                        s.argument !== null &&
+                        isIntExprInCtx(s.argument, localI64, activeSet)
+                    );
                 case "ExprStmt": {
                     const e = s.expression;
-                    if (e.type === "AssignExpr" && localI64.has(e.symbol) && ["=", "+=", "-=", "*="].includes(e.operator ?? "=")) {
+                    if (
+                        e.type === "AssignExpr" &&
+                        localI64.has(e.symbol) &&
+                        ["=", "+=", "-=", "*="].includes(e.operator ?? "=")
+                    ) {
                         return isIntExprInCtx(e.value, localI64, activeSet);
                     }
-                    if (e.type === "UpdateExpr" && localI64.has(e.symbol)) return true;
+                    if (e.type === "UpdateExpr" && localI64.has(e.symbol))
+                        return true;
                     return false;
                 }
                 default:
@@ -375,7 +497,11 @@ export function findInt64Functions(ast, constInts) {
         const emptyLocal = new Set();
         const checkCallsInNode = (root, localSet) => {
             walkAst(root, (n) => {
-                if (n.type === "CallExpr" && n.fnInfo && candidates.has(n.fnInfo)) {
+                if (
+                    n.type === "CallExpr" &&
+                    n.fnInfo &&
+                    candidates.has(n.fnInfo)
+                ) {
                     for (const arg of n.args) {
                         if (!isIntExprInCtx(arg, localSet, candidates)) {
                             candidates.delete(n.fnInfo);
@@ -387,8 +513,12 @@ export function findInt64Functions(ast, constInts) {
             });
         };
         for (const rawStmt of ast.body) {
-            const stmt = rawStmt.type === "ExportDecl" && rawStmt.declaration ? rawStmt.declaration : rawStmt;
-            if (stmt.type === "FunctionDecl" && candidates.has(stmt.fnInfo)) continue;
+            const stmt =
+                rawStmt.type === "ExportDecl" && rawStmt.declaration
+                    ? rawStmt.declaration
+                    : rawStmt;
+            if (stmt.type === "FunctionDecl" && candidates.has(stmt.fnInfo))
+                continue;
             checkCallsInNode(stmt, emptyLocal);
         }
     }

@@ -9,15 +9,23 @@ describe("syntax & control flow", () => {
     });
 
     test("rejects continue outside loops", () => {
-        assert.throws(() => analyzeSource("switch (1) { case 1: continue; }"), SemanticError);
+        assert.throws(
+            () => analyzeSource("switch (1) { case 1: continue; }"),
+            SemanticError,
+        );
     });
 
     test("rejects mutating const with ++ or +=", () => {
         assert.throws(() => analyzeSource("const x = 1; x++;"), SemanticError);
-        assert.throws(() => analyzeSource("const x = 1; x += 2;"), SemanticError);
+        assert.throws(
+            () => analyzeSource("const x = 1; x += 2;"),
+            SemanticError,
+        );
     });
 
-    test("variables, shadowing, globals, and short-circuit logic", { skip: !hasToolchain }, () => {
+    test("variables, shadowing, globals, and short-circuit logic", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const greeting = "Hello";
             function makeMessage(name) {
@@ -45,7 +53,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("arithmetic, unary operators, and while loops", { skip: !hasToolchain }, () => {
+    test("arithmetic, unary operators, and while loops", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             let total = 0;
             let i = 1;
@@ -57,7 +67,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("compound assignments, ++/--, **, and ternary", { skip: !hasToolchain }, () => {
+    test("compound assignments, ++/--, **, and ternary", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             let x = 10;
             x += 5;
@@ -88,7 +100,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("break, continue, do...while, and switch with fallthrough", { skip: !hasToolchain }, () => {
+    test("break, continue, do...while, and switch with fallthrough", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             let sum = 0;
             for (let i = 0; i < 10; i++) {
@@ -137,7 +151,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("bitwise operators and compound assignments", { skip: !hasToolchain }, () => {
+    test("bitwise operators and compound assignments", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             console.log(5 & 3, 5 | 3, 5 ^ 3, ~5, ~(-1));
             console.log(1 << 4, 32 >> 2, -8 >> 1, -1 >>> 0, -8 >>> 1);
@@ -157,7 +173,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("var, multi-declarations, empty stmt, comma operator, and numeric literals", { skip: !hasToolchain }, () => {
+    test("var, multi-declarations, empty stmt, comma operator, and numeric literals", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             ;
             var a = 1, b = 2, c = 3;
@@ -173,7 +191,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("null, undefined, Nullable<T>, ??, ??=, and typeof", { skip: !hasToolchain }, () => {
+    test("null, undefined, Nullable<T>, ??, ??=, and typeof", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             console.log(null, undefined);
             console.log(null === null, null === undefined, null == undefined, null !== undefined, null != undefined);
@@ -210,7 +230,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("void operator, &&=, ||=, **=, and reference equality", { skip: !hasToolchain }, () => {
+    test("void operator, &&=, ||=, **=, and reference equality", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             let calls = 0;
             function bump() {
@@ -256,7 +278,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("optional chaining (?. ?.[ ] ?.()) with short-circuiting", { skip: !hasToolchain }, () => {
+    test("optional chaining (?. ?.[ ] ?.()) with short-circuiting", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             let evals = 0;
             function side() {
@@ -298,7 +322,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("for...in on objects/classes, exponent unary guard, and throw newline rule", { skip: !hasToolchain }, () => {
+    test("for...in on objects/classes, exponent unary guard, and throw newline rule", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const obj = { a: 1, b: 2, c: 3 };
             const keys = [];
@@ -323,7 +349,9 @@ describe("syntax & control flow", () => {
         assert.throws(() => compileAndRun("throw\nnew Error('no');"));
     });
 
-    test("var hoisting in top-level and function scopes", { skip: !hasToolchain }, () => {
+    test("var hoisting in top-level and function scopes", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             console.log("before top:", hoistedTop === undefined);
             var hoistedTop = 42;
@@ -340,7 +368,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("contextual await outside async scopes and instanceof Function", { skip: !hasToolchain }, () => {
+    test("contextual await outside async scopes and instanceof Function", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             var await = 10;
             console.log("global await:", await);
@@ -365,7 +395,9 @@ describe("syntax & control flow", () => {
         assert.throws(() => compileAndRun("const f = async await => await;"));
     });
 
-    test("bare return statement yields undefined", { skip: !hasToolchain }, () => {
+    test("bare return statement yields undefined", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             function emptyRet() { return; }
             function asiRet() {
@@ -389,7 +421,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("await as label identifier outside async scopes", { skip: !hasToolchain }, () => {
+    test("await as label identifier outside async scopes", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             let hits = 0;
             await: {
@@ -401,7 +435,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("for...of and for...in with existing variable, member, and destructuring targets", { skip: !hasToolchain }, () => {
+    test("for...of and for...in with existing variable, member, and destructuring targets", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             let item = 0;
             let sum = 0;
@@ -421,7 +457,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("stacked loop labels with continue and break", { skip: !hasToolchain }, () => {
+    test("stacked loop labels with continue and break", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             let count = 0;
             a: b: for (let i = 0; i < 3; i++) {
@@ -435,7 +473,9 @@ describe("syntax & control flow", () => {
         `);
     });
 
-    test("typeof on built-ins, classes, and function values", { skip: !hasToolchain }, () => {
+    test("typeof on built-ins, classes, and function values", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             class Widget {}
             const fn = () => 1;

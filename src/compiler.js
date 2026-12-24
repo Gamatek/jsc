@@ -10,7 +10,11 @@ import { parse } from "./parser.js";
 import { analyze } from "./analyzer.js";
 import { generateLLVM } from "./codegen.js";
 import { bundleEntryFile, remapModuleError } from "./bundler.js";
-import { checkBuildCache, getRuntimeCacheDir, writeBuildCache } from "./cache.js";
+import {
+    checkBuildCache,
+    getRuntimeCacheDir,
+    writeBuildCache,
+} from "./cache.js";
 import {
     DIRECT_DEFAULT_OPT_LEVEL,
     TOOLCHAIN_CANDIDATES,
@@ -25,7 +29,8 @@ const RUNTIME_DIR = fileURLToPath(new URL("../runtime", import.meta.url));
 const toolchainVersionCache = new Map();
 
 export function getRuntimeSources() {
-    return fs.readdirSync(RUNTIME_DIR)
+    return fs
+        .readdirSync(RUNTIME_DIR)
         .filter((name) => name.endsWith(".c"))
         .sort()
         .map((name) => path.join(RUNTIME_DIR, name));
@@ -35,8 +40,11 @@ function getCachedToolchainVersion(toolchain) {
     if (toolchainVersionCache.has(toolchain.kind)) {
         return toolchainVersionCache.get(toolchain.kind);
     }
-    const probe = spawnSync(toolchain.command, toolchain.probeArgs, { encoding: "utf8" });
-    const ver = (probe.stdout || probe.stderr || "").trim().split("\n")[0] || "";
+    const probe = spawnSync(toolchain.command, toolchain.probeArgs, {
+        encoding: "utf8",
+    });
+    const ver =
+        (probe.stdout || probe.stderr || "").trim().split("\n")[0] || "";
     toolchainVersionCache.set(toolchain.kind, ver);
     return ver;
 }
@@ -70,7 +78,13 @@ function countLines(text) {
     return count;
 }
 
-function ensureRuntimeObjectsSync(toolchain, runtimeSources, compileFlags, runtimeCacheDir, runtimeKey) {
+function ensureRuntimeObjectsSync(
+    toolchain,
+    runtimeSources,
+    compileFlags,
+    runtimeCacheDir,
+    runtimeKey,
+) {
     const dir = path.join(runtimeCacheDir, runtimeKey);
     fs.mkdirSync(dir, { recursive: true });
 
@@ -79,18 +93,38 @@ function ensureRuntimeObjectsSync(toolchain, runtimeSources, compileFlags, runti
         const name = path.parse(src).name;
         const objPath = path.join(dir, `${name}.o`);
         if (!fs.existsSync(objPath)) {
-            const tmpObj = path.join(dir, `${name}.${process.pid}.${Math.random().toString(36).slice(2)}.o`);
-            const res = spawnSync(toolchain.command, [...compileFlags, "-c", src, "-o", tmpObj], { encoding: "utf8" });
+            const tmpObj = path.join(
+                dir,
+                `${name}.${process.pid}.${Math.random().toString(36).slice(2)}.o`,
+            );
+            const res = spawnSync(
+                toolchain.command,
+                [...compileFlags, "-c", src, "-o", tmpObj],
+                { encoding: "utf8" },
+            );
             if (res.error) throw res.error;
             if (res.status !== 0) {
-                try { fs.rmSync(tmpObj, { force: true }); } catch { /* ignore */ }
-                throw new Error(`Runtime compile failed (${name}.c):\n${(res.stderr || res.stdout || "").trim()}`);
+                try {
+                    fs.rmSync(tmpObj, { force: true });
+                } catch {
+                    /* ignore */
+                }
+                throw new Error(
+                    `Runtime compile failed (${name}.c):\n${(res.stderr || res.stdout || "").trim()}`,
+                );
             }
             try {
                 fs.renameSync(tmpObj, objPath);
             } catch {
-                try { fs.rmSync(tmpObj, { force: true }); } catch { /* ignore */ }
-                if (!fs.existsSync(objPath)) throw new Error(`Failed to cache runtime object '${objPath}'`);
+                try {
+                    fs.rmSync(tmpObj, { force: true });
+                } catch {
+                    /* ignore */
+                }
+                if (!fs.existsSync(objPath))
+                    throw new Error(
+                        `Failed to cache runtime object '${objPath}'`,
+                    );
             }
         }
         objPaths.push(objPath);
@@ -98,28 +132,60 @@ function ensureRuntimeObjectsSync(toolchain, runtimeSources, compileFlags, runti
     return objPaths;
 }
 
-async function ensureRuntimeObjectsAsync(toolchain, runtimeSources, compileFlags, runtimeCacheDir, runtimeKey) {
+async function ensureRuntimeObjectsAsync(
+    toolchain,
+    runtimeSources,
+    compileFlags,
+    runtimeCacheDir,
+    runtimeKey,
+) {
     const dir = path.join(runtimeCacheDir, runtimeKey);
     fs.mkdirSync(dir, { recursive: true });
 
-    const objPaths = runtimeSources.map((src) => path.join(dir, `${path.parse(src).name}.o`));
-    await Promise.all(runtimeSources.map(async (src, i) => {
-        const objPath = objPaths[i];
-        if (fs.existsSync(objPath)) return;
-        const name = path.parse(src).name;
-        const tmpObj = path.join(dir, `${name}.${process.pid}.${Math.random().toString(36).slice(2)}.o`);
-        const res = await runCommandAsync(toolchain.command, [...compileFlags, "-c", src, "-o", tmpObj]);
-        if (res.status !== 0) {
-            try { fs.rmSync(tmpObj, { force: true }); } catch { /* ignore */ }
-            throw new Error(`Runtime compile failed (${name}.c):\n${(res.stderr || res.stdout || "").trim()}`);
-        }
-        try {
-            fs.renameSync(tmpObj, objPath);
-        } catch {
-            try { fs.rmSync(tmpObj, { force: true }); } catch { /* ignore */ }
-            if (!fs.existsSync(objPath)) throw new Error(`Failed to cache runtime object '${objPath}'`);
-        }
-    }));
+    const objPaths = runtimeSources.map((src) =>
+        path.join(dir, `${path.parse(src).name}.o`),
+    );
+    await Promise.all(
+        runtimeSources.map(async (src, i) => {
+            const objPath = objPaths[i];
+            if (fs.existsSync(objPath)) return;
+            const name = path.parse(src).name;
+            const tmpObj = path.join(
+                dir,
+                `${name}.${process.pid}.${Math.random().toString(36).slice(2)}.o`,
+            );
+            const res = await runCommandAsync(toolchain.command, [
+                ...compileFlags,
+                "-c",
+                src,
+                "-o",
+                tmpObj,
+            ]);
+            if (res.status !== 0) {
+                try {
+                    fs.rmSync(tmpObj, { force: true });
+                } catch {
+                    /* ignore */
+                }
+                throw new Error(
+                    `Runtime compile failed (${name}.c):\n${(res.stderr || res.stdout || "").trim()}`,
+                );
+            }
+            try {
+                fs.renameSync(tmpObj, objPath);
+            } catch {
+                try {
+                    fs.rmSync(tmpObj, { force: true });
+                } catch {
+                    /* ignore */
+                }
+                if (!fs.existsSync(objPath))
+                    throw new Error(
+                        `Failed to cache runtime object '${objPath}'`,
+                    );
+            }
+        }),
+    );
     return objPaths;
 }
 
@@ -149,11 +215,15 @@ export function compileSourceToIR(source, filePath = null) {
  */
 export function detectToolchain(preferred = null) {
     const order = preferred
-        ? [...TOOLCHAIN_CANDIDATES].sort((a, b) => (a.kind === preferred ? -1 : b.kind === preferred ? 1 : 0))
+        ? [...TOOLCHAIN_CANDIDATES].sort((a, b) =>
+              a.kind === preferred ? -1 : b.kind === preferred ? 1 : 0,
+          )
         : TOOLCHAIN_CANDIDATES;
 
     for (const candidate of order) {
-        const res = spawnSync(candidate.command, candidate.probeArgs, { encoding: "utf8" });
+        const res = spawnSync(candidate.command, candidate.probeArgs, {
+            encoding: "utf8",
+        });
         if (!res.error && res.status === 0) {
             return candidate;
         }
@@ -175,7 +245,8 @@ function parseZigTargetsOutput(raw) {
     try {
         const data = JSON.parse(raw);
         return {
-            native: data.native?.triple ?? `${process.arch}-${process.platform}`,
+            native:
+                data.native?.triple ?? `${process.arch}-${process.platform}`,
             archs: data.arch ?? [],
             osList: data.os ?? [],
             abis: data.abi ?? [],
@@ -183,13 +254,17 @@ function parseZigTargetsOutput(raw) {
     } catch {
         // Zig 0.14+ emits ZON (.{ .arch = .{ ... }, .native = .{ .triple = "..." } })
         const extractZonList = (field) => {
-            const m = raw.match(new RegExp(`\\.${field}\\s*=\\s*\\.\\{([\\s\\S]*?)\\n\\s*\\},`));
+            const m = raw.match(
+                new RegExp(`\\.${field}\\s*=\\s*\\.\\{([\\s\\S]*?)\\n\\s*\\},`),
+            );
             if (!m) return [];
             return [...m[1].matchAll(/"([^"]+)"/g)].map((hit) => hit[1]);
         };
         const tripleMatch = raw.match(/\.triple\s*=\s*"([^"]+)"/);
         return {
-            native: tripleMatch ? tripleMatch[1] : `${process.arch}-${process.platform}`,
+            native: tripleMatch
+                ? tripleMatch[1]
+                : `${process.arch}-${process.platform}`,
             archs: extractZonList("arch"),
             osList: extractZonList("os"),
             abis: extractZonList("abi"),
@@ -198,7 +273,10 @@ function parseZigTargetsOutput(raw) {
 }
 
 export function queryAvailableTargets() {
-    const zigCheck = spawnSync("zig", ["targets"], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+    const zigCheck = spawnSync("zig", ["targets"], {
+        encoding: "utf8",
+        maxBuffer: 8 * 1024 * 1024,
+    });
     if (!zigCheck.error && zigCheck.status === 0) {
         return {
             source: "zig",
@@ -248,7 +326,14 @@ function compileFrontend(inputPath, onStage = null) {
         const moduleCount = ast.moduleCount ?? 1;
         const moduleFiles = ast.moduleFiles ?? [path.resolve(inputPath)];
 
-        onStage?.("frontend-done", { moduleCount, irBytes, irLines, bundleMs, analyzeMs, codegenMs });
+        onStage?.("frontend-done", {
+            moduleCount,
+            irBytes,
+            irLines,
+            bundleMs,
+            analyzeMs,
+            codegenMs,
+        });
 
         return {
             ir,
@@ -265,8 +350,11 @@ function compileFrontend(inputPath, onStage = null) {
             remapModuleError(err, sourceMap);
             if (!err.source) {
                 try {
-                    if (fs.existsSync(inputPath)) err.source = fs.readFileSync(inputPath, "utf8");
-                } catch { /* ignore */ }
+                    if (fs.existsSync(inputPath))
+                        err.source = fs.readFileSync(inputPath, "utf8");
+                } catch {
+                    /* ignore */
+                }
                 if (!err.filePath) err.filePath = inputPath;
             }
         }
@@ -276,23 +364,23 @@ function compileFrontend(inputPath, onStage = null) {
 
 function runCommandAsync(command, args) {
     return new Promise((resolve, reject) => {
-        const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
+        const child = spawn(command, args, {
+            stdio: ["ignore", "pipe", "pipe"],
+        });
         let stdout = "";
         let stderr = "";
-        child.stdout.on("data", (chunk) => { stdout += chunk.toString("utf8"); });
-        child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
+        child.stdout.on("data", (chunk) => {
+            stdout += chunk.toString("utf8");
+        });
+        child.stderr.on("data", (chunk) => {
+            stderr += chunk.toString("utf8");
+        });
         child.on("error", (err) => reject(err));
         child.on("close", (status) => resolve({ status, stdout, stderr }));
     });
 }
 
-function prepareBackend({
-    inputPath,
-    outputPath,
-    target,
-    strip,
-    optLevel,
-}) {
+function prepareBackend({ inputPath, outputPath, target, strip, optLevel }) {
     const userConfig = loadUserConfig(path.dirname(path.resolve(inputPath)));
     const toolchain = detectToolchain(userConfig.toolchain);
     if (!toolchain) {
@@ -314,7 +402,11 @@ function prepareBackend({
 
     fs.mkdirSync(path.dirname(path.resolve(finalOutput)), { recursive: true });
 
-    const compileFlags = [...toolchain.prefixArgs, `-${optLevel}`, "-fno-math-errno"];
+    const compileFlags = [
+        ...toolchain.prefixArgs,
+        `-${optLevel}`,
+        "-fno-math-errno",
+    ];
     if (optLevel === "O3" && !resolvedTarget) {
         if (process.arch === "x64") {
             compileFlags.push("-march=native");
@@ -341,9 +433,14 @@ function prepareBackend({
     const toolLabel = toolchain.kind === "zig" ? "zig cc" : toolchain.command;
     const linkLabel = `${toolLabel} -${optLevel}${strip ? " -s" : ""}`;
 
-    const extraLibs = !isWindowsBinary && toolchain.kind === "clang" ? ["-lm"] : [];
+    const extraLibs =
+        !isWindowsBinary && toolchain.kind === "clang" ? ["-lm"] : [];
     const toolchainVersion = getCachedToolchainVersion(toolchain);
-    const runtimeKey = computeRuntimeCacheKey(toolchain, runtimeSources, compileFlags);
+    const runtimeKey = computeRuntimeCacheKey(
+        toolchain,
+        runtimeSources,
+        compileFlags,
+    );
     const runtimeCacheDir = getRuntimeCacheDir(finalOutput, inputPath);
 
     return {
@@ -413,7 +510,13 @@ export function compileFile({
         };
     }
 
-    const be = prepareBackend({ inputPath, outputPath, target, strip, optLevel });
+    const be = prepareBackend({
+        inputPath,
+        outputPath,
+        target,
+        strip,
+        optLevel,
+    });
     if (!noCache && fs.existsSync(inputPath)) {
         const hit = checkBuildCache({
             entryPath: inputPath,
@@ -450,18 +553,38 @@ export function compileFile({
 
     try {
         fs.writeFileSync(irFilePath, fe.ir, "utf8");
-        onStage?.("link", { linkLabel: be.linkLabel, toolchain: be.toolchain.kind });
+        onStage?.("link", {
+            linkLabel: be.linkLabel,
+            toolchain: be.toolchain.kind,
+        });
 
         const tLink = performance.now();
-        const runtimeObjs = ensureRuntimeObjectsSync(be.toolchain, be.runtimeSources, be.compileFlags, be.runtimeCacheDir, be.runtimeKey);
-        const args = [...be.baseArgs, irFilePath, ...runtimeObjs, ...be.extraLibs, "-o", be.finalOutput];
-        const result = spawnSync(be.toolchain.command, args, { encoding: "utf8" });
+        const runtimeObjs = ensureRuntimeObjectsSync(
+            be.toolchain,
+            be.runtimeSources,
+            be.compileFlags,
+            be.runtimeCacheDir,
+            be.runtimeKey,
+        );
+        const args = [
+            ...be.baseArgs,
+            irFilePath,
+            ...runtimeObjs,
+            ...be.extraLibs,
+            "-o",
+            be.finalOutput,
+        ];
+        const result = spawnSync(be.toolchain.command, args, {
+            encoding: "utf8",
+        });
         const linkMs = performance.now() - tLink;
 
         if (result.error) throw result.error;
         if (result.status !== 0) {
             const details = (result.stderr || result.stdout || "").trim();
-            throw new Error(`Compilation failed (${be.toolchain.command}):\n${details}`);
+            throw new Error(
+                `Compilation failed (${be.toolchain.command}):\n${details}`,
+            );
         }
 
         const binaryBytes = fs.statSync(be.finalOutput).size;
@@ -546,7 +669,13 @@ export async function compileFileAsync({
         };
     }
 
-    const be = prepareBackend({ inputPath, outputPath, target, strip, optLevel });
+    const be = prepareBackend({
+        inputPath,
+        outputPath,
+        target,
+        strip,
+        optLevel,
+    });
     if (!noCache && fs.existsSync(inputPath)) {
         const hit = checkBuildCache({
             entryPath: inputPath,
@@ -583,17 +712,35 @@ export async function compileFileAsync({
 
     try {
         fs.writeFileSync(irFilePath, fe.ir, "utf8");
-        onStage?.("link", { linkLabel: be.linkLabel, toolchain: be.toolchain.kind });
+        onStage?.("link", {
+            linkLabel: be.linkLabel,
+            toolchain: be.toolchain.kind,
+        });
 
         const tLink = performance.now();
-        const runtimeObjs = await ensureRuntimeObjectsAsync(be.toolchain, be.runtimeSources, be.compileFlags, be.runtimeCacheDir, be.runtimeKey);
-        const args = [...be.baseArgs, irFilePath, ...runtimeObjs, ...be.extraLibs, "-o", be.finalOutput];
+        const runtimeObjs = await ensureRuntimeObjectsAsync(
+            be.toolchain,
+            be.runtimeSources,
+            be.compileFlags,
+            be.runtimeCacheDir,
+            be.runtimeKey,
+        );
+        const args = [
+            ...be.baseArgs,
+            irFilePath,
+            ...runtimeObjs,
+            ...be.extraLibs,
+            "-o",
+            be.finalOutput,
+        ];
         const result = await runCommandAsync(be.toolchain.command, args);
         const linkMs = performance.now() - tLink;
 
         if (result.status !== 0) {
             const details = (result.stderr || result.stdout || "").trim();
-            throw new Error(`Compilation failed (${be.toolchain.command}):\n${details}`);
+            throw new Error(
+                `Compilation failed (${be.toolchain.command}):\n${details}`,
+            );
         }
 
         const binaryBytes = fs.statSync(be.finalOutput).size;

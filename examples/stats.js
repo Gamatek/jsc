@@ -10,7 +10,8 @@ function summarize(values) {
     const mean = sum / n;
 
     const mid = Math.floor(n / 2);
-    const median = n % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+    const median =
+        n % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
 
     const variance = sorted.reduce((acc, v) => acc + (v - mean) ** 2, 0) / n;
     const stdDev = Math.sqrt(variance);

@@ -65,7 +65,9 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
             for (let i = 1; i < expr.args.length; i++) {
                 const rhs = emitExpression(expr.args[i]);
                 const next = freshTemp("hyp");
-                emit(`${next} = call double @js_math_hypot(double ${acc}, double ${rhs})`);
+                emit(
+                    `${next} = call double @js_math_hypot(double ${acc}, double ${rhs})`,
+                );
                 acc = next;
             }
             return acc;
@@ -75,7 +77,9 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
             for (let i = 1; i < expr.args.length; i++) {
                 const rhs = emitExpression(expr.args[i]);
                 const next = freshTemp(m);
-                emit(`${next} = call double @js_math_${m}(double ${acc}, double ${rhs})`);
+                emit(
+                    `${next} = call double @js_math_${m}(double ${acc}, double ${rhs})`,
+                );
                 acc = next;
             }
             return acc;
@@ -83,12 +87,17 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
         const argVal = emitExpression(expr.args[0]);
         const tmp = freshTemp(m);
         const intrinsic =
-            m === "sqrt" ? "@llvm.sqrt.f64"
-                : m === "abs" ? "@llvm.fabs.f64"
-                    : m === "floor" ? "@llvm.floor.f64"
-                        : m === "ceil" ? "@llvm.ceil.f64"
-                            : m === "trunc" ? "@llvm.trunc.f64"
-                                : null;
+            m === "sqrt"
+                ? "@llvm.sqrt.f64"
+                : m === "abs"
+                  ? "@llvm.fabs.f64"
+                  : m === "floor"
+                    ? "@llvm.floor.f64"
+                    : m === "ceil"
+                      ? "@llvm.ceil.f64"
+                      : m === "trunc"
+                        ? "@llvm.trunc.f64"
+                        : null;
         if (intrinsic) {
             emit(`${tmp} = call double ${intrinsic}(double ${argVal})`);
         } else {
@@ -106,7 +115,9 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
             const val = emitExpression(expr.args[0]);
             const slot = freshTemp("pslot");
             emit(`${slot} = call ptr @js_promise_fulfill_slot(ptr ${pPtr})`);
-            emit(`store ${toLlvmType(valType)} ${val}, ptr ${slot}, align ${alignOf(valType)}`);
+            emit(
+                `store ${toLlvmType(valType)} ${val}, ptr ${slot}, align ${alignOf(valType)}`,
+            );
         }
         emit(`call void @js_promise_notify_fulfilled(ptr ${pPtr})`);
         return pPtr;
@@ -125,11 +136,14 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
     if (expr.promiseStatic === "all") {
         const arrPtr = emitExpression(expr.args[0]);
         const elemValType = expr.inferredType.value.elem;
-        const elemBytes = elemValType === PrimitiveType.VOID ? 0 : sizeOf(elemValType);
+        const elemBytes =
+            elemValType === PrimitiveType.VOID ? 0 : sizeOf(elemValType);
         const len = emitLoadArrayLen(arrPtr);
         const outArr = freshTemp("pall_arr");
         const outProm = freshTemp("pall_prom");
-        emit(`${outArr} = call ptr @js_array_new_sized(i64 ${elemBytes}, i64 ${len})`);
+        emit(
+            `${outArr} = call ptr @js_array_new_sized(i64 ${elemBytes}, i64 ${len})`,
+        );
         emit(`${outProm} = call ptr @js_promise_new(i64 8)`);
 
         const emptyLabel = freshLabel("pall_empty");
@@ -167,7 +181,11 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
         emit(`br i1 ${hasMore}, label %${bodyLabel}, label %${doneLabel}`);
 
         emitLabel(bodyLabel);
-        const srcElemPtr = emitUncheckedElemPtr(srcData, curIdx, expr.args[0].inferredType.elem);
+        const srcElemPtr = emitUncheckedElemPtr(
+            srcData,
+            curIdx,
+            expr.args[0].inferredType.elem,
+        );
         const srcProm = freshTemp("psrc");
         emit(`${srcProm} = load ptr, ptr ${srcElemPtr}, align 8`);
         const env = freshTemp("penv");
@@ -187,7 +205,9 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
         emit(`store ptr ${remPtr}, ptr ${s3}, align 8`);
         emit(`${s4} = getelementptr inbounds i8, ptr ${env}, i64 32`);
         emit(`store i64 ${curIdx}, ptr ${s4}, align 8`);
-        emit(`call void @js_promise_add_reaction(ptr ${srcProm}, ptr ${helperRef}, ptr ${env}, ptr ${outProm})`);
+        emit(
+            `call void @js_promise_add_reaction(ptr ${srcProm}, ptr ${helperRef}, ptr ${env}, ptr ${outProm})`,
+        );
         const nextIdx = freshTemp("pnext");
         emit(`${nextIdx} = add nuw nsw i64 ${curIdx}, 1`);
         emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
@@ -222,7 +242,11 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
         emit(`br i1 ${hasMore}, label %${bodyLabel}, label %${doneLabel}`);
 
         emitLabel(bodyLabel);
-        const srcElemPtr = emitUncheckedElemPtr(srcData, curIdx, expr.args[0].inferredType.elem);
+        const srcElemPtr = emitUncheckedElemPtr(
+            srcData,
+            curIdx,
+            expr.args[0].inferredType.elem,
+        );
         const srcProm = freshTemp("rsrc");
         emit(`${srcProm} = load ptr, ptr ${srcElemPtr}, align 8`);
         const env = freshTemp("renv");
@@ -233,7 +257,9 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
         emit(`store ptr ${srcProm}, ptr ${s0}, align 8`);
         emit(`${s1} = getelementptr inbounds ptr, ptr ${env}, i64 1`);
         emit(`store ptr ${outProm}, ptr ${s1}, align 8`);
-        emit(`call void @js_promise_add_reaction(ptr ${srcProm}, ptr ${helperRef}, ptr ${env}, ptr ${outProm})`);
+        emit(
+            `call void @js_promise_add_reaction(ptr ${srcProm}, ptr ${helperRef}, ptr ${env}, ptr ${outProm})`,
+        );
         const nextIdx = freshTemp("rnext");
         emit(`${nextIdx} = add nuw nsw i64 ${curIdx}, 1`);
         emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
@@ -246,11 +272,13 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
     if (expr.promiseMethod) {
         const pPtr = emitExpression(expr.promiseObject);
         const cbVal = emitExpression(expr.args[0]);
-        const hasRejectCb = expr.promiseMethod === "then" && expr.args.length === 2;
+        const hasRejectCb =
+            expr.promiseMethod === "then" && expr.args.length === 2;
         const rejCbVal = hasRejectCb ? emitExpression(expr.args[1]) : null;
         const inValType = expr.promiseObject.inferredType.value;
         const outValType = expr.inferredType.value;
-        const outBytes = outValType === PrimitiveType.VOID ? 0 : sizeOf(outValType);
+        const outBytes =
+            outValType === PrimitiveType.VOID ? 0 : sizeOf(outValType);
 
         const nextP = freshTemp("nprom");
         emit(`${nextP} = call ptr @js_promise_new(i64 ${outBytes})`);
@@ -273,11 +301,22 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
             emit(`store { ptr, ptr } ${rejCbVal}, ptr ${s3}, align 8`);
         }
 
-        const helperName = expr.promiseMethod === "then"
-            ? promises.emitThenHelper(inValType, expr.args[0].inferredType.ret, expr.callbackArity, outValType, expr.flattensPromise, hasRejectCb, expr.rejectCallbackArity ?? 1)
-            : promises.emitCatchHelper(outValType, expr.callbackArity);
+        const helperName =
+            expr.promiseMethod === "then"
+                ? promises.emitThenHelper(
+                      inValType,
+                      expr.args[0].inferredType.ret,
+                      expr.callbackArity,
+                      outValType,
+                      expr.flattensPromise,
+                      hasRejectCb,
+                      expr.rejectCallbackArity ?? 1,
+                  )
+                : promises.emitCatchHelper(outValType, expr.callbackArity);
 
-        emit(`call void @js_promise_add_reaction(ptr ${pPtr}, ptr ${helperName}, ptr ${tenv}, ptr ${nextP})`);
+        emit(
+            `call void @js_promise_add_reaction(ptr ${pPtr}, ptr ${helperName}, ptr ${tenv}, ptr ${nextP})`,
+        );
         return nextP;
     }
 
@@ -299,16 +338,23 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
             const lenPtr = freshTemp("lfptr");
             const lenD = freshTemp("lend");
             const lenI64 = freshTemp("leni");
-            emit(`${lenPtr} = getelementptr inbounds i8, ptr ${srcObj}, i64 ${lenInfo.offset}`);
+            emit(
+                `${lenPtr} = getelementptr inbounds i8, ptr ${srcObj}, i64 ${lenInfo.offset}`,
+            );
             emit(`${lenD} = load double, ptr ${lenPtr}, align 8`);
             emit(`${lenI64} = call i64 @js_to_index(double ${lenD})`);
-            emit(`${outArr} = call ptr @js_array_new_sized(i64 ${sizeOf(outElemType)}, i64 ${lenI64})`);
+            emit(
+                `${outArr} = call ptr @js_array_new_sized(i64 ${sizeOf(outElemType)}, i64 ${lenI64})`,
+            );
 
             if (expr.args.length === 2) {
                 const { fnTarget, envPtr } = emitCallbackTarget(expr.args[1]);
                 const outData = emitLoadArrayData(outArr);
 
-                const idxPtr = emitAlloca(freshName("af_idx"), PrimitiveType.STRING);
+                const idxPtr = emitAlloca(
+                    freshName("af_idx"),
+                    PrimitiveType.STRING,
+                );
                 emit(`store i64 0, ptr ${idxPtr}, align 8`);
                 const condLabel = freshLabel("af_cond");
                 const bodyLabel = freshLabel("af_body");
@@ -332,8 +378,12 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
                 }
                 const itemVal = freshTemp("af_val");
                 const slot = emitUncheckedElemPtr(outData, curIdx, outElemType);
-                emit(`${itemVal} = call ${outElemLlvm} ${fnTarget}(${cbArgs.join(", ")})`);
-                emit(`store ${outElemLlvm} ${itemVal}, ptr ${slot}, align ${outElemAlign}, !tbaa !4`);
+                emit(
+                    `${itemVal} = call ${outElemLlvm} ${fnTarget}(${cbArgs.join(", ")})`,
+                );
+                emit(
+                    `store ${outElemLlvm} ${itemVal}, ptr ${slot}, align ${outElemAlign}, !tbaa !4`,
+                );
 
                 const nextIdx = freshTemp("af_next");
                 emit(`${nextIdx} = add i64 ${curIdx}, 1`);
@@ -347,14 +397,18 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
         const srcArr = emitExpression(expr.args[0]);
         const lenI64 = emitLoadArrayLen(srcArr);
         if (expr.args.length === 1) {
-            emit(`${outArr} = call ptr @js_array_slice(ptr ${srcArr}, double 0.0, i1 false, double 0.0)`);
+            emit(
+                `${outArr} = call ptr @js_array_slice(ptr ${srcArr}, double 0.0, i1 false, double 0.0)`,
+            );
             return outArr;
         }
 
         const srcElemType = expr.args[0].inferredType.elem;
         const srcElemLlvm = toLlvmType(srcElemType);
         const srcElemAlign = alignOf(srcElemType);
-        emit(`${outArr} = call ptr @js_array_new_sized(i64 ${sizeOf(outElemType)}, i64 ${lenI64})`);
+        emit(
+            `${outArr} = call ptr @js_array_new_sized(i64 ${sizeOf(outElemType)}, i64 ${lenI64})`,
+        );
         const srcData = emitLoadArrayData(srcArr);
         const outData = emitLoadArrayData(outArr);
         const { fnTarget, envPtr } = emitCallbackTarget(expr.args[1]);
@@ -378,7 +432,9 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
         if (expr.callbackArity >= 1) {
             const sptr = emitUncheckedElemPtr(srcData, curIdx, srcElemType);
             const sval = freshTemp("afsval");
-            emit(`${sval} = load ${srcElemLlvm}, ptr ${sptr}, align ${srcElemAlign}, !tbaa !4`);
+            emit(
+                `${sval} = load ${srcElemLlvm}, ptr ${sptr}, align ${srcElemAlign}, !tbaa !4`,
+            );
             cbArgs.push(`${srcElemLlvm} ${sval}`);
         }
         if (expr.callbackArity >= 2) {
@@ -388,8 +444,12 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
         }
         const itemVal = freshTemp("af_val");
         const slot = emitUncheckedElemPtr(outData, curIdx, outElemType);
-        emit(`${itemVal} = call ${outElemLlvm} ${fnTarget}(${cbArgs.join(", ")})`);
-        emit(`store ${outElemLlvm} ${itemVal}, ptr ${slot}, align ${outElemAlign}, !tbaa !4`);
+        emit(
+            `${itemVal} = call ${outElemLlvm} ${fnTarget}(${cbArgs.join(", ")})`,
+        );
+        emit(
+            `store ${outElemLlvm} ${itemVal}, ptr ${slot}, align ${outElemAlign}, !tbaa !4`,
+        );
 
         const nextIdx = freshTemp("af_next");
         emit(`${nextIdx} = add i64 ${curIdx}, 1`);
@@ -398,7 +458,6 @@ export function emitBuiltinMathAsync(fn, expr, emitCallbackTarget) {
         emitLabel(doneLabel);
         return outArr;
     }
-
 
     return UNHANDLED;
 }

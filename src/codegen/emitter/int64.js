@@ -22,18 +22,41 @@ export function createInt64Helpers(ctx) {
         if (!expr) return false;
         if (isSafeIntLiteral(expr)) return true;
         if (expr.type === "Identifier" && expr.symbol) {
-            return i64Symbols.has(expr.symbol) || constInts.has(expr.symbol) || i32Symbols.has(expr.symbol);
+            return (
+                i64Symbols.has(expr.symbol) ||
+                constInts.has(expr.symbol) ||
+                i32Symbols.has(expr.symbol)
+            );
         }
         if (expr.type === "MemberExpr" && expr.isArrayLength) return true;
-        if (expr.type === "UnaryExpr" && (expr.operator === "-" || expr.operator === "+")) {
+        if (
+            expr.type === "UnaryExpr" &&
+            (expr.operator === "-" || expr.operator === "+")
+        ) {
             return canEmitExprAsI64(expr.argument, allowMul);
         }
         if (expr.type === "TernaryExpr") {
-            return canEmitExprAsI64(expr.consequent, allowMul) && canEmitExprAsI64(expr.alternate, allowMul);
+            return (
+                canEmitExprAsI64(expr.consequent, allowMul) &&
+                canEmitExprAsI64(expr.alternate, allowMul)
+            );
         }
-        if (expr.type === "CallExpr" && expr.fnInfo && int64Fns.has(expr.fnInfo)) return true;
-        if (expr.type === "BinaryExpr" && (expr.operator === "+" || expr.operator === "-" || (allowMul && expr.operator === "*"))) {
-            return canEmitExprAsI64(expr.left, allowMul) && canEmitExprAsI64(expr.right, allowMul);
+        if (
+            expr.type === "CallExpr" &&
+            expr.fnInfo &&
+            int64Fns.has(expr.fnInfo)
+        )
+            return true;
+        if (
+            expr.type === "BinaryExpr" &&
+            (expr.operator === "+" ||
+                expr.operator === "-" ||
+                (allowMul && expr.operator === "*"))
+        ) {
+            return (
+                canEmitExprAsI64(expr.left, allowMul) &&
+                canEmitExprAsI64(expr.right, allowMul)
+            );
         }
         return false;
     }
@@ -67,7 +90,10 @@ export function createInt64Helpers(ctx) {
             const arrPtr = emitExpression(expr.object);
             return emitLoadArrayLen(arrPtr);
         }
-        if (expr.type === "UnaryExpr" && (expr.operator === "-" || expr.operator === "+")) {
+        if (
+            expr.type === "UnaryExpr" &&
+            (expr.operator === "-" || expr.operator === "+")
+        ) {
             const a = tryEmitExprAsI64(expr.argument, allowMul);
             if (a === null) return null;
             if (expr.operator === "+") return a;
@@ -76,7 +102,10 @@ export function createInt64Helpers(ctx) {
             return tmp;
         }
         if (expr.type === "TernaryExpr") {
-            if (!canEmitExprAsI64(expr.consequent, allowMul) || !canEmitExprAsI64(expr.alternate, allowMul)) {
+            if (
+                !canEmitExprAsI64(expr.consequent, allowMul) ||
+                !canEmitExprAsI64(expr.alternate, allowMul)
+            ) {
                 return null;
             }
             const resPtr = emitAllocaI64(freshName("ti64"));
@@ -98,10 +127,16 @@ export function createInt64Helpers(ctx) {
             emit(`${out} = load i64, ptr ${resPtr}, align 8`);
             return out;
         }
-        if (expr.type === "CallExpr" && expr.fnInfo && int64Fns.has(expr.fnInfo)) {
+        if (
+            expr.type === "CallExpr" &&
+            expr.fnInfo &&
+            int64Fns.has(expr.fnInfo)
+        ) {
             const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];
             const i64Args = allArgs.map((arg) => {
-                const v64 = canEmitExprAsI64(arg, true) ? tryEmitExprAsI64(arg, true) : null;
+                const v64 = canEmitExprAsI64(arg, true)
+                    ? tryEmitExprAsI64(arg, true)
+                    : null;
                 if (v64 !== null) return `i64 ${v64}`;
                 const vd = emitExpression(arg);
                 const conv = freshTemp("argi64");
@@ -109,11 +144,22 @@ export function createInt64Helpers(ctx) {
                 return `i64 ${conv}`;
             });
             const tmp = freshTemp();
-            emit(`${tmp} = call fastcc i64 @${expr.fnInfo.llvmName}(${i64Args.join(", ")})`);
+            emit(
+                `${tmp} = call fastcc i64 @${expr.fnInfo.llvmName}(${i64Args.join(", ")})`,
+            );
             return tmp;
         }
-        if (expr.type === "BinaryExpr" && (expr.operator === "+" || expr.operator === "-" || (allowMul && expr.operator === "*"))) {
-            if (!canEmitExprAsI64(expr.left, allowMul) || !canEmitExprAsI64(expr.right, allowMul)) return null;
+        if (
+            expr.type === "BinaryExpr" &&
+            (expr.operator === "+" ||
+                expr.operator === "-" ||
+                (allowMul && expr.operator === "*"))
+        ) {
+            if (
+                !canEmitExprAsI64(expr.left, allowMul) ||
+                !canEmitExprAsI64(expr.right, allowMul)
+            )
+                return null;
             const l = tryEmitExprAsI64(expr.left, allowMul);
             const r = tryEmitExprAsI64(expr.right, allowMul);
             const tmp = freshTemp();
@@ -124,7 +170,6 @@ export function createInt64Helpers(ctx) {
         }
         return null;
     }
-
 
     return { canEmitExprAsI64, tryEmitExprAsI64 };
 }

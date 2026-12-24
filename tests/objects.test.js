@@ -7,11 +7,13 @@ describe("objects", () => {
     test("rejects accessing a non-existent property", () => {
         assert.throws(
             () => analyzeSource("const p = { x: 1, y: 2 }; console.log(p.z);"),
-            SemanticError
+            SemanticError,
         );
     });
 
-    test("literals, shorthand, structural inference, and mutations", { skip: !hasToolchain }, () => {
+    test("literals, shorthand, structural inference, and mutations", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const x = 10;
             const y = 20;
@@ -36,7 +38,9 @@ describe("objects", () => {
         `);
     });
 
-    test("nested objects, arrays of objects, method shorthand, and closure methods", { skip: !hasToolchain }, () => {
+    test("nested objects, arrays of objects, method shorthand, and closure methods", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const rect = {
                 origin: { x: 2, y: 3 },
@@ -71,7 +75,9 @@ describe("objects", () => {
         `);
     });
 
-    test("destructuring (with renaming) and spread (with overrides)", { skip: !hasToolchain }, () => {
+    test("destructuring (with renaming) and spread (with overrides)", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const user = { name: "Alice", age: 30, role: "admin" };
             const { name, age: userAge } = user;
@@ -135,7 +141,9 @@ describe("objects", () => {
         `);
     });
 
-    test("getters and literal computed property names", { skip: !hasToolchain }, () => {
+    test("getters and literal computed property names", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             let calls = 0;
             const obj = {
@@ -150,7 +158,9 @@ describe("objects", () => {
         `);
     });
 
-    test("constant-folded computed property keys and static object indexing", { skip: !hasToolchain }, () => {
+    test("constant-folded computed property keys and static object indexing", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const o = {
                 [1.2]: "A",
@@ -166,7 +176,9 @@ describe("objects", () => {
         `);
     });
 
-    test("unicode-escaped keywords and reserved names as property keys", { skip: !hasToolchain }, () => {
+    test("unicode-escaped keywords and reserved names as property keys", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const src = { def\\u{61}ult: 42, cl\\u0061ss: "ok" };
             const { default: d, cl\\u0061ss: c } = src;
@@ -176,7 +188,9 @@ describe("objects", () => {
         `);
     });
 
-    test("object literal setters and duplicate computed setters", { skip: !hasToolchain }, () => {
+    test("object literal setters and duplicate computed setters", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             let stored = 0;
             let calls = 0;

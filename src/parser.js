@@ -32,7 +32,8 @@ export function evalConstKeyValue(node) {
         case "NullLiteral":
             return { ok: true, value: null };
         case "Identifier":
-            if (node.name === "undefined") return { ok: true, value: undefined };
+            if (node.name === "undefined")
+                return { ok: true, value: undefined };
             if (node.name === "Infinity") return { ok: true, value: Infinity };
             if (node.name === "NaN") return { ok: true, value: NaN };
             return { ok: false };
@@ -40,13 +41,20 @@ export function evalConstKeyValue(node) {
             const arg = evalConstKeyValue(node.argument);
             if (!arg.ok) return { ok: false };
             switch (node.operator) {
-                case "-": return { ok: true, value: -arg.value };
-                case "+": return { ok: true, value: +arg.value };
-                case "!": return { ok: true, value: !arg.value };
-                case "~": return { ok: true, value: ~arg.value };
-                case "void": return { ok: true, value: undefined };
-                case "typeof": return { ok: true, value: typeof arg.value };
-                default: return { ok: false };
+                case "-":
+                    return { ok: true, value: -arg.value };
+                case "+":
+                    return { ok: true, value: +arg.value };
+                case "!":
+                    return { ok: true, value: !arg.value };
+                case "~":
+                    return { ok: true, value: ~arg.value };
+                case "void":
+                    return { ok: true, value: undefined };
+                case "typeof":
+                    return { ok: true, value: typeof arg.value };
+                default:
+                    return { ok: false };
             }
         }
         case "BinaryExpr": {
@@ -55,19 +63,32 @@ export function evalConstKeyValue(node) {
             const right = evalConstKeyValue(node.right);
             if (!right.ok) return { ok: false };
             switch (node.operator) {
-                case "+": return { ok: true, value: left.value + right.value };
-                case "-": return { ok: true, value: left.value - right.value };
-                case "*": return { ok: true, value: left.value * right.value };
-                case "/": return { ok: true, value: left.value / right.value };
-                case "%": return { ok: true, value: left.value % right.value };
-                case "**": return { ok: true, value: left.value ** right.value };
-                case "<<": return { ok: true, value: left.value << right.value };
-                case ">>": return { ok: true, value: left.value >> right.value };
-                case ">>>": return { ok: true, value: left.value >>> right.value };
-                case "&": return { ok: true, value: left.value & right.value };
-                case "|": return { ok: true, value: left.value | right.value };
-                case "^": return { ok: true, value: left.value ^ right.value };
-                default: return { ok: false };
+                case "+":
+                    return { ok: true, value: left.value + right.value };
+                case "-":
+                    return { ok: true, value: left.value - right.value };
+                case "*":
+                    return { ok: true, value: left.value * right.value };
+                case "/":
+                    return { ok: true, value: left.value / right.value };
+                case "%":
+                    return { ok: true, value: left.value % right.value };
+                case "**":
+                    return { ok: true, value: left.value ** right.value };
+                case "<<":
+                    return { ok: true, value: left.value << right.value };
+                case ">>":
+                    return { ok: true, value: left.value >> right.value };
+                case ">>>":
+                    return { ok: true, value: left.value >>> right.value };
+                case "&":
+                    return { ok: true, value: left.value & right.value };
+                case "|":
+                    return { ok: true, value: left.value | right.value };
+                case "^":
+                    return { ok: true, value: left.value ^ right.value };
+                default:
+                    return { ok: false };
             }
         }
         case "TemplateLiteral": {
@@ -96,22 +117,55 @@ export function parse(tokens) {
     const state = { pos: 0, nextDestrId: 0, inAsync: false, fnDepth: 0 };
 
     const AWAIT_NON_OPERAND_TOKENS = new Set([
-        TokenType.EOF, TokenType.SEMICOLON, TokenType.COMMA,
-        TokenType.RPAREN, TokenType.RBRACKET, TokenType.RBRACE,
-        TokenType.COLON, TokenType.QUESTION, TokenType.DOT, TokenType.QUESTION_DOT,
-        TokenType.ASSIGN, TokenType.PLUS_ASSIGN, TokenType.MINUS_ASSIGN,
-        TokenType.STAR_ASSIGN, TokenType.SLASH_ASSIGN, TokenType.PERCENT_ASSIGN,
-        TokenType.STAR_STAR_ASSIGN, TokenType.BIT_AND_ASSIGN, TokenType.BIT_OR_ASSIGN,
-        TokenType.BIT_XOR_ASSIGN, TokenType.LSHIFT_ASSIGN, TokenType.RSHIFT_ASSIGN,
-        TokenType.UNSIGNED_RSHIFT_ASSIGN, TokenType.QUESTION_QUESTION_ASSIGN,
-        TokenType.AND_ASSIGN, TokenType.OR_ASSIGN,
-        TokenType.EQ, TokenType.STRICT_EQ, TokenType.NEQ, TokenType.STRICT_NEQ,
-        TokenType.LT, TokenType.LTE, TokenType.GT, TokenType.GTE,
-        TokenType.STAR, TokenType.SLASH, TokenType.PERCENT, TokenType.STAR_STAR,
-        TokenType.BIT_AND, TokenType.BIT_OR, TokenType.BIT_XOR,
-        TokenType.LSHIFT, TokenType.RSHIFT, TokenType.UNSIGNED_RSHIFT,
-        TokenType.AND, TokenType.OR, TokenType.QUESTION_QUESTION,
-        TokenType.INSTANCEOF, TokenType.ARROW,
+        TokenType.EOF,
+        TokenType.SEMICOLON,
+        TokenType.COMMA,
+        TokenType.RPAREN,
+        TokenType.RBRACKET,
+        TokenType.RBRACE,
+        TokenType.COLON,
+        TokenType.QUESTION,
+        TokenType.DOT,
+        TokenType.QUESTION_DOT,
+        TokenType.ASSIGN,
+        TokenType.PLUS_ASSIGN,
+        TokenType.MINUS_ASSIGN,
+        TokenType.STAR_ASSIGN,
+        TokenType.SLASH_ASSIGN,
+        TokenType.PERCENT_ASSIGN,
+        TokenType.STAR_STAR_ASSIGN,
+        TokenType.BIT_AND_ASSIGN,
+        TokenType.BIT_OR_ASSIGN,
+        TokenType.BIT_XOR_ASSIGN,
+        TokenType.LSHIFT_ASSIGN,
+        TokenType.RSHIFT_ASSIGN,
+        TokenType.UNSIGNED_RSHIFT_ASSIGN,
+        TokenType.QUESTION_QUESTION_ASSIGN,
+        TokenType.AND_ASSIGN,
+        TokenType.OR_ASSIGN,
+        TokenType.EQ,
+        TokenType.STRICT_EQ,
+        TokenType.NEQ,
+        TokenType.STRICT_NEQ,
+        TokenType.LT,
+        TokenType.LTE,
+        TokenType.GT,
+        TokenType.GTE,
+        TokenType.STAR,
+        TokenType.SLASH,
+        TokenType.PERCENT,
+        TokenType.STAR_STAR,
+        TokenType.BIT_AND,
+        TokenType.BIT_OR,
+        TokenType.BIT_XOR,
+        TokenType.LSHIFT,
+        TokenType.RSHIFT,
+        TokenType.UNSIGNED_RSHIFT,
+        TokenType.AND,
+        TokenType.OR,
+        TokenType.QUESTION_QUESTION,
+        TokenType.INSTANCEOF,
+        TokenType.ARROW,
     ]);
 
     function peek(offset = 0) {
@@ -159,7 +213,10 @@ export function parse(tokens) {
     }
 
     function isIdentLike(tok = peek()) {
-        return tok.type === TokenType.IDENT || (tok.type === TokenType.AWAIT && !state.inAsync);
+        return (
+            tok.type === TokenType.IDENT ||
+            (tok.type === TokenType.AWAIT && !state.inAsync)
+        );
     }
 
     function expectIdentLike(message) {

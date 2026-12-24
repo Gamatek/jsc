@@ -1,9 +1,19 @@
 import { PrimitiveType } from "../analyzer.js";
-import { alignOf, encodeLlvmString, sizeOf, toLlvmType, zeroValueOf } from "./layout.js";
+import {
+    alignOf,
+    encodeLlvmString,
+    sizeOf,
+    toLlvmType,
+    zeroValueOf,
+} from "./layout.js";
 import { RUNTIME_DECLS } from "./runtime-decls.js";
 import { createPromiseHelperEmitter } from "./promises.js";
 import { createFunctionEmitter } from "./emitter.js";
-import { collectConstInts, findInt32Symbols, findInt64Functions } from "./opt-analysis.js";
+import {
+    collectConstInts,
+    findInt32Symbols,
+    findInt64Functions,
+} from "./opt-analysis.js";
 
 /**
  * Generates LLVM IR (.ll) from an analyzed AST.
@@ -11,7 +21,13 @@ import { collectConstInts, findInt32Symbols, findInt64Functions } from "./opt-an
  * @returns {string}
  */
 export function generateLLVM(analyzed) {
-    const { ast, classes = new Map(), classMethods = [], lambdas = [], hoistedGlobalVars = [] } = analyzed;
+    const {
+        ast,
+        classes = new Map(),
+        classMethods = [],
+        lambdas = [],
+        hoistedGlobalVars = [],
+    } = analyzed;
 
     const stringPool = new Map();
     const stringDecls = [];
@@ -24,7 +40,9 @@ export function generateLLVM(analyzed) {
         if (stringPool.has(value)) return stringPool.get(value);
         const name = `@.str.${nextStrId++}`;
         const { length, literal } = encodeLlvmString(value);
-        stringDecls.push(`${name} = private unnamed_addr constant [${length} x i8] ${literal}, align 1`);
+        stringDecls.push(
+            `${name} = private unnamed_addr constant [${length} x i8] ${literal}, align 1`,
+        );
         stringPool.set(value, name);
         return name;
     }
@@ -35,19 +53,21 @@ export function generateLLVM(analyzed) {
         if (sortTrampolines.has(key)) return sortTrampolines.get(key);
         const safeKey = key.replace(/[^a-zA-Z0-9_]/g, "_");
         const fnName = `js_sort_tramp_${safeKey}`;
-        helperDefs.push([
-            `define internal double @${fnName}(ptr %senv, ptr %a, ptr %b) {`,
-            "entry:",
-            "    %fn_slot = getelementptr inbounds ptr, ptr %senv, i64 0",
-            "    %fn = load ptr, ptr %fn_slot, align 8",
-            "    %env_slot = getelementptr inbounds ptr, ptr %senv, i64 1",
-            "    %env = load ptr, ptr %env_slot, align 8",
-            `    %va = load ${llvmType}, ptr %a, align ${align}`,
-            `    %vb = load ${llvmType}, ptr %b, align ${align}`,
-            `    %res = call double %fn(ptr %env, ${llvmType} %va, ${llvmType} %vb)`,
-            "    ret double %res",
-            "}",
-        ].join("\n"));
+        helperDefs.push(
+            [
+                `define internal double @${fnName}(ptr %senv, ptr %a, ptr %b) {`,
+                "entry:",
+                "    %fn_slot = getelementptr inbounds ptr, ptr %senv, i64 0",
+                "    %fn = load ptr, ptr %fn_slot, align 8",
+                "    %env_slot = getelementptr inbounds ptr, ptr %senv, i64 1",
+                "    %env = load ptr, ptr %env_slot, align 8",
+                `    %va = load ${llvmType}, ptr %a, align ${align}`,
+                `    %vb = load ${llvmType}, ptr %b, align ${align}`,
+                `    %res = call double %fn(ptr %env, ${llvmType} %va, ${llvmType} %vb)`,
+                "    ret double %res",
+                "}",
+            ].join("\n"),
+        );
         const ref = `@${fnName}`;
         sortTrampolines.set(key, ref);
         return ref;
@@ -68,15 +88,17 @@ export function generateLLVM(analyzed) {
             callArgs.push(`${t} %p${i}`);
         }
         const isVoid = mInfo.returnType === PrimitiveType.VOID;
-        helperDefs.push([
-            `define internal ${retType} @${fnName}(${paramSig.join(", ")}) {`,
-            "entry:",
-            isVoid
-                ? `    call void @${mInfo.llvmName}(${callArgs.join(", ")})`
-                : `    %res = call ${retType} @${mInfo.llvmName}(${callArgs.join(", ")})`,
-            isVoid ? "    ret void" : `    ret ${retType} %res`,
-            "}",
-        ].join("\n"));
+        helperDefs.push(
+            [
+                `define internal ${retType} @${fnName}(${paramSig.join(", ")}) {`,
+                "entry:",
+                isVoid
+                    ? `    call void @${mInfo.llvmName}(${callArgs.join(", ")})`
+                    : `    %res = call ${retType} @${mInfo.llvmName}(${callArgs.join(", ")})`,
+                isVoid ? "    ret void" : `    ret ${retType} %res`,
+                "}",
+            ].join("\n"),
+        );
         const ref = `@${fnName}`;
         boundMethodTrampolines.set(mInfo.llvmName, ref);
         return ref;
@@ -84,7 +106,8 @@ export function generateLLVM(analyzed) {
 
     const mathTrampolines = new Map();
     function ensureMathMethodTrampoline(methodName) {
-        if (mathTrampolines.has(methodName)) return mathTrampolines.get(methodName);
+        if (mathTrampolines.has(methodName))
+            return mathTrampolines.get(methodName);
         const fnName = `js_math_fn_${methodName}`;
         let sig = "ptr %env, double %x";
         let callLine;
@@ -96,21 +119,28 @@ export function generateLLVM(analyzed) {
             callLine = "    %res = call double @js_pow(double %x, double %y)";
         } else {
             const target =
-                methodName === "sqrt" ? "@llvm.sqrt.f64"
-                    : methodName === "abs" ? "@llvm.fabs.f64"
-                        : methodName === "floor" ? "@llvm.floor.f64"
-                            : methodName === "ceil" ? "@llvm.ceil.f64"
-                                : methodName === "trunc" ? "@llvm.trunc.f64"
-                                    : `@js_math_${methodName}`;
+                methodName === "sqrt"
+                    ? "@llvm.sqrt.f64"
+                    : methodName === "abs"
+                      ? "@llvm.fabs.f64"
+                      : methodName === "floor"
+                        ? "@llvm.floor.f64"
+                        : methodName === "ceil"
+                          ? "@llvm.ceil.f64"
+                          : methodName === "trunc"
+                            ? "@llvm.trunc.f64"
+                            : `@js_math_${methodName}`;
             callLine = `    %res = call double ${target}(double %x)`;
         }
-        helperDefs.push([
-            `define internal double @${fnName}(${sig}) nounwind willreturn {`,
-            "entry:",
-            callLine,
-            "    ret double %res",
-            "}",
-        ].join("\n"));
+        helperDefs.push(
+            [
+                `define internal double @${fnName}(${sig}) nounwind willreturn {`,
+                "entry:",
+                callLine,
+                "    ret double %res",
+                "}",
+            ].join("\n"),
+        );
         const ref = `@${fnName}`;
         mathTrampolines.set(methodName, ref);
         return ref;
@@ -120,10 +150,24 @@ export function generateLLVM(analyzed) {
     const i32Symbols = findInt32Symbols(ast);
     const int64Fns = findInt64Functions(ast, constInts);
     const promises = createPromiseHelperEmitter(helperDefs);
-    const modCtx = { internString, promises, ensureSortTrampoline, ensureBoundMethodTrampoline, ensureMathMethodTrampoline, constInts, i32Symbols, int64Fns };
+    const modCtx = {
+        internString,
+        promises,
+        ensureSortTrampoline,
+        ensureBoundMethodTrampoline,
+        ensureMathMethodTrampoline,
+        constInts,
+        i32Symbols,
+        int64Fns,
+    };
 
     const hoistedInitValueOf = (sym) => {
-        if (sym.readBeforeInit && sym.type && typeof sym.type === "object" && sym.type.kind === "Nullable") {
+        if (
+            sym.readBeforeInit &&
+            sym.type &&
+            typeof sym.type === "object" &&
+            sym.type.kind === "Nullable"
+        ) {
             return `{ i8 2, ${toLlvmType(sym.type.inner)} ${zeroValueOf(sym.type.inner)} }`;
         }
         return zeroValueOf(sym.type);
@@ -137,16 +181,23 @@ export function generateLLVM(analyzed) {
         emittedGlobals.add(sym.uniqueName);
         sym.isGlobal = true;
         if (i32Symbols.has(sym)) {
-            globalDecls.push(`@${sym.uniqueName} = internal global i32 0, align 4`);
+            globalDecls.push(
+                `@${sym.uniqueName} = internal global i32 0, align 4`,
+            );
         } else {
             const llvmType = toLlvmType(sym.type);
             const init = hoistedInitValueOf(sym);
             const align = alignOf(sym.type);
-            globalDecls.push(`@${sym.uniqueName} = internal global ${llvmType} ${init}, align ${align}`);
+            globalDecls.push(
+                `@${sym.uniqueName} = internal global ${llvmType} ${init}, align ${align}`,
+            );
         }
     }
     for (const rawStmt of ast.body) {
-        const stmt = rawStmt.type === "ExportDecl" && rawStmt.declaration ? rawStmt.declaration : rawStmt;
+        const stmt =
+            rawStmt.type === "ExportDecl" && rawStmt.declaration
+                ? rawStmt.declaration
+                : rawStmt;
         if (stmt.type === "VarDecl") {
             registerTopLevelVar(stmt);
         } else if (stmt.type === "DestructureDecl") {
@@ -157,16 +208,25 @@ export function generateLLVM(analyzed) {
     }
 
     for (const sym of hoistedGlobalVars) {
-        if (emittedGlobals.has(sym.uniqueName) || !sym.type || sym.type === PrimitiveType.VOID) continue;
+        if (
+            emittedGlobals.has(sym.uniqueName) ||
+            !sym.type ||
+            sym.type === PrimitiveType.VOID
+        )
+            continue;
         emittedGlobals.add(sym.uniqueName);
         sym.isGlobal = true;
         if (i32Symbols.has(sym)) {
-            globalDecls.push(`@${sym.uniqueName} = internal global i32 0, align 4`);
+            globalDecls.push(
+                `@${sym.uniqueName} = internal global i32 0, align 4`,
+            );
         } else {
             const llvmType = toLlvmType(sym.type);
             const init = hoistedInitValueOf(sym);
             const align = alignOf(sym.type);
-            globalDecls.push(`@${sym.uniqueName} = internal global ${llvmType} ${init}, align ${align}`);
+            globalDecls.push(
+                `@${sym.uniqueName} = internal global ${llvmType} ${init}, align ${align}`,
+            );
         }
     }
 
@@ -179,11 +239,19 @@ export function generateLLVM(analyzed) {
             const llvmType = toLlvmType(sf.type);
             const zero = zeroValueOf(sf.type);
             const align = alignOf(sf.type);
-            globalDecls.push(`@${sf.uniqueName} = internal global ${llvmType} ${zero}, align ${align}`);
+            globalDecls.push(
+                `@${sf.uniqueName} = internal global ${llvmType} ${zero}, align ${align}`,
+            );
             if (sf.initExpr && !classInfo.isExpression) clsFields.push(sf);
         }
-        if (!classInfo.isExpression && (clsFields.length > 0 || (classInfo.staticBlocks?.length ?? 0) > 0)) {
-            staticClassInitsToEmit.push({ fields: clsFields, blocks: classInfo.staticBlocks ?? [] });
+        if (
+            !classInfo.isExpression &&
+            (clsFields.length > 0 || (classInfo.staticBlocks?.length ?? 0) > 0)
+        ) {
+            staticClassInitsToEmit.push({
+                fields: clsFields,
+                blocks: classInfo.staticBlocks ?? [],
+            });
         }
     }
 
@@ -195,7 +263,16 @@ export function generateLLVM(analyzed) {
                 argName: `param_${i}`,
                 llvmType: "i64",
             }));
-            const emitter = createFunctionEmitter(modCtx, fnInfo.llvmName, PrimitiveType.NUMBER, params, false, null, null, true);
+            const emitter = createFunctionEmitter(
+                modCtx,
+                fnInfo.llvmName,
+                PrimitiveType.NUMBER,
+                params,
+                false,
+                null,
+                null,
+                true,
+            );
             for (const p of params) {
                 const ptr = emitter.emitAllocaI64(p.sym.uniqueName);
                 emitter.emit(`store i64 %${p.argName}, ptr ${ptr}, align 8`);
@@ -216,7 +293,8 @@ export function generateLLVM(analyzed) {
 
         if (fnInfo.isAsync) {
             const innerRet = fnInfo.innerReturnType;
-            const valBytes = innerRet === PrimitiveType.VOID ? 0 : sizeOf(innerRet);
+            const valBytes =
+                innerRet === PrimitiveType.VOID ? 0 : sizeOf(innerRet);
             const bodyFnName = `${fnInfo.llvmName}_async_body`;
 
             const paramOffsets = [];
@@ -226,7 +304,10 @@ export function generateLLVM(analyzed) {
                 frameOffset += sizeOf(p.sym.type);
             }
 
-            const sigList = ["ptr %env", ...params.map((p) => `${p.llvmType} %${p.argName}`)];
+            const sigList = [
+                "ptr %env",
+                ...params.map((p) => `${p.llvmType} %${p.argName}`),
+            ];
             const wrapLines = [
                 `define internal ptr @${fnInfo.llvmName}(${sigList.join(", ")}) {`,
                 "entry:",
@@ -240,7 +321,7 @@ export function generateLLVM(analyzed) {
             for (let i = 0; i < params.length; i++) {
                 wrapLines.push(
                     `    %afp_${i} = getelementptr inbounds i8, ptr %aframe, i64 ${paramOffsets[i]}`,
-                    `    store ${params[i].llvmType} %${params[i].argName}, ptr %afp_${i}, align ${alignOf(params[i].sym.type)}`
+                    `    store ${params[i].llvmType} %${params[i].argName}, ptr %afp_${i}, align ${alignOf(params[i].sym.type)}`,
                 );
             }
             wrapLines.push(
@@ -252,41 +333,80 @@ export function generateLLVM(analyzed) {
                 "    br label %async_done",
                 "async_done:",
                 "    ret ptr %aprom",
-                "}"
+                "}",
             );
             functionDefs.push(wrapLines.join("\n"));
 
-            const bodyEmitter = createFunctionEmitter(modCtx, bodyFnName, PrimitiveType.VOID, [], true, "%aprom_out", innerRet);
-            bodyEmitter.emit("%orig_env_slot = getelementptr inbounds i8, ptr %env, i64 0");
-            bodyEmitter.emit("%orig_env = load ptr, ptr %orig_env_slot, align 8");
-            bodyEmitter.emit("%aprom_slot = getelementptr inbounds i8, ptr %env, i64 8");
+            const bodyEmitter = createFunctionEmitter(
+                modCtx,
+                bodyFnName,
+                PrimitiveType.VOID,
+                [],
+                true,
+                "%aprom_out",
+                innerRet,
+            );
+            bodyEmitter.emit(
+                "%orig_env_slot = getelementptr inbounds i8, ptr %env, i64 0",
+            );
+            bodyEmitter.emit(
+                "%orig_env = load ptr, ptr %orig_env_slot, align 8",
+            );
+            bodyEmitter.emit(
+                "%aprom_slot = getelementptr inbounds i8, ptr %env, i64 8",
+            );
             bodyEmitter.emit("%aprom_out = load ptr, ptr %aprom_slot, align 8");
 
             for (let i = 0; i < fnInfo.captures.length; i++) {
                 const capSym = fnInfo.captures[i];
-                bodyEmitter.emitAlloca(`${capSym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                bodyEmitter.emitAlloca(
+                    `${capSym.uniqueName}_cellslot`,
+                    PrimitiveType.STRING,
+                );
                 const slot = bodyEmitter.freshTemp("env_slot");
                 const cell = bodyEmitter.freshTemp("cap_cell");
-                bodyEmitter.emit(`${slot} = getelementptr inbounds ptr, ptr %orig_env, i64 ${i}`);
+                bodyEmitter.emit(
+                    `${slot} = getelementptr inbounds ptr, ptr %orig_env, i64 ${i}`,
+                );
                 bodyEmitter.emit(`${cell} = load ptr, ptr ${slot}, align 8`);
-                bodyEmitter.emit(`store ptr ${cell}, ptr %${capSym.uniqueName}_cellslot, align 8`);
+                bodyEmitter.emit(
+                    `store ptr ${cell}, ptr %${capSym.uniqueName}_cellslot, align 8`,
+                );
             }
 
             for (let i = 0; i < params.length; i++) {
                 const p = params[i];
                 const fp = bodyEmitter.freshTemp("apslot");
                 const pv = bodyEmitter.freshTemp("apval");
-                bodyEmitter.emit(`${fp} = getelementptr inbounds i8, ptr %env, i64 ${paramOffsets[i]}`);
-                bodyEmitter.emit(`${pv} = load ${p.llvmType}, ptr ${fp}, align ${alignOf(p.sym.type)}`);
+                bodyEmitter.emit(
+                    `${fp} = getelementptr inbounds i8, ptr %env, i64 ${paramOffsets[i]}`,
+                );
+                bodyEmitter.emit(
+                    `${pv} = load ${p.llvmType}, ptr ${fp}, align ${alignOf(p.sym.type)}`,
+                );
                 if (p.sym.isCaptured) {
-                    bodyEmitter.emitAlloca(`${p.sym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                    bodyEmitter.emitAlloca(
+                        `${p.sym.uniqueName}_cellslot`,
+                        PrimitiveType.STRING,
+                    );
                     const cell = bodyEmitter.freshTemp("cell");
-                    bodyEmitter.emit(`${cell} = call ptr @js_alloc(i64 ${sizeOf(p.sym.type)})`);
-                    bodyEmitter.emit(`store ptr ${cell}, ptr %${p.sym.uniqueName}_cellslot, align 8`);
-                    bodyEmitter.emit(`store ${p.llvmType} ${pv}, ptr ${cell}, align ${alignOf(p.sym.type)}`);
+                    bodyEmitter.emit(
+                        `${cell} = call ptr @js_alloc(i64 ${sizeOf(p.sym.type)})`,
+                    );
+                    bodyEmitter.emit(
+                        `store ptr ${cell}, ptr %${p.sym.uniqueName}_cellslot, align 8`,
+                    );
+                    bodyEmitter.emit(
+                        `store ${p.llvmType} ${pv}, ptr ${cell}, align ${alignOf(p.sym.type)}`,
+                    );
                 } else {
-                    const ptr = bodyEmitter.emitAlloca(p.sym.uniqueName, p.sym.type);
-                    bodyEmitter.emit(`store ${p.llvmType} ${pv}, ptr ${ptr}, align ${alignOf(p.sym.type)}`);
+                    const ptr = bodyEmitter.emitAlloca(
+                        p.sym.uniqueName,
+                        p.sym.type,
+                    );
+                    bodyEmitter.emit(
+                        `store ${p.llvmType} ${pv}, ptr ${ptr}, align ${alignOf(p.sym.type)}`,
+                    );
                 }
             }
 
@@ -298,46 +418,82 @@ export function generateLLVM(analyzed) {
             return;
         }
 
-        const emitter = createFunctionEmitter(modCtx, fnInfo.llvmName, fnInfo.returnType, params, true);
+        const emitter = createFunctionEmitter(
+            modCtx,
+            fnInfo.llvmName,
+            fnInfo.returnType,
+            params,
+            true,
+        );
 
         for (let i = 0; i < fnInfo.captures.length; i++) {
             const capSym = fnInfo.captures[i];
-            emitter.emitAlloca(`${capSym.uniqueName}_cellslot`, PrimitiveType.STRING);
+            emitter.emitAlloca(
+                `${capSym.uniqueName}_cellslot`,
+                PrimitiveType.STRING,
+            );
             const slot = emitter.freshTemp("env_slot");
             const cell = emitter.freshTemp("cap_cell");
-            emitter.emit(`${slot} = getelementptr inbounds ptr, ptr %env, i64 ${i}`);
+            emitter.emit(
+                `${slot} = getelementptr inbounds ptr, ptr %env, i64 ${i}`,
+            );
             emitter.emit(`${cell} = load ptr, ptr ${slot}, align 8`);
-            emitter.emit(`store ptr ${cell}, ptr %${capSym.uniqueName}_cellslot, align 8`);
+            emitter.emit(
+                `store ptr ${cell}, ptr %${capSym.uniqueName}_cellslot, align 8`,
+            );
         }
 
         for (const p of params) {
             if (p.sym.isCaptured) {
-                emitter.emitAlloca(`${p.sym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                emitter.emitAlloca(
+                    `${p.sym.uniqueName}_cellslot`,
+                    PrimitiveType.STRING,
+                );
                 const cell = emitter.freshTemp("cell");
-                emitter.emit(`${cell} = call ptr @js_alloc(i64 ${sizeOf(p.sym.type)})`);
-                emitter.emit(`store ptr ${cell}, ptr %${p.sym.uniqueName}_cellslot, align 8`);
-                emitter.emit(`store ${p.llvmType} %${p.argName}, ptr ${cell}, align ${alignOf(p.sym.type)}`);
+                emitter.emit(
+                    `${cell} = call ptr @js_alloc(i64 ${sizeOf(p.sym.type)})`,
+                );
+                emitter.emit(
+                    `store ptr ${cell}, ptr %${p.sym.uniqueName}_cellslot, align 8`,
+                );
+                emitter.emit(
+                    `store ${p.llvmType} %${p.argName}, ptr ${cell}, align ${alignOf(p.sym.type)}`,
+                );
             } else {
                 const ptr = emitter.emitAlloca(p.sym.uniqueName, p.sym.type);
-                emitter.emit(`store ${p.llvmType} %${p.argName}, ptr ${ptr}, align ${alignOf(p.sym.type)}`);
+                emitter.emit(
+                    `store ${p.llvmType} %${p.argName}, ptr ${ptr}, align ${alignOf(p.sym.type)}`,
+                );
             }
         }
 
         if (fnInfo.implicitSuperCall) {
             const supCtor = fnInfo.implicitSuperCall.constructorInfo;
-            emitter.emit(`call void @${supCtor.llvmName}(ptr null, ptr %param_0)`);
+            emitter.emit(
+                `call void @${supCtor.llvmName}(ptr null, ptr %param_0)`,
+            );
         }
 
         emitter.emitHoistedNestedFns(bodyStmts);
         for (const hsym of fnInfo.hoistedVars ?? []) {
-            if (hsym.isGlobal || !hsym.type || hsym.type === PrimitiveType.VOID) continue;
+            if (hsym.isGlobal || !hsym.type || hsym.type === PrimitiveType.VOID)
+                continue;
             if (hsym.isCaptured) {
-                emitter.emitAlloca(`${hsym.uniqueName}_cellslot`, PrimitiveType.STRING);
-                emitter.emit(`%hcell_${hsym.uniqueName} = call ptr @js_alloc(i64 ${sizeOf(hsym.type)})`);
-                emitter.emit(`store ptr %hcell_${hsym.uniqueName}, ptr %${hsym.uniqueName}_cellslot, align 8`);
+                emitter.emitAlloca(
+                    `${hsym.uniqueName}_cellslot`,
+                    PrimitiveType.STRING,
+                );
+                emitter.emit(
+                    `%hcell_${hsym.uniqueName} = call ptr @js_alloc(i64 ${sizeOf(hsym.type)})`,
+                );
+                emitter.emit(
+                    `store ptr %hcell_${hsym.uniqueName}, ptr %${hsym.uniqueName}_cellslot, align 8`,
+                );
             } else {
                 const ptr = emitter.emitAlloca(hsym.uniqueName, hsym.type);
-                emitter.emit(`store ${toLlvmType(hsym.type)} ${hoistedInitValueOf(hsym)}, ptr ${ptr}, align ${alignOf(hsym.type)}`);
+                emitter.emit(
+                    `store ${toLlvmType(hsym.type)} ${hoistedInitValueOf(hsym)}, ptr ${ptr}, align ${alignOf(hsym.type)}`,
+                );
             }
         }
         for (const bodyStmt of bodyStmts) {
@@ -348,7 +504,10 @@ export function generateLLVM(analyzed) {
     }
 
     for (const rawStmt of ast.body) {
-        const stmt = rawStmt.type === "ExportDecl" && rawStmt.declaration ? rawStmt.declaration : rawStmt;
+        const stmt =
+            rawStmt.type === "ExportDecl" && rawStmt.declaration
+                ? rawStmt.declaration
+                : rawStmt;
         if (stmt.type !== "FunctionDecl" || !stmt.name) continue;
         emitCompiledFunction(stmt.fnInfo, stmt.body.body);
     }
@@ -375,33 +534,54 @@ export function generateLLVM(analyzed) {
     collectCatchFnParams(ast);
 
     for (const lambdaInfo of lambdas) {
-        const bodyStmts = lambdaInfo.node.type === "BlockStmt"
-            ? lambdaInfo.node.body
-            : lambdaInfo.node.body.body;
+        const bodyStmts =
+            lambdaInfo.node.type === "BlockStmt"
+                ? lambdaInfo.node.body
+                : lambdaInfo.node.body.body;
 
         const catchSym = catchParamByFn.get(lambdaInfo);
         if (catchSym) {
-            const emitter = createFunctionEmitter(modCtx, lambdaInfo.llvmName, lambdaInfo.returnType, [], true);
+            const emitter = createFunctionEmitter(
+                modCtx,
+                lambdaInfo.llvmName,
+                lambdaInfo.returnType,
+                [],
+                true,
+            );
             for (let i = 0; i < lambdaInfo.captures.length; i++) {
                 const capSym = lambdaInfo.captures[i];
-                emitter.emitAlloca(`${capSym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                emitter.emitAlloca(
+                    `${capSym.uniqueName}_cellslot`,
+                    PrimitiveType.STRING,
+                );
                 const slot = emitter.freshTemp("env_slot");
                 const cell = emitter.freshTemp("cap_cell");
-                emitter.emit(`${slot} = getelementptr inbounds ptr, ptr %env, i64 ${i}`);
+                emitter.emit(
+                    `${slot} = getelementptr inbounds ptr, ptr %env, i64 ${i}`,
+                );
                 emitter.emit(`${cell} = load ptr, ptr ${slot}, align 8`);
-                emitter.emit(`store ptr ${cell}, ptr %${capSym.uniqueName}_cellslot, align 8`);
+                emitter.emit(
+                    `store ptr ${cell}, ptr %${capSym.uniqueName}_cellslot, align 8`,
+                );
             }
             const errPtr = emitter.freshTemp("caught");
             emitter.emit(`${errPtr} = call ptr @js_get_exception()`);
             if (catchSym.isCaptured) {
-                emitter.emitAlloca(`${catchSym.uniqueName}_cellslot`, PrimitiveType.STRING);
+                emitter.emitAlloca(
+                    `${catchSym.uniqueName}_cellslot`,
+                    PrimitiveType.STRING,
+                );
                 const cell = emitter.freshTemp("cell");
                 emitter.emit(`${cell} = call ptr @js_alloc(i64 8)`);
-                emitter.emit(`store ptr ${cell}, ptr %${catchSym.uniqueName}_cellslot, align 8`);
+                emitter.emit(
+                    `store ptr ${cell}, ptr %${catchSym.uniqueName}_cellslot, align 8`,
+                );
                 emitter.emit(`store ptr ${errPtr}, ptr ${cell}, align 8`);
             } else {
                 emitter.emitAlloca(catchSym.uniqueName, catchSym.type);
-                emitter.emit(`store ptr ${errPtr}, ptr %${catchSym.uniqueName}, align 8`);
+                emitter.emit(
+                    `store ptr ${errPtr}, ptr %${catchSym.uniqueName}, align 8`,
+                );
             }
             emitter.emitHoistedNestedFns(bodyStmts);
             for (const bodyStmt of bodyStmts) {
@@ -414,7 +594,13 @@ export function generateLLVM(analyzed) {
     }
 
     // Emit @main entry point
-    const mainEmitter = createFunctionEmitter(modCtx, "main", PrimitiveType.VOID, [], false);
+    const mainEmitter = createFunctionEmitter(
+        modCtx,
+        "main",
+        PrimitiveType.VOID,
+        [],
+        false,
+    );
     mainEmitter.emit("call void @js_init_console()");
     for (const entry of staticClassInitsToEmit) {
         for (const sf of entry.fields) {
@@ -470,7 +656,7 @@ export function generateLLVM(analyzed) {
         "!6 = !{!5, !5, i64 0}",
         '!7 = !{!"js_array_cap", !0, i64 0}',
         "!8 = !{!7, !7, i64 0}",
-        ""
+        "",
     );
 
     return sections.join("\n");

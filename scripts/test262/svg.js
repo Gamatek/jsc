@@ -86,9 +86,11 @@ export function generateTest262SVG({
     const sortedList = [...allFolders].sort((a, b) => {
         const ra = a.total > 0 ? a.passed / a.total : 0;
         const rb = b.total > 0 ? b.passed / b.total : 0;
-        return rb !== ra ? rb - ra
-            : b.total !== a.total ? b.total - a.total
-                : a.name.localeCompare(b.name);
+        return rb !== ra
+            ? rb - ra
+            : b.total !== a.total
+              ? b.total - a.total
+              : a.name.localeCompare(b.name);
     });
 
     const topGaps = [...corePatternCounts.entries()]
@@ -131,12 +133,29 @@ export function generateTest262SVG({
     for (let i = legendItems.length - 1; i >= 0; i--) {
         const item = legendItems[i];
         const swatchX = cursorX - item.label.length * 6.4 - 14;
-        parts.push(`<text x="${cursorX.toFixed(1)}" y="${headerCenterY}" text-anchor="end" dominant-baseline="central" font-size="10.5" class="muted mono">${escXml(item.label)}</text>`);
-        parts.push(`<rect x="${swatchX.toFixed(1)}" y="${headerCenterY - 5}" width="10" height="10" rx="2" class="${item.cls}"/>`);
+        parts.push(
+            `<text x="${cursorX.toFixed(1)}" y="${headerCenterY}" text-anchor="end" dominant-baseline="central" font-size="10.5" class="muted mono">${escXml(item.label)}</text>`,
+        );
+        parts.push(
+            `<rect x="${swatchX.toFixed(1)}" y="${headerCenterY - 5}" width="10" height="10" rx="2" class="${item.cls}"/>`,
+        );
         cursorX = swatchX - 15;
     }
 
-    parts.push(renderStackedBar(0, globalBarY, W, 10, corePassed, totalSem, totalParse, totalOos, totalImp, 3));
+    parts.push(
+        renderStackedBar(
+            0,
+            globalBarY,
+            W,
+            10,
+            corePassed,
+            totalSem,
+            totalParse,
+            totalOos,
+            totalImp,
+            3,
+        ),
+    );
 
     for (const r of rects) {
         const tx = r.x + 1;
@@ -145,23 +164,45 @@ export function generateTest262SVG({
         const th = Math.max(0, r.h - 2);
         if (tw < 2 || th < 2) continue;
 
-        const rate = r.coreTotal > 0 ? `${((r.passed / r.coreTotal) * 100).toFixed(1)}%` : "n/a";
+        const rate =
+            r.coreTotal > 0
+                ? `${((r.passed / r.coreTotal) * 100).toFixed(1)}%`
+                : "n/a";
         const tip = `${r.name}: ${r.passed}/${r.coreTotal} (${rate}) \u2014 semantic: ${r.semantic}, parse: ${r.parse}, unimpl: ${r.oos}, impossible: ${r.imp}`;
         parts.push(`<g><title>${escXml(tip)}</title>`);
-        parts.push(`<rect x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" rx="2" class="tile-bg"/>`);
+        parts.push(
+            `<rect x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" width="${tw.toFixed(1)}" height="${th.toFixed(1)}" rx="2" class="tile-bg"/>`,
+        );
 
         const showLabel = tw >= 36 && th >= 22;
         const labelH = showLabel ? 14 : 0;
         if (showLabel) {
             const label = truncateLabel(r.label, tw - 6, 5.7);
-            if (label) parts.push(`<text x="${(tx + 3.5).toFixed(1)}" y="${(ty + 11).toFixed(1)}" font-size="9.5" font-weight="600" class="fg mono">${escXml(label)}</text>`);
+            if (label)
+                parts.push(
+                    `<text x="${(tx + 3.5).toFixed(1)}" y="${(ty + 11).toFixed(1)}" font-size="9.5" font-weight="600" class="fg mono">${escXml(label)}</text>`,
+                );
         }
 
-        parts.push(renderCellGrid(tx + 2.5, ty + labelH + 2.5, Math.max(0, tw - 5), Math.max(0, th - labelH - 5), r.passed, r.semantic, r.parse, r.oos, r.imp));
+        parts.push(
+            renderCellGrid(
+                tx + 2.5,
+                ty + labelH + 2.5,
+                Math.max(0, tw - 5),
+                Math.max(0, th - labelH - 5),
+                r.passed,
+                r.semantic,
+                r.parse,
+                r.oos,
+                r.imp,
+            ),
+        );
         parts.push(`</g>`);
     }
 
-    parts.push(`<text x="0" y="${foldersTitleY}" font-size="13" font-weight="600" class="fg">All subfolders (${sortedList.length})</text>`);
+    parts.push(
+        `<text x="0" y="${foldersTitleY}" font-size="13" font-weight="600" class="fg">All subfolders (${sortedList.length})</text>`,
+    );
     const colGap = 32;
     const colW = (W - colGap) / 2;
     const labelW = 192;
@@ -177,13 +218,32 @@ export function generateTest262SVG({
         const countLabel = `${f.passed}/${f.total}`;
 
         parts.push(`<g><title>${escXml(tip)}</title>`);
-        parts.push(`<text x="${bx}" y="${ry + 4}" dominant-baseline="central" font-size="10.5" class="muted mono">${escXml(truncateLabel(f.label, labelW - 8, 6.2))}</text>`);
-        parts.push(renderStackedBar(bx + labelW, ry - 1, barW, 10, f.passed, f.semantic, f.parse, f.oos, f.imp, 2));
-        parts.push(`<text x="${bx + colW}" y="${ry + 4}" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">${countLabel}</text>`);
+        parts.push(
+            `<text x="${bx}" y="${ry + 4}" dominant-baseline="central" font-size="10.5" class="muted mono">${escXml(truncateLabel(f.label, labelW - 8, 6.2))}</text>`,
+        );
+        parts.push(
+            renderStackedBar(
+                bx + labelW,
+                ry - 1,
+                barW,
+                10,
+                f.passed,
+                f.semantic,
+                f.parse,
+                f.oos,
+                f.imp,
+                2,
+            ),
+        );
+        parts.push(
+            `<text x="${bx + colW}" y="${ry + 4}" text-anchor="end" dominant-baseline="central" font-size="10.5" class="fg mono">${countLabel}</text>`,
+        );
         parts.push(`</g>`);
     }
 
-    parts.push(`<text x="0" y="${gapsTitleY}" font-size="13" font-weight="600" class="fg">Top Core JS gaps (${coreFailed})</text>`);
+    parts.push(
+        `<text x="0" y="${gapsTitleY}" font-size="13" font-weight="600" class="fg">Top Core JS gaps (${coreFailed})</text>`,
+    );
     const gLabelW = 360;
     const gBarW = W - gLabelW - 54;
 
@@ -192,15 +252,25 @@ export function generateTest262SVG({
         const ry = gapsStartY + i * gapRowH;
         const bw = Math.max(2, (g.count / maxGap) * gBarW);
         parts.push(`<g><title>${escXml(g.label)}: ${g.count}</title>`);
-        parts.push(`<text x="0" y="${ry + 4}" dominant-baseline="central" font-size="10.5" class="muted mono">${escXml(truncateLabel(g.label, gLabelW - 12, 6.3))}</text>`);
-        parts.push(`<rect x="${gLabelW}" y="${ry - 1}" width="${gBarW}" height="10" rx="2" class="bar-track"/>`);
-        parts.push(`<rect x="${gLabelW}" y="${ry - 1}" width="${bw.toFixed(1)}" height="10" rx="2" class="bar-gap"/>`);
-        parts.push(`<text x="${W}" y="${ry + 4}" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">${g.count}</text>`);
+        parts.push(
+            `<text x="0" y="${ry + 4}" dominant-baseline="central" font-size="10.5" class="muted mono">${escXml(truncateLabel(g.label, gLabelW - 12, 6.3))}</text>`,
+        );
+        parts.push(
+            `<rect x="${gLabelW}" y="${ry - 1}" width="${gBarW}" height="10" rx="2" class="bar-track"/>`,
+        );
+        parts.push(
+            `<rect x="${gLabelW}" y="${ry - 1}" width="${bw.toFixed(1)}" height="10" rx="2" class="bar-gap"/>`,
+        );
+        parts.push(
+            `<text x="${W}" y="${ry + 4}" text-anchor="end" dominant-baseline="central" font-size="10.5" font-weight="600" class="fg mono">${g.count}</text>`,
+        );
         parts.push(`</g>`);
     }
 
     const footer = `${subpath} \u00b7 raw ${passed}/${executed} \u00b7 out-of-scope ${outOfScopeCount} \u00b7 skipped ${skipped} \u00b7 updated ${dateStr}`;
-    parts.push(`<text x="${W}" y="${H - 4}" text-anchor="end" font-size="9.5" class="muted mono">${escXml(footer)}</text>`);
+    parts.push(
+        `<text x="${W}" y="${H - 4}" text-anchor="end" font-size="9.5" class="muted mono">${escXml(footer)}</text>`,
+    );
     parts.push(`</svg>\n`);
     return parts.join("\n");
 }

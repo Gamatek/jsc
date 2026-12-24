@@ -10,22 +10,43 @@ import { cleanupTempDir, hasToolchain } from "./helpers.js";
 
 describe("ES modules", () => {
     test("detects circular dependencies", () => {
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-mod-cycle-"));
+        const tempDir = fs.mkdtempSync(
+            path.join(os.tmpdir(), "jsc-mod-cycle-"),
+        );
         try {
-            fs.writeFileSync(path.join(tempDir, "a.js"), 'import { b } from "./b.js"; export const a = b + 1;', "utf8");
-            fs.writeFileSync(path.join(tempDir, "b.js"), 'import { a } from "./a.js"; export const b = a + 1;', "utf8");
-            assert.throws(() => bundleEntryFile(path.join(tempDir, "a.js")), ModuleError);
+            fs.writeFileSync(
+                path.join(tempDir, "a.js"),
+                'import { b } from "./b.js"; export const a = b + 1;',
+                "utf8",
+            );
+            fs.writeFileSync(
+                path.join(tempDir, "b.js"),
+                'import { a } from "./a.js"; export const b = a + 1;',
+                "utf8",
+            );
+            assert.throws(
+                () => bundleEntryFile(path.join(tempDir, "a.js")),
+                ModuleError,
+            );
         } finally {
             fs.rmSync(tempDir, { recursive: true, force: true });
         }
     });
 
-    test("default, named, aliases, diamond deps, cross-module classes, and isolation", { skip: !hasToolchain }, () => {
+    test("default, named, aliases, diamond deps, cross-module classes, and isolation", {
+        skip: !hasToolchain,
+    }, () => {
         const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-mod-"));
         try {
-            fs.writeFileSync(path.join(tempDir, "package.json"), JSON.stringify({ type: "module" }), "utf8");
+            fs.writeFileSync(
+                path.join(tempDir, "package.json"),
+                JSON.stringify({ type: "module" }),
+                "utf8",
+            );
 
-            fs.writeFileSync(path.join(tempDir, "shared.js"), `
+            fs.writeFileSync(
+                path.join(tempDir, "shared.js"),
+                `
                 console.log("shared initialized once");
                 const secret = 100;
                 export function getBase() {
@@ -35,9 +56,13 @@ describe("ES modules", () => {
                     constructor(name) { this.name = name; }
                     speak() { return \`\${this.name} speaks\`; }
                 }
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
-            fs.writeFileSync(path.join(tempDir, "math.js"), `
+            fs.writeFileSync(
+                path.join(tempDir, "math.js"),
+                `
                 import { getBase } from "./shared.js";
                 const secret = "private-in-math";
                 export function add(a, b) { return a + b; }
@@ -45,9 +70,13 @@ describe("ES modules", () => {
                 export { scale as scaled };
                 export default function cube(n) { return n * n * n; }
                 export function mathSecret() { return secret; }
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
-            fs.writeFileSync(path.join(tempDir, "dog.js"), `
+            fs.writeFileSync(
+                path.join(tempDir, "dog.js"),
+                `
                 import { Animal } from "./shared.js";
                 export default class Dog extends Animal {
                     constructor(name, breed) {
@@ -56,10 +85,14 @@ describe("ES modules", () => {
                     }
                     speak() { return \`\${super.speak()} (Woof, \${this.breed})\`; }
                 }
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
             const mainFile = path.join(tempDir, "main.js");
-            fs.writeFileSync(mainFile, `
+            fs.writeFileSync(
+                mainFile,
+                `
                 import cube, { add, scaled as s, mathSecret } from "./math.js";
                 import Dog from "./dog.js";
                 import { getBase } from "./shared.js";
@@ -71,64 +104,107 @@ describe("ES modules", () => {
                 const d = new Dog("Rex", "Husky");
                 console.log(d.speak());
                 console.log(d);
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
             const nodeRes = spawnSync(process.execPath, [mainFile], {
                 encoding: "utf8",
                 env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
             });
-            assert.equal(nodeRes.status, 0, `Node.js failed: ${nodeRes.stderr}`);
+            assert.equal(
+                nodeRes.status,
+                0,
+                `Node.js failed: ${nodeRes.stderr}`,
+            );
 
-            const compiled = compileFile({ inputPath: mainFile, outputPath: path.join(tempDir, "app") });
-            const nativeRes = spawnSync(compiled.outputPath, [], { encoding: "utf8" });
-            assert.equal(nativeRes.status, 0, `Native binary failed: ${nativeRes.stderr}`);
+            const compiled = compileFile({
+                inputPath: mainFile,
+                outputPath: path.join(tempDir, "app"),
+            });
+            const nativeRes = spawnSync(compiled.outputPath, [], {
+                encoding: "utf8",
+            });
+            assert.equal(
+                nativeRes.status,
+                0,
+                `Native binary failed: ${nativeRes.stderr}`,
+            );
 
             assert.equal(
                 nativeRes.stdout.replace(/\r\n/g, "\n"),
-                nodeRes.stdout.replace(/\r\n/g, "\n")
+                nodeRes.stdout.replace(/\r\n/g, "\n"),
             );
         } finally {
             cleanupTempDir(tempDir);
         }
     });
 
-    test("namespace imports, re-exports, and CommonJS require/module.exports/exports", { skip: !hasToolchain }, () => {
+    test("namespace imports, re-exports, and CommonJS require/module.exports/exports", {
+        skip: !hasToolchain,
+    }, () => {
         const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-mod-cjs-"));
         try {
-            fs.writeFileSync(path.join(tempDir, "package.json"), JSON.stringify({ type: "module" }), "utf8");
+            fs.writeFileSync(
+                path.join(tempDir, "package.json"),
+                JSON.stringify({ type: "module" }),
+                "utf8",
+            );
 
-            fs.writeFileSync(path.join(tempDir, "vec.js"), `
+            fs.writeFileSync(
+                path.join(tempDir, "vec.js"),
+                `
                 export const FACTOR = 10;
                 export function mul(a, b) { return a * b; }
                 export class Vec {
                     constructor(x, y) { this.x = x; this.y = y; }
                     lenSq() { return this.x * this.x + this.y * this.y; }
                 }
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
-            fs.writeFileSync(path.join(tempDir, "barrel.js"), `
+            fs.writeFileSync(
+                path.join(tempDir, "barrel.js"),
+                `
                 export { mul as multiply, FACTOR } from "./vec.js";
                 export * from "./vec.js";
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
-            fs.writeFileSync(path.join(tempDir, "cjs-named.cjs"), `
+            fs.writeFileSync(
+                path.join(tempDir, "cjs-named.cjs"),
+                `
                 exports.add = function(a, b) { return a + b; };
                 exports.BASE = 100;
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
-            fs.writeFileSync(path.join(tempDir, "cjs-obj.cjs"), `
+            fs.writeFileSync(
+                path.join(tempDir, "cjs-obj.cjs"),
+                `
                 module.exports = {
                     sub: (a, b) => a - b,
                     TAG: "cjs-ok",
                 };
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
-            fs.writeFileSync(path.join(tempDir, "cjs-fn.cjs"), `
+            fs.writeFileSync(
+                path.join(tempDir, "cjs-fn.cjs"),
+                `
                 module.exports = function(n) { return n * n; };
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
             const mainFile = path.join(tempDir, "main.js");
-            fs.writeFileSync(mainFile, `
+            fs.writeFileSync(
+                mainFile,
+                `
                 import * as vec from "./vec.js";
                 import { multiply, FACTOR } from "./barrel.js";
                 import { add, BASE } from "./cjs-named.cjs";
@@ -140,81 +216,137 @@ describe("ES modules", () => {
                 console.log("ns:", vec.mul(2, vec.FACTOR), v.lenSq());
                 console.log("barrel:", multiply(3, FACTOR));
                 console.log("cjs:", add(BASE, 5), sub(10, 3), TAG, square(7));
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
             const nodeRes = spawnSync(process.execPath, [mainFile], {
                 encoding: "utf8",
                 env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
             });
-            assert.equal(nodeRes.status, 0, `Node.js failed: ${nodeRes.stderr}`);
+            assert.equal(
+                nodeRes.status,
+                0,
+                `Node.js failed: ${nodeRes.stderr}`,
+            );
 
-            const compiled = compileFile({ inputPath: mainFile, outputPath: path.join(tempDir, "app"), noCache: true });
-            const nativeRes = spawnSync(compiled.outputPath, [], { encoding: "utf8" });
-            assert.equal(nativeRes.status, 0, `Native binary failed: ${nativeRes.stderr}`);
+            const compiled = compileFile({
+                inputPath: mainFile,
+                outputPath: path.join(tempDir, "app"),
+                noCache: true,
+            });
+            const nativeRes = spawnSync(compiled.outputPath, [], {
+                encoding: "utf8",
+            });
+            assert.equal(
+                nativeRes.status,
+                0,
+                `Native binary failed: ${nativeRes.stderr}`,
+            );
 
             assert.equal(
                 nativeRes.stdout.replace(/\r\n/g, "\n"),
-                nodeRes.stdout.replace(/\r\n/g, "\n")
+                nodeRes.stdout.replace(/\r\n/g, "\n"),
             );
         } finally {
             cleanupTempDir(tempDir);
         }
     });
 
-    test("CommonJS require() with destructuring and namespace access", { skip: !hasToolchain }, () => {
+    test("CommonJS require() with destructuring and namespace access", {
+        skip: !hasToolchain,
+    }, () => {
         const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-cjs-only-"));
         try {
-            fs.writeFileSync(path.join(tempDir, "math.js"), `
+            fs.writeFileSync(
+                path.join(tempDir, "math.js"),
+                `
                 exports.double = (n) => n * 2;
                 exports.offset = 5;
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
-            fs.writeFileSync(path.join(tempDir, "greet.js"), `
+            fs.writeFileSync(
+                path.join(tempDir, "greet.js"),
+                `
                 module.exports = function(name) { return "Hi " + name; };
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
             const mainFile = path.join(tempDir, "main.js");
-            fs.writeFileSync(mainFile, `
+            fs.writeFileSync(
+                mainFile,
+                `
                 const math = require("./math.js");
                 const { double, offset } = require("./math.js");
                 const greet = require("./greet.js");
 
                 console.log(math.double(10) + math.offset, double(offset), greet("jsc"));
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
             const nodeRes = spawnSync(process.execPath, [mainFile], {
                 encoding: "utf8",
                 env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
             });
-            assert.equal(nodeRes.status, 0, `Node.js failed: ${nodeRes.stderr}`);
+            assert.equal(
+                nodeRes.status,
+                0,
+                `Node.js failed: ${nodeRes.stderr}`,
+            );
 
-            const compiled = compileFile({ inputPath: mainFile, outputPath: path.join(tempDir, "app"), noCache: true });
-            const nativeRes = spawnSync(compiled.outputPath, [], { encoding: "utf8" });
-            assert.equal(nativeRes.status, 0, `Native binary failed: ${nativeRes.stderr}`);
+            const compiled = compileFile({
+                inputPath: mainFile,
+                outputPath: path.join(tempDir, "app"),
+                noCache: true,
+            });
+            const nativeRes = spawnSync(compiled.outputPath, [], {
+                encoding: "utf8",
+            });
+            assert.equal(
+                nativeRes.status,
+                0,
+                `Native binary failed: ${nativeRes.stderr}`,
+            );
 
             assert.equal(
                 nativeRes.stdout.replace(/\r\n/g, "\n"),
-                nodeRes.stdout.replace(/\r\n/g, "\n")
+                nodeRes.stdout.replace(/\r\n/g, "\n"),
             );
         } finally {
             cleanupTempDir(tempDir);
         }
     });
 
-    test("import.meta (dirname, filename, url) per module", { skip: !hasToolchain }, () => {
+    test("import.meta (dirname, filename, url) per module", {
+        skip: !hasToolchain,
+    }, () => {
         const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-meta-"));
         try {
-            fs.writeFileSync(path.join(tempDir, "package.json"), JSON.stringify({ type: "module" }), "utf8");
+            fs.writeFileSync(
+                path.join(tempDir, "package.json"),
+                JSON.stringify({ type: "module" }),
+                "utf8",
+            );
             fs.mkdirSync(path.join(tempDir, "sub"), { recursive: true });
 
-            fs.writeFileSync(path.join(tempDir, "sub", "info.js"), `
+            fs.writeFileSync(
+                path.join(tempDir, "sub", "info.js"),
+                `
                 export const subDir = import.meta.dirname;
                 export const subFile = import.meta.filename;
                 export const subUrl = import.meta.url;
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
             const mainFile = path.join(tempDir, "main.js");
-            fs.writeFileSync(mainFile, `
+            fs.writeFileSync(
+                mainFile,
+                `
                 import { subDir, subFile, subUrl } from "./sub/info.js";
                 const meta = import.meta;
                 console.log(import.meta.dirname);
@@ -224,21 +356,37 @@ describe("ES modules", () => {
                 console.log(subDir);
                 console.log(subFile);
                 console.log(subUrl);
-            `, "utf8");
+            `,
+                "utf8",
+            );
 
             const nodeRes = spawnSync(process.execPath, [mainFile], {
                 encoding: "utf8",
                 env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
             });
-            assert.equal(nodeRes.status, 0, `Node.js failed: ${nodeRes.stderr}`);
+            assert.equal(
+                nodeRes.status,
+                0,
+                `Node.js failed: ${nodeRes.stderr}`,
+            );
 
-            const compiled = compileFile({ inputPath: mainFile, outputPath: path.join(tempDir, "app"), noCache: true });
-            const nativeRes = spawnSync(compiled.outputPath, [], { encoding: "utf8" });
-            assert.equal(nativeRes.status, 0, `Native binary failed: ${nativeRes.stderr}`);
+            const compiled = compileFile({
+                inputPath: mainFile,
+                outputPath: path.join(tempDir, "app"),
+                noCache: true,
+            });
+            const nativeRes = spawnSync(compiled.outputPath, [], {
+                encoding: "utf8",
+            });
+            assert.equal(
+                nativeRes.status,
+                0,
+                `Native binary failed: ${nativeRes.stderr}`,
+            );
 
             assert.equal(
                 nativeRes.stdout.replace(/\r\n/g, "\n"),
-                nodeRes.stdout.replace(/\r\n/g, "\n")
+                nodeRes.stdout.replace(/\r\n/g, "\n"),
             );
         } finally {
             cleanupTempDir(tempDir);

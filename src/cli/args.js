@@ -3,8 +3,12 @@ import { COMMAND_ALIASES, KNOWN_COMMANDS, OPTION_SPECS } from "./spec.js";
 
 export { COMMAND_ALIASES, KNOWN_COMMANDS };
 
-const LONG_MAP = new Map(OPTION_SPECS.filter((o) => o.long).map((o) => [o.long, o]));
-const SHORT_MAP = new Map(OPTION_SPECS.filter((o) => o.short).map((o) => [o.short, o]));
+const LONG_MAP = new Map(
+    OPTION_SPECS.filter((o) => o.long).map((o) => [o.long, o]),
+);
+const SHORT_MAP = new Map(
+    OPTION_SPECS.filter((o) => o.short).map((o) => [o.short, o]),
+);
 const LONG_FLAGS = [...LONG_MAP.keys()];
 const OPT_SET = new Set(OPT_LEVELS);
 
@@ -16,13 +20,19 @@ export class CliArgError extends Error {
 }
 
 function editDistance(a, b) {
-    const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+    const dp = Array.from({ length: a.length + 1 }, () =>
+        new Array(b.length + 1).fill(0),
+    );
     for (let i = 0; i <= a.length; i++) dp[i][0] = i;
     for (let j = 0; j <= b.length; j++) dp[0][j] = j;
     for (let i = 1; i <= a.length; i++) {
         for (let j = 1; j <= b.length; j++) {
             const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-            dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+            dp[i][j] = Math.min(
+                dp[i - 1][j] + 1,
+                dp[i][j - 1] + 1,
+                dp[i - 1][j - 1] + cost,
+            );
         }
     }
     return dp[a.length][b.length];
@@ -49,7 +59,7 @@ function applyOption(opts, spec, value, flagLabel) {
     } else if (spec.kind === "enum") {
         if (!spec.values.includes(value)) {
             throw new CliArgError(
-                `invalid value '${value}' for '${flagLabel}' (expected: ${spec.values.join(", ")})`
+                `invalid value '${value}' for '${flagLabel}' (expected: ${spec.values.join(", ")})`,
             );
         }
         opts[spec.key] = value;
@@ -101,11 +111,18 @@ export function parseCliArgs(rawArgs) {
             const spec = LONG_MAP.get(flag);
             if (!spec) {
                 const suggestion = suggestFlag(flag);
-                const hint = suggestion ? ` (did you mean '${suggestion}'?)` : "";
+                const hint = suggestion
+                    ? ` (did you mean '${suggestion}'?)`
+                    : "";
                 throw new CliArgError(`unknown option '${flag}'${hint}`);
             }
             const needsVal = spec.kind === "value" || spec.kind === "enum";
-            applyOption(opts, spec, needsVal ? takeValue(flag, inlineVal) : undefined, flag);
+            applyOption(
+                opts,
+                spec,
+                needsVal ? takeValue(flag, inlineVal) : undefined,
+                flag,
+            );
             continue;
         }
 
@@ -119,14 +136,17 @@ export function parseCliArgs(rawArgs) {
                 if (spec.kind === "opt") {
                     const lvl = arg.slice(j + 1);
                     if (!OPT_SET.has(lvl)) {
-                        throw new CliArgError(`invalid optimization level '-O${lvl}' (expected: ${OPT_LEVELS.map((l) => `-O${l}`).join(", ")})`);
+                        throw new CliArgError(
+                            `invalid optimization level '-O${lvl}' (expected: ${OPT_LEVELS.map((l) => `-O${l}`).join(", ")})`,
+                        );
                     }
                     opts.optLevel = `O${lvl}`;
                     break;
                 }
                 if (spec.kind === "value" || spec.kind === "enum") {
                     const rest = arg.slice(j + 1);
-                    const val = rest.length > 0 ? rest : takeValue(`-${ch}`, undefined);
+                    const val =
+                        rest.length > 0 ? rest : takeValue(`-${ch}`, undefined);
                     applyOption(opts, spec, val, `-${ch}`);
                     break;
                 }
@@ -136,7 +156,11 @@ export function parseCliArgs(rawArgs) {
         }
 
         const normalized = COMMAND_ALIASES[arg] ?? arg;
-        if (opts.command === null && opts.positional.length === 0 && KNOWN_COMMANDS.has(normalized)) {
+        if (
+            opts.command === null &&
+            opts.positional.length === 0 &&
+            KNOWN_COMMANDS.has(normalized)
+        ) {
             opts.command = normalized;
         } else {
             opts.positional.push(arg);

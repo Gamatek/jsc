@@ -11,7 +11,12 @@ export function parseFrontmatter(source) {
 
     const parseInlineList = (key) => {
         const m = yaml.match(new RegExp(`${key}:\\s*\\[([^\\]]*)\\]`));
-        return m ? m[1].split(",").map((s) => s.trim()).filter(Boolean) : [];
+        return m
+            ? m[1]
+                  .split(",")
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+            : [];
     };
 
     const flags = parseInlineList("flags");
@@ -48,7 +53,10 @@ export function collectTestFiles(targetPath) {
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) {
                 walk(full);
-            } else if (entry.name.endsWith(".js") && !entry.name.includes("_FIXTURE")) {
+            } else if (
+                entry.name.endsWith(".js") &&
+                !entry.name.includes("_FIXTURE")
+            ) {
                 results.push(full);
             }
         }
@@ -67,37 +75,60 @@ export function buildHarness(source, meta) {
     let transformed = source;
 
     if (/\bTest262Error\b/.test(source)) {
-        lines.push(`class Test262Error { constructor(msg = "") { this.name = "Test262Error"; this.message = msg; } }`);
+        lines.push(
+            `class Test262Error { constructor(msg = "") { this.name = "Test262Error"; this.message = msg; } }`,
+        );
     }
 
     if (/\bassert\.sameValue\s*\(/.test(transformed)) {
-        lines.push(`function __t262_sameValue(a, b, msg = "sameValue failed") { if (a !== b) throw new Error(msg); }`);
-        transformed = transformed.replace(/\bassert\.sameValue\s*\(/g, "__t262_sameValue(");
+        lines.push(
+            `function __t262_sameValue(a, b, msg = "sameValue failed") { if (a !== b) throw new Error(msg); }`,
+        );
+        transformed = transformed.replace(
+            /\bassert\.sameValue\s*\(/g,
+            "__t262_sameValue(",
+        );
     }
 
     if (/\bassert\.notSameValue\s*\(/.test(transformed)) {
-        lines.push(`function __t262_notSameValue(a, b, msg = "notSameValue failed") { if (a === b) throw new Error(msg); }`);
-        transformed = transformed.replace(/\bassert\.notSameValue\s*\(/g, "__t262_notSameValue(");
+        lines.push(
+            `function __t262_notSameValue(a, b, msg = "notSameValue failed") { if (a === b) throw new Error(msg); }`,
+        );
+        transformed = transformed.replace(
+            /\bassert\.notSameValue\s*\(/g,
+            "__t262_notSameValue(",
+        );
     }
 
     if (/\bassert\.throws\s*\(/.test(transformed)) {
-        lines.push(`function __t262_throws(ctor, fn, msg = "Expected throw") { let ok = false; try { fn(); } catch (e) { ok = true; } if (!ok) throw new Error(msg); }`);
+        lines.push(
+            `function __t262_throws(ctor, fn, msg = "Expected throw") { let ok = false; try { fn(); } catch (e) { ok = true; } if (!ok) throw new Error(msg); }`,
+        );
         transformed = transformed
-            .replace(/\bassert\.throws\s*\(\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*,/g, '__t262_throws("$1",')
+            .replace(
+                /\bassert\.throws\s*\(\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*,/g,
+                '__t262_throws("$1",',
+            )
             .replace(/\bassert\.throws\s*\(/g, "__t262_throws(");
     }
 
     if (/\bassert\s*\(/.test(transformed)) {
-        lines.push(`function assert(cond, msg = "Assertion failed") { if (!cond) throw new Error(msg); }`);
+        lines.push(
+            `function assert(cond, msg = "Assertion failed") { if (!cond) throw new Error(msg); }`,
+        );
     }
 
     if (hasDoNotEvaluate(source)) {
-        lines.push(`function $DONOTEVALUATE() { throw new Error("Should not evaluate"); }`);
+        lines.push(
+            `function $DONOTEVALUATE() { throw new Error("Should not evaluate"); }`,
+        );
     }
 
     if (meta.flags.includes("async")) {
         lines.push(`function $DONE() {}`);
     }
 
-    return lines.length > 0 ? `${lines.join("\n")}\n${transformed}` : transformed;
+    return lines.length > 0
+        ? `${lines.join("\n")}\n${transformed}`
+        : transformed;
 }

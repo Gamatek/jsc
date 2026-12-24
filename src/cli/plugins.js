@@ -22,9 +22,15 @@ function isExecutableFile(fullPath) {
 }
 
 export function findExternalPlugin(commandName) {
-    const candidates = process.platform === "win32"
-        ? [`${PLUGIN_PREFIX}${commandName}.exe`, `${PLUGIN_PREFIX}${commandName}.cmd`, `${PLUGIN_PREFIX}${commandName}.bat`, `${PLUGIN_PREFIX}${commandName}`]
-        : [`${PLUGIN_PREFIX}${commandName}`];
+    const candidates =
+        process.platform === "win32"
+            ? [
+                  `${PLUGIN_PREFIX}${commandName}.exe`,
+                  `${PLUGIN_PREFIX}${commandName}.cmd`,
+                  `${PLUGIN_PREFIX}${commandName}.bat`,
+                  `${PLUGIN_PREFIX}${commandName}`,
+              ]
+            : [`${PLUGIN_PREFIX}${commandName}`];
 
     for (const dir of pathEntries()) {
         for (const file of candidates) {
@@ -62,7 +68,11 @@ export function listExternalPlugins() {
 }
 
 export function runExternalPlugin(pluginPath, args) {
-    const useShell = process.platform === "win32" && /\.(cmd|bat)$/i.test(pluginPath);
-    const res = spawnSync(pluginPath, args, { stdio: "inherit", shell: useShell });
+    const useShell =
+        process.platform === "win32" && /\.(cmd|bat)$/i.test(pluginPath);
+    const res = spawnSync(pluginPath, args, {
+        stdio: "inherit",
+        shell: useShell,
+    });
     return res.status ?? 1;
 }

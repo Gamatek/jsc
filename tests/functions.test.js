@@ -7,7 +7,7 @@ describe("functions & closures", () => {
     test("rejects infinite recursive self-application type", () => {
         assert.throws(
             () => analyzeSource("function bad(f) { return f(f); }"),
-            SemanticError
+            SemanticError,
         );
     });
 
@@ -23,7 +23,9 @@ describe("functions & closures", () => {
         `);
     });
 
-    test("arrow functions, function expressions, and higher-order callbacks", { skip: !hasToolchain }, () => {
+    test("arrow functions, function expressions, and higher-order callbacks", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const factor = 10;
             const double = x => x * 2;
@@ -58,7 +60,9 @@ describe("functions & closures", () => {
         `);
     });
 
-    test("default parameters on functions and arrows", { skip: !hasToolchain }, () => {
+    test("default parameters on functions and arrows", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const defaultName = "World";
             function greet(name = defaultName, times = 1) {
@@ -75,7 +79,9 @@ describe("functions & closures", () => {
         `);
     });
 
-    test("rest parameters on functions and arrows", { skip: !hasToolchain }, () => {
+    test("rest parameters on functions and arrows", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             function sum(label, ...nums) {
                 let s = 0;
@@ -99,7 +105,9 @@ describe("functions & closures", () => {
         `);
     });
 
-    test("destructured parameters (nested, rest, renamed, defaults)", { skip: !hasToolchain }, () => {
+    test("destructured parameters (nested, rest, renamed, defaults)", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             function sumPair([a, b]) {
                 return a + b;
@@ -124,7 +132,9 @@ describe("functions & closures", () => {
         `);
     });
 
-    test("closures capturing parameters and mutable local state", { skip: !hasToolchain }, () => {
+    test("closures capturing parameters and mutable local state", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             function makeAdder(x) {
                 return (y) => x + y;
@@ -146,7 +156,9 @@ describe("functions & closures", () => {
         `);
     });
 
-    test("multi-level currying, compose(), shared captures, and interop", { skip: !hasToolchain }, () => {
+    test("multi-level currying, compose(), shared captures, and interop", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const curry = a => b => c => a + b * 10 + c * 100;
             console.log(curry(1)(2)(3));
@@ -184,7 +196,9 @@ describe("functions & closures", () => {
         `);
     });
 
-    test("nested function declarations with hoisting, closures, and mutual recursion", { skip: !hasToolchain }, () => {
+    test("nested function declarations with hoisting, closures, and mutual recursion", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             function makeCalculator(offset) {
                 // Called before declaration (hoisted within function)

@@ -50,9 +50,8 @@ function stripCommentsAndStrings(src) {
     const tmplBraces = [];
     let lastSig = "";
 
-    const canStartRegex = () => (
-        lastSig === "" || "=(,[!&|?:;{}~^+-*%<>".includes(lastSig)
-    );
+    const canStartRegex = () =>
+        lastSig === "" || "=(,[!&|?:;{}~^+-*%<>".includes(lastSig);
 
     while (i < len) {
         const ch = src[i];
@@ -60,7 +59,14 @@ function stripCommentsAndStrings(src) {
 
         if (ch === "/" && next === "/") {
             i += 2;
-            while (i < len && src[i] !== "\n" && src[i] !== "\r" && src[i] !== "\u2028" && src[i] !== "\u2029") i++;
+            while (
+                i < len &&
+                src[i] !== "\n" &&
+                src[i] !== "\r" &&
+                src[i] !== "\u2028" &&
+                src[i] !== "\u2029"
+            )
+                i++;
             out += " ";
             continue;
         }
@@ -71,7 +77,7 @@ function stripCommentsAndStrings(src) {
             out += " ";
             continue;
         }
-        if (ch === "'" || ch === "\"") {
+        if (ch === "'" || ch === '"') {
             const q = ch;
             i++;
             while (i < len && src[i] !== q) {
@@ -79,14 +85,17 @@ function stripCommentsAndStrings(src) {
                 i++;
             }
             i++;
-            out += " \"\" ";
-            lastSig = "\"";
+            out += ' "" ';
+            lastSig = '"';
             continue;
         }
         if (ch === "`") {
             i++;
             while (i < len && src[i] !== "`") {
-                if (src[i] === "\\") { i += 2; continue; }
+                if (src[i] === "\\") {
+                    i += 2;
+                    continue;
+                }
                 if (src[i] === "$" && src[i + 1] === "{") {
                     i += 2;
                     tmplBraces.push(1);
@@ -98,8 +107,8 @@ function stripCommentsAndStrings(src) {
             }
             if (tmplBraces.length === 0 || src[i] === "`") {
                 i++;
-                out += " \"\" ";
-                lastSig = "\"";
+                out += ' "" ';
+                lastSig = '"';
             }
             continue;
         }
@@ -108,7 +117,10 @@ function stripCommentsAndStrings(src) {
             let inClass = false;
             while (i < len) {
                 const rc = src[i];
-                if (rc === "\\") { i += 2; continue; }
+                if (rc === "\\") {
+                    i += 2;
+                    continue;
+                }
                 if (rc === "[") inClass = true;
                 else if (rc === "]") inClass = false;
                 else if (rc === "/" && !inClass) break;
@@ -131,7 +143,10 @@ function stripCommentsAndStrings(src) {
                     tmplBraces.pop();
                     i++;
                     while (i < len && src[i] !== "`") {
-                        if (src[i] === "\\") { i += 2; continue; }
+                        if (src[i] === "\\") {
+                            i += 2;
+                            continue;
+                        }
                         if (src[i] === "$" && src[i + 1] === "{") {
                             i += 2;
                             tmplBraces.push(1);

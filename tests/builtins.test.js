@@ -2,7 +2,9 @@ import { describe, test } from "node:test";
 import { compareWithNode, hasToolchain } from "./helpers.js";
 
 describe("builtins & standard library", () => {
-    test("String(), Number(), and Boolean() conversions", { skip: !hasToolchain }, () => {
+    test("String(), Number(), and Boolean() conversions", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             console.log(String(42), String(3.5), String(true), String(false), String("ok"));
             console.log(Number("42"), Number("  -3.25  "), Number(""), Number("nope"), Number(true), Number(false));
@@ -10,7 +12,9 @@ describe("builtins & standard library", () => {
         `);
     });
 
-    test("template literals (multi-line, expressions, and nested)", { skip: !hasToolchain }, () => {
+    test("template literals (multi-line, expressions, and nested)", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const name = "jsc";
             const a = 6;
@@ -24,8 +28,11 @@ Line 2\`);
         `);
     });
 
-    test("Math, parseInt, parseFloat, isNaN, isFinite, and console.error/warn", { skip: !hasToolchain }, () => {
-        compareWithNode(`
+    test("Math, parseInt, parseFloat, isNaN, isFinite, and console.error/warn", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(
+            `
             console.log(Math.abs(-7), Math.floor(3.9), Math.ceil(3.1), Math.trunc(-3.9));
             console.log(Math.round(2.5), Math.round(-2.5), Math.sqrt(81), Math.pow(2, 10));
             console.log(Math.sign(-5), Math.sign(0), Math.sign(5));
@@ -42,10 +49,14 @@ Line 2\`);
 
             console.error("err:", 123, [1, 2]);
             console.warn("warn:", true);
-        `, { checkStderr: true });
+        `,
+            { checkStderr: true },
+        );
     });
 
-    test("String methods, indexing, length, split, replace, and fromCharCode", { skip: !hasToolchain }, () => {
+    test("String methods, indexing, length, split, replace, and fromCharCode", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             const s = "  Hello, JavaScript World!  ";
             const t = s.trim();
@@ -62,7 +73,9 @@ Line 2\`);
         `);
     });
 
-    test("JSON.stringify on primitives, arrays, objects, and classes", { skip: !hasToolchain }, () => {
+    test("JSON.stringify on primitives, arrays, objects, and classes", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             console.log(JSON.stringify(42), JSON.stringify(true), JSON.stringify(0 / 0), JSON.stringify(1 / 0));
             console.log(JSON.stringify("hello\\n\\"world\\"\\t\\\\"));
@@ -108,7 +121,9 @@ Line 2\`);
         `);
     });
 
-    test("Object.is, Object.keys, Object.values, Object.hasOwn, Object.assign, and Object.freeze", { skip: !hasToolchain }, () => {
+    test("Object.is, Object.keys, Object.values, Object.hasOwn, Object.assign, and Object.freeze", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             console.log(
                 Object.is(0 / 0, 0 / 0),
@@ -138,7 +153,9 @@ Line 2\`);
         `);
     });
 
-    test("regression: runtime edge cases (repeat, replaceAll empty, slice NaN, split empty, Map churn, sort throw)", { skip: !hasToolchain }, () => {
+    test("regression: runtime edge cases (repeat, replaceAll empty, slice NaN, split empty, Map churn, sort throw)", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             console.log("ab".repeat(3), "x".repeat(0), "".repeat(5));
             console.log("ab".replaceAll("", "-"), "".replaceAll("", "z"));
@@ -167,7 +184,9 @@ Line 2\`);
         `);
     });
 
-    test("Math methods as first-class function values", { skip: !hasToolchain }, () => {
+    test("Math methods as first-class function values", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             function applyUnary(f, x) { return f(x); }
             function applyBinary(f, a, b) { return f(a, b); }
@@ -177,7 +196,9 @@ Line 2\`);
         `);
     });
 
-    test("String.charAt, Array.toString, and Object.getOwnPropertyNames", { skip: !hasToolchain }, () => {
+    test("String.charAt, Array.toString, and Object.getOwnPropertyNames", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             console.log("charAt:", "hello".charAt(), "hello".charAt(1), "hello".charAt(99) === "", "hello".charAt(-1) === "");
             console.log("arr str:", [1, 2, 3].toString(), ["a", "b"].toString());
@@ -186,7 +207,9 @@ Line 2\`);
         `);
     });
 
-    test("ES6 Math methods (cbrt, trig, hyperbolic, atan2, hypot, imul, clz32, fround)", { skip: !hasToolchain }, () => {
+    test("ES6 Math methods (cbrt, trig, hyperbolic, atan2, hypot, imul, clz32, fround)", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             console.log(Math.cbrt(27), Math.clz32(1), Math.clz32(0), Math.imul(2, 3), Math.imul(0xffffffff, 5));
             console.log(Math.hypot(), Math.hypot(-5), Math.hypot(3, 4), Math.hypot(3, 4, 12));

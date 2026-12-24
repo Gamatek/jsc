@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { compareWithNode, compileAndRun, hasToolchain } from "./helpers.js";
 
 describe("arguments object", () => {
-    test("length, indexing, iteration, extra args, and arrow capture", { skip: !hasToolchain }, () => {
+    test("length, indexing, iteration, extra args, and arrow capture", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             function countOnly() {
                 return arguments.length;
@@ -99,7 +101,9 @@ describe("arguments object", () => {
         `);
     });
 
-    test("nested non-arrow functions have independent arguments", { skip: !hasToolchain }, () => {
+    test("nested non-arrow functions have independent arguments", {
+        skip: !hasToolchain,
+    }, () => {
         compareWithNode(`
             function outer(a) {
                 function inner(b, c) {
@@ -112,6 +116,9 @@ describe("arguments object", () => {
     });
 
     test("rejects top-level arguments", () => {
-        assert.throws(() => compileAndRun("console.log(arguments);"), /not declared/i);
+        assert.throws(
+            () => compileAndRun("console.log(arguments);"),
+            /not declared/i,
+        );
     });
 });
