@@ -33,6 +33,10 @@ import {
     emitBuiltinNodeBuffer,
     NODE_BUFFER_UNHANDLED,
 } from "./calls/builtins-node-buffer.js";
+import {
+    emitBuiltinNodeEvents,
+    NODE_EVENTS_UNHANDLED,
+} from "./calls/builtins-node-events.js";
 
 export function emitCallExpr(fn, expr) {
     const {
@@ -105,6 +109,9 @@ export function emitCallExpr(fn, expr) {
 
     const bufNodeRes = emitBuiltinNodeBuffer(fn, expr);
     if (bufNodeRes !== NODE_BUFFER_UNHANDLED) return bufNodeRes;
+
+    const evRes = emitBuiltinNodeEvents(fn, expr, emitCallbackTarget);
+    if (evRes !== NODE_EVENTS_UNHANDLED) return evRes;
 
     if (expr.bufferMethod) {
         const recv = emitExpression(expr.callee.object);

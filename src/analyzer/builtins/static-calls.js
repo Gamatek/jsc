@@ -33,6 +33,11 @@ import {
     tryAnalyzeNodeBufferCall,
     tryAnalyzeNodeBufferNew,
 } from "./node-buffer.js";
+import {
+    resolveNodeEventsCallTarget,
+    tryAnalyzeNodeEventsCall,
+    tryAnalyzeNodeEventsNew,
+} from "./node-events.js";
 
 export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -42,6 +47,9 @@ export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
 
     const bufNew = tryAnalyzeNodeBufferNew(ctx, expr, scope);
     if (bufNew !== null) return bufNew;
+
+    const evNew = tryAnalyzeNodeEventsNew(ctx, expr);
+    if (evNew !== null) return evNew;
 
     if (expr.className === "Array" && !classes.has("Array")) {
         const elemType = ctx.freshTypeVar();
@@ -242,6 +250,10 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
     const bufTarget = resolveNodeBufferCallTarget(expr.callee);
     if (bufTarget !== null) {
         return tryAnalyzeNodeBufferCall(ctx, expr, bufTarget, scope);
+    }
+    const evMethod = resolveNodeEventsCallTarget(expr.callee);
+    if (evMethod !== null) {
+        return tryAnalyzeNodeEventsCall(ctx, expr, evMethod, scope);
     }
     if (
         expr.callee.type !== "MemberExpr" ||

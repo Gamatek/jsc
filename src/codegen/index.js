@@ -73,6 +73,29 @@ export function generateLLVM(analyzed) {
         return ref;
     }
 
+    const eventInvokeTrampolines = new Map();
+    function ensureEventInvokeTrampoline(llvmType, align) {
+        const key = `${llvmType}_${align}`;
+        if (eventInvokeTrampolines.has(key)) {
+            return eventInvokeTrampolines.get(key);
+        }
+        const safeKey = key.replace(/[^a-zA-Z0-9_]/g, "_");
+        const fnName = `js_ee_inv_${safeKey}`;
+        helperDefs.push(
+            [
+                `define internal void @${fnName}(ptr %fn_ptr, ptr %env_ptr, ptr %payload_ptr) {`,
+                "entry:",
+                `    %val = load ${llvmType}, ptr %payload_ptr, align ${align}`,
+                `    call void %fn_ptr(ptr %env_ptr, ${llvmType} %val)`,
+                "    ret void",
+                "}",
+            ].join("\n"),
+        );
+        const ref = `@${fnName}`;
+        eventInvokeTrampolines.set(key, ref);
+        return ref;
+    }
+
     const boundMethodTrampolines = new Map();
     function ensureBoundMethodTrampoline(mInfo) {
         if (boundMethodTrampolines.has(mInfo.llvmName)) {
@@ -154,6 +177,7 @@ export function generateLLVM(analyzed) {
         internString,
         promises,
         ensureSortTrampoline,
+        ensureEventInvokeTrampoline,
         ensureBoundMethodTrampoline,
         ensureMathMethodTrampoline,
         constInts,

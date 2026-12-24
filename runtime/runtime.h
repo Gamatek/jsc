@@ -395,4 +395,18 @@ JSBuffer *js_blob_bytes(const JSBlob *bl);
 char *js_blob_text(const JSBlob *bl);
 JSBlob *js_blob_slice(const JSBlob *bl, double start_d, uint8_t has_end, double end_d, const char *type);
 
+// events.c
+typedef struct JSEventEmitter JSEventEmitter;
+typedef void (*JSEventInvokeFn)(void *fn_ptr, void *env_ptr, const void *payload);
+JSEventEmitter *js_ee_new(void);
+void js_ee_add(JSEventEmitter *ee, const char *event, void *fn_ptr, void *env_ptr, uint8_t once, uint8_t prepend);
+void js_ee_remove(JSEventEmitter *ee, const char *event, void *fn_ptr, void *env_ptr);
+void js_ee_remove_all(JSEventEmitter *ee, const char *event);
+double js_ee_listener_count(JSEventEmitter *ee, const char *event);
+JSArray *js_ee_event_names(JSEventEmitter *ee);
+void js_ee_set_max_listeners(JSEventEmitter *ee, int32_t n);
+double js_ee_get_max_listeners(JSEventEmitter *ee);
+JSPromise *js_ee_once_promise(JSEventEmitter *ee, const char *event, int64_t val_size);
+bool js_ee_emit(JSEventEmitter *ee, const char *event, const void *payload, int64_t payload_size, JSEventInvokeFn invoke);
+
 #endif

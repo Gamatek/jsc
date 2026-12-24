@@ -607,6 +607,14 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 emit(`${tmp} = call ptr @${fnName}(i8 ${mode})`);
                 return tmp;
             }
+            if (expr.nodeEventsConst) {
+                const c = expr.nodeEventsConst;
+                return c.type === "number"
+                    ? formatDouble(c.value)
+                    : c.value
+                      ? "true"
+                      : "false";
+            }
             if (expr.nodeOsConst) {
                 const fnName = expr.nodeOsConst === "EOL" ? "js_os_eol" : "js_os_dev_null";
                 const tmp = freshTemp("osconst");
@@ -1200,6 +1208,11 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 }
                 return tmp;
             }
+            if (expr.isBuiltinEventEmitterNew) {
+                const tmp = freshTemp("ee");
+                emit(`${tmp} = call ptr @js_ee_new()`);
+                return tmp;
+            }
             if (expr.isBuiltinBlobNew) {
                 return emitBuiltinBlobNew({ emit, freshTemp, internString, emitExpression }, expr, false);
             }
@@ -1286,6 +1299,14 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 const tmp = freshTemp("osconst");
                 emit(`${tmp} = call ptr @${fnName}()`);
                 return tmp;
+            }
+            if (expr.nodeEventsConst) {
+                const c = expr.nodeEventsConst;
+                return c.type === "number"
+                    ? formatDouble(c.value)
+                    : c.value
+                      ? "true"
+                      : "false";
             }
             if (expr.fnRef) return `{ ptr @${expr.fnRef.llvmName}, ptr null }`;
             const sym = expr.symbol;

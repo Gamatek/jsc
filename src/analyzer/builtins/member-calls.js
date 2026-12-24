@@ -28,6 +28,10 @@ import {
     tryAnalyzeBlobMethodCall,
     tryAnalyzeNodeBufferConstMember,
 } from "./node-buffer.js";
+import {
+    tryAnalyzeEventEmitterMethod,
+    tryAnalyzeNodeEventsConstMember,
+} from "./node-events.js";
 
 export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -356,6 +360,9 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
     const blobRes = tryAnalyzeBlobMethodCall(ctx, expr, resolvedObj, scope);
     if (blobRes !== null) return blobRes;
+
+    const eeRes = tryAnalyzeEventEmitterMethod(ctx, expr, resolvedObj, scope);
+    if (eeRes !== null) return eeRes;
 
     if (
         resolvedObj.kind === "Concrete" &&
@@ -1107,6 +1114,8 @@ export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
     if (osConst !== null) return osConst;
     const bufConst = tryAnalyzeNodeBufferConstMember(ctx, expr);
     if (bufConst !== null) return bufConst;
+    const evConst = tryAnalyzeNodeEventsConstMember(ctx, expr);
+    if (evConst !== null) return evConst;
 
     const resolveStaticMember = (clsInfo) => {
         ctx.assertPrivateAccess(clsInfo, expr.property, expr);
