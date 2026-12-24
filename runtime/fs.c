@@ -5,6 +5,7 @@
 #include "runtime.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,7 @@
 #ifdef _WIN32
 #include <direct.h>
 #include <io.h>
+#include <sys/utime.h>
 #include <windows.h>
 #define JSC_STAT _stat64
 #define JSC_STAT_FN _stat64
@@ -25,7 +27,9 @@
 #define JSC_GETPID() ((unsigned long)GetCurrentProcessId())
 #else
 #include <dirent.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
+#include <utime.h>
 #define JSC_STAT struct stat
 #define JSC_STAT_FN stat
 #define JSC_MKDIR(p) mkdir(p, 0777)
@@ -491,4 +495,296 @@ char *js_fs_mkdtemp_sync(const char *prefix) {
     free(buf);
     fs_throw_errno("mkdtemp", prefix ? prefix : "", EEXIST);
     return NULL;
+}
+
+static int parse_open_flags(const char *flags) {
+    if (!flags || flags[0] == '\0') return O_RDONLY;
+    if (strcmp(flags, "r") == 0) return O_RDONLY;
+    if (strcmp(flags, "r+") == 0) return O_RDWR;
+    if (strcmp(flags, "rs+") == 0 || strcmp(flags, "sr+") == 0) return O_RDWR;
+    if (strcmp(flags, "w") == 0) return O_WRONLY | O_CREAT | O_TRUNC;
+    if (strcmp(flags, "wx") == 0 || strcmp(flags, "xw") == 0) return O_WRONLY | O_CREAT | O_EXCL | O_TRUNC;
+    if (strcmp(flags, "w+") == 0) return O_RDWR | O_CREAT | O_TRUNC;
+    if (strcmp(flags, "wx+") == 0 || strcmp(flags, "xw+") == 0) return O_RDWR | O_CREAT | O_EXCL | O_TRUNC;
+    if (strcmp(flags, "a") == 0) return O_WRONLY | O_CREAT | O_APPEND;
+    if (strcmp(flags, "ax") == 0 || strcmp(flags, "xa") == 0) return O_WRONLY | O_CREAT | O_EXCL | O_APPEND;
+    if (strcmp(flags, "a+") == 0) return O_RDWR | O_CREAT | O_APPEND;
+    if (strcmp(flags, "ax+") == 0 || strcmp(flags, "xa+") == 0) return O_RDWR | O_CREAT | O_EXCL | O_APPEND;
+    return O_RDONLY;
+}
+
+double js_fs_open_sync(const char *path, const char *flags, int32_t mode) {
+    int oflags = parse_open_flags(flags);
+#ifdef _WIN32
+    oflags |= _O_BINARY;
+    int fd = _open(path, oflags, mode > 0 ? mode : (_S_IREAD | _S_IWRITE));
+#else
+    int fd = open(path, oflags, mode > 0 ? mode : 0666);
+#endif
+    if (fd < 0) {
+        fs_throw_errno("open", path ? path : "", errno);
+    }
+    return (double)fd;
+}
+
+void js_fs_close_sync(int32_t fd) {
+#ifdef _WIN32
+    if (_close(fd) != 0) fs_throw_errno("close", "<fd>", errno);
+#else
+    if (close(fd) != 0) fs_throw_errno("close", "<fd>", errno);
+#endif
+}
+
+double js_fs_write_sync(int32_t fd, const char *data) {
+    if (!data) return 0.0;
+    size_t len = strlen(data);
+#ifdef _WIN32
+    int n = _write(fd, data, (unsigned int)len);
+#else
+    ssize_t n = write(fd, data, len);
+#endif
+    if (n < 0) fs_throw_errno("write", "<fd>", errno);
+    return (double)n;
+}
+
+void js_fs_fsync_sync(int32_t fd) {
+#ifdef _WIN32
+    if (_commit(fd) != 0) fs_throw_errno("fsync", "<fd>", errno);
+#else
+    if (fsync(fd) != 0) fs_throw_errno("fsync", "<fd>", errno);
+#endif
+}
+
+void js_fs_fdatasync_sync(int32_t fd) {
+#ifdef _WIN32
+    if (_commit(fd) != 0) fs_throw_errno("fdatasync", "<fd>", errno);
+#elif defined(__linux__)
+    if (fdatasync(fd) != 0) fs_throw_errno("fdatasync", "<fd>", errno);
+#else
+    if (fsync(fd) != 0) fs_throw_errno("fdatasync", "<fd>", errno);
+#endif
+}
+
+JSFsStat *js_fs_fstat_sync(int32_t fd) {
+    JSFsStat *out = (JSFsStat *)js_alloc((int64_t)sizeof(JSFsStat));
+#ifdef _WIN32
+    struct _stat64 st;
+    if (_fstat64(fd, &st) != 0) fs_throw_errno("fstat", "<fd>", errno);
+    out->size = (double)st.st_size;
+    out->mtime_ms = (double)st.st_mtime * 1000.0;
+    out->mode = (double)st.st_mode;
+    out->is_symlink = 0;
+    out->is_dir = (st.st_mode & _S_IFDIR) != 0 ? 1 : 0;
+    out->is_file = (st.st_mode & _S_IFREG) != 0 ? 1 : 0;
+#else
+    struct stat st;
+    if (fstat(fd, &st) != 0) fs_throw_errno("fstat", "<fd>", errno);
+    out->size = (double)st.st_size;
+    out->mtime_ms = (double)st.st_mtime * 1000.0;
+    out->mode = (double)st.st_mode;
+    out->is_symlink = S_ISLNK(st.st_mode) ? 1 : 0;
+    out->is_dir = S_ISDIR(st.st_mode) ? 1 : 0;
+    out->is_file = S_ISREG(st.st_mode) ? 1 : 0;
+#endif
+    return out;
+}
+
+void js_fs_ftruncate_sync(int32_t fd, int64_t len) {
+    if (len < 0) len = 0;
+#ifdef _WIN32
+    if (_chsize_s(fd, len) != 0) fs_throw_errno("ftruncate", "<fd>", errno);
+#else
+    if (ftruncate(fd, (off_t)len) != 0) fs_throw_errno("ftruncate", "<fd>", errno);
+#endif
+}
+
+void js_fs_truncate_sync(const char *path, int64_t len) {
+    if (len < 0) len = 0;
+#ifdef _WIN32
+    int fd = _open(path, _O_RDWR | _O_BINARY);
+    if (fd < 0) fs_throw_errno("open", path ? path : "", errno);
+    errno_t rc = _chsize_s(fd, len);
+    _close(fd);
+    if (rc != 0) fs_throw_errno("truncate", path ? path : "", rc);
+#else
+    if (truncate(path, (off_t)len) != 0) fs_throw_errno("truncate", path ? path : "", errno);
+#endif
+}
+
+void js_fs_chmod_sync(const char *path, int32_t mode) {
+#ifdef _WIN32
+    int win_mode = ((mode & 0200) != 0 ? _S_IWRITE : 0) | _S_IREAD;
+    if (_chmod(path, win_mode) != 0) fs_throw_errno("chmod", path ? path : "", errno);
+#else
+    if (chmod(path, (mode_t)mode) != 0) fs_throw_errno("chmod", path ? path : "", errno);
+#endif
+}
+
+void js_fs_fchmod_sync(int32_t fd, int32_t mode) {
+#ifdef _WIN32
+    (void)fd;
+    (void)mode;
+#else
+    if (fchmod(fd, (mode_t)mode) != 0) fs_throw_errno("fchmod", "<fd>", errno);
+#endif
+}
+
+void js_fs_lchmod_sync(const char *path, int32_t mode) {
+    js_fs_chmod_sync(path, mode);
+}
+
+void js_fs_chown_sync(const char *path, int32_t uid, int32_t gid) {
+#ifdef _WIN32
+    (void)path;
+    (void)uid;
+    (void)gid;
+#else
+    if (chown(path, (uid_t)uid, (gid_t)gid) != 0) fs_throw_errno("chown", path ? path : "", errno);
+#endif
+}
+
+void js_fs_fchown_sync(int32_t fd, int32_t uid, int32_t gid) {
+#ifdef _WIN32
+    (void)fd;
+    (void)uid;
+    (void)gid;
+#else
+    if (fchown(fd, (uid_t)uid, (gid_t)gid) != 0) fs_throw_errno("fchown", "<fd>", errno);
+#endif
+}
+
+void js_fs_lchown_sync(const char *path, int32_t uid, int32_t gid) {
+#ifdef _WIN32
+    (void)path;
+    (void)uid;
+    (void)gid;
+#else
+    if (lchown(path, (uid_t)uid, (gid_t)gid) != 0) fs_throw_errno("lchown", path ? path : "", errno);
+#endif
+}
+
+void js_fs_utimes_sync(const char *path, double atime, double mtime) {
+#ifdef _WIN32
+    struct _utimbuf tb;
+    tb.actime = (time_t)atime;
+    tb.modtime = (time_t)mtime;
+    if (_utime(path, &tb) != 0) fs_throw_errno("utime", path ? path : "", errno);
+#else
+    struct utimbuf tb;
+    tb.actime = (time_t)atime;
+    tb.modtime = (time_t)mtime;
+    if (utime(path, &tb) != 0) fs_throw_errno("utime", path ? path : "", errno);
+#endif
+}
+
+void js_fs_futimes_sync(int32_t fd, double atime, double mtime) {
+#ifdef _WIN32
+    (void)fd;
+    (void)atime;
+    (void)mtime;
+#else
+    struct timespec ts[2];
+    ts[0].tv_sec = (time_t)atime;
+    ts[0].tv_nsec = (long)((atime - (double)ts[0].tv_sec) * 1e9);
+    ts[1].tv_sec = (time_t)mtime;
+    ts[1].tv_nsec = (long)((mtime - (double)ts[1].tv_sec) * 1e9);
+    if (futimens(fd, ts) != 0) fs_throw_errno("futime", "<fd>", errno);
+#endif
+}
+
+void js_fs_lutimes_sync(const char *path, double atime, double mtime) {
+    js_fs_utimes_sync(path, atime, mtime);
+}
+
+void js_fs_link_sync(const char *existing_path, const char *new_path) {
+#ifdef _WIN32
+    if (!CreateHardLinkA(new_path, existing_path, NULL)) {
+        fs_throw_errno_pair("link", existing_path, new_path, EPERM);
+    }
+#else
+    if (link(existing_path, new_path) != 0) {
+        fs_throw_errno_pair("link", existing_path, new_path, errno);
+    }
+#endif
+}
+
+void js_fs_symlink_sync(const char *target, const char *path) {
+#ifdef _WIN32
+    DWORD flags = fs_is_dir_path(target) ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0;
+#ifdef SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
+    flags |= SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
+#endif
+    if (!CreateSymbolicLinkA(path, target, flags)) {
+        fs_throw_errno_pair("symlink", target, path, EPERM);
+    }
+#else
+    if (symlink(target, path) != 0) {
+        fs_throw_errno_pair("symlink", target, path, errno);
+    }
+#endif
+}
+
+char *js_fs_readlink_sync(const char *path) {
+#ifdef _WIN32
+    fs_throw_errno("readlink", path ? path : "", EINVAL);
+    return js_str_dup_len("", 0);
+#else
+    char buf[4096];
+    ssize_t n = readlink(path, buf, sizeof(buf) - 1);
+    if (n < 0) fs_throw_errno("readlink", path ? path : "", errno);
+    buf[n] = '\0';
+    return js_str_dup_len(buf, (size_t)n);
+#endif
+}
+
+void js_fs_cp_sync(const char *src, const char *dest, uint8_t recursive) {
+    if (!js_fs_exists_sync(src)) {
+        fs_throw_errno_pair("cp", src, dest, ENOENT);
+    }
+    if (fs_is_dir_path(src)) {
+        if (!recursive) {
+            fs_throw_errno_pair("cp", src, dest, EISDIR);
+        }
+        js_fs_mkdir_sync(dest, 1);
+        JSArray *entries = js_fs_readdir_sync(src);
+        char **names = (char **)entries->data;
+        for (int64_t i = 0; i < entries->length; i++) {
+            char *cs = fs_join_child(src, names[i]);
+            char *cd = fs_join_child(dest, names[i]);
+            if (cs && cd) js_fs_cp_sync(cs, cd, 1);
+            free(cs);
+            free(cd);
+        }
+        return;
+    }
+    js_fs_copy_file_sync(src, dest, 0);
+}
+
+JSFsStatFs *js_fs_statfs_sync(const char *path) {
+    JSFsStatFs *out = (JSFsStatFs *)js_alloc((int64_t)sizeof(JSFsStatFs));
+#ifdef _WIN32
+    ULARGE_INTEGER free_avail, total_bytes, total_free;
+    if (!GetDiskFreeSpaceExA(path, &free_avail, &total_bytes, &total_free)) {
+        fs_throw_errno("statfs", path ? path : "", ENOENT);
+    }
+    const double bsize = 4096.0;
+    out->type = 0.0;
+    out->bsize = bsize;
+    out->blocks = (double)total_bytes.QuadPart / bsize;
+    out->bfree = (double)total_free.QuadPart / bsize;
+    out->bavail = (double)free_avail.QuadPart / bsize;
+    out->files = 0.0;
+    out->ffree = 0.0;
+#else
+    struct statvfs sv;
+    if (statvfs(path, &sv) != 0) fs_throw_errno("statfs", path ? path : "", errno);
+    out->type = 0.0;
+    out->bsize = (double)sv.f_bsize;
+    out->blocks = (double)sv.f_blocks;
+    out->bfree = (double)sv.f_bfree;
+    out->bavail = (double)sv.f_bavail;
+    out->files = (double)sv.f_files;
+    out->ffree = (double)sv.f_ffree;
+#endif
+    return out;
 }

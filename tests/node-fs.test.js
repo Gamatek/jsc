@@ -71,6 +71,33 @@ describe("node:fs built-in module", () => {
                 fs.rmdirSync(tmp);
                 console.log("rmdir:", fs.existsSync(tmp));
 
+                // fd-based operations
+                const fdFile = root + "/fd.txt";
+                const fd = fs.openSync(fdFile, "w+");
+                const written = fs.writeSync(fd, "abcdef");
+                fs.fsyncSync(fd);
+                fs.fdatasyncSync(fd);
+                const fst = fs.fstatSync(fd);
+                fs.ftruncateSync(fd, 3);
+                fs.closeSync(fd);
+                console.log("fd:", written, fst.size, fst.isFile(), fs.readFileSync(fdFile, "utf8"));
+
+                fs.truncateSync(fdFile, 2);
+                fs.chmodSync(fdFile, 420);
+                fs.utimesSync(fdFile, 1700000000, 1700000000);
+                console.log("trunc:", fs.readFileSync(fdFile, "utf8"));
+
+                const hardLink = root + "/hard.txt";
+                fs.linkSync(fdFile, hardLink);
+                console.log("link:", fs.existsSync(hardLink), fs.readFileSync(hardLink, "utf8"));
+
+                const cpDir = root + "/copied";
+                fs.cpSync(root + "/a", cpDir, { recursive: true });
+                console.log("cp:", fs.existsSync(cpDir + "/b/c"));
+
+                const sfs = fs.statfsSync(root);
+                console.log("statfs:", sfs.bsize > 0, sfs.blocks > 0);
+
                 fs.rmSync(root + "/nonexistent", { force: true });
                 fs.rmSync(root, { recursive: true, force: true });
                 console.log("rmrf:", fs.existsSync(root));
@@ -116,6 +143,11 @@ describe("node:fs built-in module", () => {
                 "unlinked: false",
                 "mkdtemp: true true",
                 "rmdir: false",
+                "fd: 6 6 true abc",
+                "trunc: ab",
+                "link: true ab",
+                "cp: true",
+                "statfs: true true",
                 "rmrf: false",
                 "enoent: true",
                 "",

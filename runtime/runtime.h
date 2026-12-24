@@ -178,6 +178,37 @@ bool js_fs_stat_is_symlink(const JSFsStat *st);
 char *js_fs_realpath_sync(const char *path);
 void js_fs_access_sync(const char *path, int32_t mode);
 char *js_fs_mkdtemp_sync(const char *prefix);
+double js_fs_open_sync(const char *path, const char *flags, int32_t mode);
+void js_fs_close_sync(int32_t fd);
+double js_fs_write_sync(int32_t fd, const char *data);
+void js_fs_fsync_sync(int32_t fd);
+void js_fs_fdatasync_sync(int32_t fd);
+JSFsStat *js_fs_fstat_sync(int32_t fd);
+void js_fs_ftruncate_sync(int32_t fd, int64_t len);
+void js_fs_truncate_sync(const char *path, int64_t len);
+void js_fs_chmod_sync(const char *path, int32_t mode);
+void js_fs_fchmod_sync(int32_t fd, int32_t mode);
+void js_fs_lchmod_sync(const char *path, int32_t mode);
+void js_fs_chown_sync(const char *path, int32_t uid, int32_t gid);
+void js_fs_fchown_sync(int32_t fd, int32_t uid, int32_t gid);
+void js_fs_lchown_sync(const char *path, int32_t uid, int32_t gid);
+void js_fs_utimes_sync(const char *path, double atime, double mtime);
+void js_fs_futimes_sync(int32_t fd, double atime, double mtime);
+void js_fs_lutimes_sync(const char *path, double atime, double mtime);
+void js_fs_link_sync(const char *existing_path, const char *new_path);
+void js_fs_symlink_sync(const char *target, const char *path);
+char *js_fs_readlink_sync(const char *path);
+void js_fs_cp_sync(const char *src, const char *dest, uint8_t recursive);
+typedef struct {
+    double type;
+    double bsize;
+    double blocks;
+    double bfree;
+    double bavail;
+    double files;
+    double ffree;
+} JSFsStatFs;
+JSFsStatFs *js_fs_statfs_sync(const char *path);
 
 // path.c
 typedef struct {

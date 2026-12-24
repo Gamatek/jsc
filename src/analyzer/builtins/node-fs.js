@@ -16,15 +16,37 @@ export const NODE_FS_EXPORTS = Object.freeze([
     "unlinkSync",
     "renameSync",
     "copyFileSync",
+    "cpSync",
     "mkdirSync",
     "rmdirSync",
     "rmSync",
     "readdirSync",
     "statSync",
     "lstatSync",
+    "fstatSync",
+    "statfsSync",
     "realpathSync",
+    "readlinkSync",
+    "linkSync",
+    "symlinkSync",
     "accessSync",
     "mkdtempSync",
+    "openSync",
+    "closeSync",
+    "writeSync",
+    "fsyncSync",
+    "fdatasyncSync",
+    "truncateSync",
+    "ftruncateSync",
+    "chmodSync",
+    "fchmodSync",
+    "lchmodSync",
+    "chownSync",
+    "fchownSync",
+    "lchownSync",
+    "utimesSync",
+    "futimesSync",
+    "lutimesSync",
     "constants",
 ]);
 
@@ -48,6 +70,23 @@ function createStatsType() {
             ["isFile", { kind: "Fn", params: [], ret: T_BOOLEAN }],
             ["isDirectory", { kind: "Fn", params: [], ret: T_BOOLEAN }],
             ["isSymbolicLink", { kind: "Fn", params: [], ret: T_BOOLEAN }],
+        ]),
+        open: false,
+        redirect: null,
+    };
+}
+
+function createStatFsType() {
+    return {
+        kind: "Object",
+        fields: new Map([
+            ["type", T_NUMBER],
+            ["bsize", T_NUMBER],
+            ["blocks", T_NUMBER],
+            ["bfree", T_NUMBER],
+            ["bavail", T_NUMBER],
+            ["files", T_NUMBER],
+            ["ffree", T_NUMBER],
         ]),
         open: false,
         redirect: null,
@@ -239,6 +278,124 @@ export function tryAnalyzeNodeFsCall(ctx, expr, method, scope) {
             if (expr.args.length === 2) {
                 const modeT = ctx.analyzeExpression(expr.args[1], scope);
                 unify(T_NUMBER, modeT, expr.args[1]);
+            }
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "openSync":
+            reqArgs(1, 3);
+            strArg(0);
+            if (expr.args.length >= 2) strArg(1);
+            if (expr.args.length === 3) {
+                unify(T_NUMBER, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            }
+            return ctx.setNodeType(expr, T_NUMBER);
+
+        case "closeSync":
+        case "fsyncSync":
+        case "fdatasyncSync":
+            reqArgs(1, 1);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "writeSync":
+            reqArgs(2, 2);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            strArg(1);
+            return ctx.setNodeType(expr, T_NUMBER);
+
+        case "fstatSync":
+            reqArgs(1, 1);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            return ctx.setNodeType(expr, createStatsType());
+
+        case "statfsSync":
+            reqArgs(1, 1);
+            strArg(0);
+            return ctx.setNodeType(expr, createStatFsType());
+
+        case "ftruncateSync":
+            reqArgs(1, 2);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            if (expr.args.length === 2) {
+                unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            }
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "truncateSync":
+            reqArgs(1, 2);
+            strArg(0);
+            if (expr.args.length === 2) {
+                unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            }
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "chmodSync":
+        case "lchmodSync":
+            reqArgs(2, 2);
+            strArg(0);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "fchmodSync":
+            reqArgs(2, 2);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "chownSync":
+        case "lchownSync":
+            reqArgs(3, 3);
+            strArg(0);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "fchownSync":
+            reqArgs(3, 3);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "utimesSync":
+        case "lutimesSync":
+            reqArgs(3, 3);
+            strArg(0);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "futimesSync":
+            reqArgs(3, 3);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "linkSync":
+        case "symlinkSync":
+            reqArgs(2, 2);
+            strArg(0);
+            strArg(1);
+            return ctx.setNodeType(expr, T_VOID);
+
+        case "readlinkSync":
+            reqArgs(1, 1);
+            strArg(0);
+            return ctx.setNodeType(expr, T_STRING);
+
+        case "cpSync":
+            reqArgs(2, 3);
+            strArg(0);
+            strArg(1);
+            if (expr.args.length === 3) {
+                validateFsOptionsArg(
+                    ctx,
+                    expr.args[2],
+                    new Map([["recursive", T_BOOLEAN]]),
+                    scope,
+                    method,
+                );
             }
             return ctx.setNodeType(expr, T_VOID);
 
