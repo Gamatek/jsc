@@ -8,6 +8,10 @@ export function isArrayType(type) {
     return typeof type === "object" && type !== null && type.kind === "Array";
 }
 
+export function isTupleType(type) {
+    return typeof type === "object" && type !== null && type.kind === "Tuple";
+}
+
 export function isObjectType(type) {
     return typeof type === "object" && type !== null && type.kind === "Object";
 }
@@ -64,7 +68,7 @@ export function toLlvmType(type) {
         if (type.inner === PrimitiveType.VOID) return "i8";
         return `{ i8, ${toLlvmType(type.inner)} }`;
     }
-    if (isArrayType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "ptr";
+    if (isArrayType(type) || isTupleType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "ptr";
     switch (type) {
         case PrimitiveType.NUMBER: return "double";
         case PrimitiveType.BIGINT: return "ptr";
@@ -81,7 +85,7 @@ export function toLlvmType(type) {
 
 export function alignOf(type) {
     if (isNullableType(type)) return type.inner === PrimitiveType.VOID ? 1 : 8;
-    if (isFnType(type) || isArrayType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return 8;
+    if (isFnType(type) || isArrayType(type) || isTupleType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return 8;
     switch (type) {
         case PrimitiveType.NUMBER: return 8;
         case PrimitiveType.STRING: return 8;
@@ -100,7 +104,7 @@ export function sizeOf(type) {
 
 export function zeroValueOf(type) {
     if (isFnType(type) || isNullableType(type)) return "zeroinitializer";
-    if (isArrayType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "null";
+    if (isArrayType(type) || isTupleType(type) || isObjectType(type) || isClassType(type) || isClassCtorType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) return "null";
     switch (type) {
         case PrimitiveType.NUMBER: return "0.0";
         case PrimitiveType.BIGINT: return "null";
@@ -116,6 +120,30 @@ export function zeroValueOf(type) {
 
 const classLayoutCache = new WeakMap();
 const objectLayoutCache = new WeakMap();
+const tupleLayoutCache = new WeakMap();
+
+export function getTupleLayout(tupleType) {
+    const cached = tupleLayoutCache.get(tupleType);
+    if (cached) return cached;
+    const fields = [];
+    let offset = 0;
+    for (let i = 0; i < tupleType.elems.length; i++) {
+        const type = tupleType.elems[i];
+        const sz = sizeOf(type);
+        fields.push({
+            index: i,
+            type,
+            offset,
+            size: sz,
+            llvmType: toLlvmType(type),
+            align: alignOf(type),
+        });
+        offset += sz;
+    }
+    const layout = { fields, totalSize: offset > 0 ? offset : 8 };
+    tupleLayoutCache.set(tupleType, layout);
+    return layout;
+}
 
 export function getClassLayout(classInfo) {
     const cached = classLayoutCache.get(classInfo);

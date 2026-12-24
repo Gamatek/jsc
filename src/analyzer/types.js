@@ -136,6 +136,7 @@ export function occursIn(typeVar, type, visited = new Set()) {
     if (visited.has(t)) return false;
     visited.add(t);
     if (t.kind === "Array") return occursIn(typeVar, t.elem, visited);
+    if (t.kind === "Tuple") return t.elems.some((e) => occursIn(typeVar, e, visited));
     if (t.kind === "Map") return occursIn(typeVar, t.key, visited) || occursIn(typeVar, t.val, visited);
     if (t.kind === "Set") return occursIn(typeVar, t.elem, visited);
     if (t.kind === "Promise") return occursIn(typeVar, t.value, visited);
@@ -206,6 +207,7 @@ export function formatType(type, visited = new Set()) {
     visited.add(t);
     let out;
     if (t.kind === "Array") out = `Array<${formatType(t.elem, visited)}>`;
+    else if (t.kind === "Tuple") out = `[${t.elems.map((e) => formatType(e, visited)).join(", ")}]`;
     else if (t.kind === "Map") out = `Map<${formatType(t.key, visited)}, ${formatType(t.val, visited)}>`;
     else if (t.kind === "Set") out = `Set<${formatType(t.elem, visited)}>`;
     else if (t.kind === "Promise") out = `Promise<${formatType(t.value, visited)}>`;
@@ -319,6 +321,20 @@ export function unify(a, b, node) {
             return;
         }
         unify(t1.elem, t2.elem, node);
+        return;
+    }
+
+    if (t1.kind === "Tuple" && t2.kind === "Tuple") {
+        if (t1.elems.length !== t2.elems.length) {
+            throw new SemanticError(
+                `Type mismatch: expected '${formatType(t1)}', got '${formatType(t2)}'`,
+                node.line,
+                node.col
+            );
+        }
+        for (let i = 0; i < t1.elems.length; i++) {
+            unify(t1.elems[i], t2.elems[i], node);
+        }
         return;
     }
 
@@ -452,6 +468,9 @@ export function finalizeType(raw, node, errMsg) {
     if (t.kind === "ClassCtor") return { kind: "ClassCtor", classInfo: t.classInfo };
     if (t.kind === "Array") {
         return { kind: "Array", elem: finalizeType(t.elem, node, errMsg) };
+    }
+    if (t.kind === "Tuple") {
+        return { kind: "Tuple", elems: t.elems.map((e) => finalizeType(e, node, errMsg)) };
     }
     if (t.kind === "Map") {
         return {

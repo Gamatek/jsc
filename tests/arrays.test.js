@@ -4,8 +4,36 @@ import { SemanticError } from "../src/analyzer.js";
 import { analyzeSource, compareWithNode, hasToolchain } from "./helpers.js";
 
 describe("arrays", () => {
-    test("rejects heterogeneous array elements", () => {
-        assert.throws(() => analyzeSource('let a = [1, "two"];'), SemanticError);
+    test("rejects heterogeneous array mutations and invalid tuple indexing", () => {
+        assert.throws(() => analyzeSource('let a = [1, 2]; a.push("two");'), SemanticError);
+        assert.throws(() => analyzeSource('const t = [1, "two"]; let i = 0; const x = t[i];'), SemanticError);
+        assert.throws(() => analyzeSource('const t = [1, "two"]; const x = t[2];'), SemanticError);
+        assert.throws(() => analyzeSource('const t = [1, "two"]; t[0] = "nope";'), SemanticError);
+    });
+
+    test("heterogeneous tuples (indexing, destructuring, mutation, JSON, console.log)", { skip: !hasToolchain }, () => {
+        compareWithNode(`
+            const H264_LEVEL_LIMITS = [
+                ["4.1", 8_192, 245_760],
+                ["5.1", 36_864, 983_040],
+            ];
+            console.log(H264_LEVEL_LIMITS);
+            console.log(JSON.stringify(H264_LEVEL_LIMITS));
+            console.log(H264_LEVEL_LIMITS.length, H264_LEVEL_LIMITS[0].length, Array.isArray(H264_LEVEL_LIMITS[0]));
+            console.log(H264_LEVEL_LIMITS[0][0], H264_LEVEL_LIMITS[0][1], H264_LEVEL_LIMITS[1][2]);
+
+            for (const [level, maxFs, maxMbps] of H264_LEVEL_LIMITS) {
+                console.log(level, maxFs, maxMbps);
+            }
+
+            const row = ["4.1", 8192, 245760];
+            row[1] += 8;
+            row[2]++;
+            console.log(row[0], row[1], row[2], row);
+
+            const [name, count, ok] = ["jsc", 42, true];
+            console.log(name, count, ok);
+        `);
     });
 
     test("literals, empty inference, indexing, push/pop/slice/reverse/join, and 2D matrices", { skip: !hasToolchain }, () => {

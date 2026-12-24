@@ -4,6 +4,7 @@ import {
     getClassLayout,
     getObjectLayout,
     getStructLayout,
+    getTupleLayout,
     isArrayType,
     isClassType,
     isFnType,
@@ -12,6 +13,7 @@ import {
     isObjectType,
     isPromiseType,
     isSetType,
+    isTupleType,
     toLlvmType,
 } from "./layout.js";
 
@@ -152,6 +154,26 @@ export function createValueHelpers(fn) {
                 emitPrintValue(fval, info.type, true);
             }
             emit(`call void @js_print_string(ptr ${internString(" }")})`);
+            return;
+        }
+
+        if (isTupleType(type)) {
+            const layout = getTupleLayout(type);
+            if (layout.fields.length === 0) {
+                emit(`call void @js_print_string(ptr ${internString("[]")})`);
+                return;
+            }
+            emit(`call void @js_print_string(ptr ${internString("[ ")})`);
+            for (let i = 0; i < layout.fields.length; i++) {
+                if (i > 0) emit(`call void @js_print_string(ptr ${internString(", ")})`);
+                const info = layout.fields[i];
+                const eptr = freshTemp("tfptr");
+                const evalTmp = freshTemp("tfval");
+                emit(`${eptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`);
+                emit(`${evalTmp} = load ${info.llvmType}, ptr ${eptr}, align ${info.align}`);
+                emitPrintValue(evalTmp, info.type, true);
+            }
+            emit(`call void @js_print_string(ptr ${internString(" ]")})`);
             return;
         }
 
@@ -296,7 +318,7 @@ export function createValueHelpers(fn) {
             emit(`${out} = load i1, ptr ${resPtr}, align 1`);
             return out;
         }
-        if (type === PrimitiveType.REGEXP || isArrayType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) {
+        if (type === PrimitiveType.REGEXP || isArrayType(type) || isTupleType(type) || isObjectType(type) || isClassType(type) || isMapType(type) || isSetType(type) || isPromiseType(type)) {
             const tmp = freshTemp();
             emit(`${tmp} = icmp eq ptr ${lhs}, ${rhs}`);
             return tmp;
@@ -366,6 +388,30 @@ export function createValueHelpers(fn) {
             const tmp = freshTemp("jstr");
             emit(`${tmp} = call ptr @js_json_escape_string(ptr ${val})`);
             return tmp;
+        }
+        if (isTupleType(type)) {
+            const layout = getTupleLayout(type);
+            const sb = freshTemp("jsb");
+            emit(`${sb} = call ptr @js_sb_new(i64 64)`);
+            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("[")})`);
+            for (let i = 0; i < layout.fields.length; i++) {
+                if (i > 0) emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString(",")})`);
+                const info = layout.fields[i];
+                const eptr = freshTemp("jtfptr");
+                const evalTmp = freshTemp("jtfval");
+                emit(`${eptr} = getelementptr inbounds i8, ptr ${val}, i64 ${info.offset}`);
+                emit(`${evalTmp} = load ${info.llvmType}, ptr ${eptr}, align ${info.align}`);
+                if (info.type === PrimitiveType.NUMBER) {
+                    emit(`call void @js_sb_append_number(ptr ${sb}, double ${evalTmp}, i1 true)`);
+                } else {
+                    const itemJson = emitJsonStringify(evalTmp, info.type);
+                    emit(`call void @js_sb_append(ptr ${sb}, ptr ${itemJson})`);
+                }
+            }
+            emit(`call void @js_sb_append(ptr ${sb}, ptr ${internString("]")})`);
+            const res = freshTemp("jtup_out");
+            emit(`${res} = call ptr @js_sb_finish(ptr ${sb})`);
+            return res;
         }
         if (isArrayType(type)) {
             const len = emitLoadArrayLen(val);

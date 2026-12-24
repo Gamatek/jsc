@@ -12,6 +12,7 @@ import {
     T_VOID,
     formatType,
     isNullishType,
+    isSubclassOf,
     lookupClassField,
     lookupClassGetter,
     lookupClassSetter,
@@ -25,6 +26,79 @@ import {
 import { registerClass } from "../hoist.js";
 
 const UNHANDLED = Symbol("unhandled");
+
+function requireTupleIndex(indexNode, length) {
+    if (indexNode.type !== "NumberLiteral" || !Number.isInteger(indexNode.value) || indexNode.value < 0) {
+        throw new SemanticError(
+            "Tuple index must be a constant non-negative integer",
+            indexNode.line,
+            indexNode.col
+        );
+    }
+    if (indexNode.value >= length) {
+        throw new SemanticError(
+            `Tuple index ${indexNode.value} out of bounds for tuple of length ${length}`,
+            indexNode.line,
+            indexNode.col
+        );
+    }
+    return indexNode.value;
+}
+
+function typesCompatibleForArray(a, b, visited = new Set()) {
+    const t1 = resolve(a);
+    const t2 = resolve(b);
+    if (t1 === t2) return true;
+    if (t1.kind === "TypeVar" || t2.kind === "TypeVar") return true;
+    if (t1.kind === "Concrete" && t2.kind === "Concrete") return t1.name === t2.name;
+    if (t1.kind === "Nullable") {
+        return isNullishType(t2) || (t2.kind === "Nullable"
+            ? typesCompatibleForArray(t1.inner, t2.inner, visited)
+            : typesCompatibleForArray(t1.inner, t2, visited));
+    }
+    if (t2.kind === "Nullable") {
+        return isNullishType(t1) || typesCompatibleForArray(t1, t2.inner, visited);
+    }
+    if (t1.kind === "Array" && t2.kind === "Array") {
+        return typesCompatibleForArray(t1.elem, t2.elem, visited);
+    }
+    if (t1.kind === "Tuple" && t2.kind === "Tuple") {
+        return t1.elems.length === t2.elems.length &&
+            t1.elems.every((e, i) => typesCompatibleForArray(e, t2.elems[i], visited));
+    }
+    if (t1.kind === "Class" && t2.kind === "Class") {
+        return t1.classInfo === t2.classInfo ||
+            isSubclassOf(t2.classInfo, t1.classInfo) ||
+            isSubclassOf(t1.classInfo, t2.classInfo);
+    }
+    if (t1.kind === "ClassCtor" && t2.kind === "ClassCtor") return t1.classInfo === t2.classInfo;
+    if (t1.kind === "Map" && t2.kind === "Map") {
+        return typesCompatibleForArray(t1.key, t2.key, visited) && typesCompatibleForArray(t1.val, t2.val, visited);
+    }
+    if (t1.kind === "Set" && t2.kind === "Set") return typesCompatibleForArray(t1.elem, t2.elem, visited);
+    if (t1.kind === "Promise" && t2.kind === "Promise") return typesCompatibleForArray(t1.value, t2.value, visited);
+    if (t1.kind === "Object" && t2.kind === "Object") {
+        if (t1.open || t2.open) return true;
+        if (t1.fields.size !== t2.fields.size) return false;
+        if (visited.has(t1) && visited.has(t2)) return true;
+        visited.add(t1); visited.add(t2);
+        let ok = true;
+        for (const [k, v1] of t1.fields.entries()) {
+            if (!t2.fields.has(k) || !typesCompatibleForArray(v1, t2.fields.get(k), visited)) {
+                ok = false;
+                break;
+            }
+        }
+        visited.delete(t1); visited.delete(t2);
+        return ok;
+    }
+    if (t1.kind === "Fn" && t2.kind === "Fn") {
+        return t1.params.length === t2.params.length &&
+            t1.params.every((p, i) => typesCompatibleForArray(p, t2.params[i], visited)) &&
+            typesCompatibleForArray(t1.ret, t2.ret, visited);
+    }
+    return false;
+}
 
 export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) {
     const { functions, classes, lambdas, trackedPromises, constraints } = ctx;
@@ -69,14 +143,17 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                 const elemType = ctx.freshTypeVar();
                 let hasNonNullish = false;
                 let hasSpread = false;
+                const analyzed = [];
                 for (const elem of expr.elements) {
                     if (elem === null) {
+                        analyzed.push(null);
                         continue;
                     }
                     if (elem.type === "SpreadElement") {
                         hasSpread = true;
                         const spreadType = analyzeExpression(elem.argument, scope);
                         unify(spreadType, { kind: "Array", elem: elemType }, elem.argument);
+                        analyzed.push({ spread: true, elem, type: spreadType });
                     } else {
                         const t = analyzeExpression(elem, scope);
                         constraints.push({
@@ -85,12 +162,33 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                             message: "Array elements cannot have type 'void'",
                             node: elem,
                         });
-                        if (hasHole && isNullishType(resolve(t))) {
-                            continue;
-                        }
-                        hasNonNullish = true;
-                        unify(elemType, t, elem);
+                        analyzed.push({ spread: false, elem, type: t });
                     }
+                }
+                if (!hasHole && !hasSpread && analyzed.length >= 2) {
+                    const elemTypes = analyzed.map((a) => a.type);
+                    const hasTypeVar = elemTypes.some((t) => resolve(t).kind === "TypeVar");
+                    if (!hasTypeVar) {
+                        const first = elemTypes[0];
+                        let homogeneous = true;
+                        for (let i = 1; i < elemTypes.length; i++) {
+                            if (!typesCompatibleForArray(first, elemTypes[i])) {
+                                homogeneous = false;
+                                break;
+                            }
+                        }
+                        if (!homogeneous) {
+                            return ctx.setNodeType(expr, { kind: "Tuple", elems: elemTypes });
+                        }
+                    }
+                }
+                for (const item of analyzed) {
+                    if (item === null || item.spread) continue;
+                    if (hasHole && isNullishType(resolve(item.type))) {
+                        continue;
+                    }
+                    hasNonNullish = true;
+                    unify(elemType, item.type, item.elem);
                 }
                 if (hasHole && !hasSpread) {
                     if (!hasNonNullish) {
@@ -359,6 +457,11 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
                         return analyzeExpression(expr, scope);
                     }
                 }
+                if (resolvedObj.kind === "Tuple") {
+                    const idx = requireTupleIndex(expr.index, resolvedObj.elems.length);
+                    expr.tupleIndex = idx;
+                    return ctx.setNodeType(expr, resolvedObj.elems[idx]);
+                }
                 const idxType = analyzeExpression(expr.index, scope);
                 unify(T_NUMBER, idxType, expr.index);
 
@@ -374,11 +477,18 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
 
             case "IndexAssignExpr": {
                 const objType = analyzeExpression(expr.object, scope);
-                const idxType = analyzeExpression(expr.index, scope);
-                unify(T_NUMBER, idxType, expr.index);
-
-                const elemType = ctx.freshTypeVar();
-                unify(objType, { kind: "Array", elem: elemType }, expr.object);
+                const resolvedObj = resolve(objType);
+                let elemType;
+                if (resolvedObj.kind === "Tuple") {
+                    const idx = requireTupleIndex(expr.index, resolvedObj.elems.length);
+                    expr.tupleIndex = idx;
+                    elemType = resolvedObj.elems[idx];
+                } else {
+                    const idxType = analyzeExpression(expr.index, scope);
+                    unify(T_NUMBER, idxType, expr.index);
+                    elemType = ctx.freshTypeVar();
+                    unify(objType, { kind: "Array", elem: elemType }, expr.object);
+                }
 
                 const valueType = analyzeExpression(expr.value, scope);
                 constraints.push({
@@ -411,11 +521,18 @@ export function analyzeLiteralOrMemberExpr(ctx, expr, scope, analyzeExpression) 
 
             case "IndexUpdateExpr": {
                 const objType = analyzeExpression(expr.object, scope);
-                const idxType = analyzeExpression(expr.index, scope);
-                unify(T_NUMBER, idxType, expr.index);
-
-                const elemType = ctx.freshTypeVar();
-                unify(objType, { kind: "Array", elem: elemType }, expr.object);
+                const resolvedObj = resolve(objType);
+                let elemType;
+                if (resolvedObj.kind === "Tuple") {
+                    const idx = requireTupleIndex(expr.index, resolvedObj.elems.length);
+                    expr.tupleIndex = idx;
+                    elemType = resolvedObj.elems[idx];
+                } else {
+                    const idxType = analyzeExpression(expr.index, scope);
+                    unify(T_NUMBER, idxType, expr.index);
+                    elemType = ctx.freshTypeVar();
+                    unify(objType, { kind: "Array", elem: elemType }, expr.object);
+                }
                 unify(T_NUMBER, elemType, expr);
                 return ctx.setNodeType(expr, T_NUMBER);
             }

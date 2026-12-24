@@ -41,6 +41,7 @@ function isConsolePrintable(t, visited = new Set()) {
     let ok = false;
     if (r.kind === "Nullable") ok = isConsolePrintable(r.inner, visited);
     else if (r.kind === "Array") ok = isConsolePrintable(r.elem, visited);
+    else if (r.kind === "Tuple") ok = r.elems.every((e) => isConsolePrintable(e, visited));
     else if (r.kind === "Object") {
         ok = true;
         for (const v of r.fields.values()) {
@@ -403,6 +404,8 @@ export function finalizeAnalysis(ctx) {
                 c.expr.isStringLength = true;
             } else if (resolved.kind === "Array") {
                 c.expr.isArrayLength = true;
+            } else if (resolved.kind === "Tuple") {
+                c.expr.isTupleLength = true;
             } else {
                 throw new SemanticError(
                     `Property 'length' is not supported on type '${formatType(resolved)}'`,
@@ -436,6 +439,7 @@ export function finalizeAnalysis(ctx) {
             }
             const isRef =
                 resolved.kind === "Array" ||
+                resolved.kind === "Tuple" ||
                 resolved.kind === "Object" ||
                 resolved.kind === "Class" ||
                 resolved.kind === "Map" ||

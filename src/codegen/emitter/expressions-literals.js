@@ -5,9 +5,11 @@ import {
     getClassLayout,
     getObjectLayout,
     getStructLayout,
+    getTupleLayout,
     isClassType,
     isNullableType,
     isNullishType,
+    isTupleType,
     mapKeyKind,
     sizeOf,
     toLlvmType,
@@ -111,6 +113,20 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 return internString(expr.value);
 
             case "ArrayLiteral": {
+                if (isTupleType(expr.inferredType)) {
+                    const layout = getTupleLayout(expr.inferredType);
+                    const tupPtr = emitInlineAlloc(layout.totalSize);
+                    for (let i = 0; i < expr.elements.length; i++) {
+                        const elem = expr.elements[i];
+                        const info = layout.fields[i];
+                        const rawVal = emitExpression(elem);
+                        const val = emitCoerceValue(rawVal, elem.inferredType, info.type);
+                        const fptr = freshTemp("tfptr");
+                        emit(`${fptr} = getelementptr inbounds i8, ptr ${tupPtr}, i64 ${info.offset}`);
+                        emit(`store ${info.llvmType} ${val}, ptr ${fptr}, align ${info.align}`);
+                    }
+                    return tupPtr;
+                }
                 const elemType = expr.inferredType.elem;
                 const elemLlvm = toLlvmType(elemType);
                 const elemAlign = alignOf(elemType);
@@ -180,6 +196,16 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     emit(`${tmp} = call ptr @js_string_at(ptr ${strPtr}, double ${idxDouble})`);
                     return tmp;
                 }
+                if (expr.tupleIndex !== undefined) {
+                    const tupPtr = emitExpression(expr.object);
+                    const layout = getTupleLayout(expr.object.inferredType);
+                    const info = layout.fields[expr.tupleIndex];
+                    const fptr = freshTemp("tfptr");
+                    const tmp = freshTemp("tfval");
+                    emit(`${fptr} = getelementptr inbounds i8, ptr ${tupPtr}, i64 ${info.offset}`);
+                    emit(`${tmp} = load ${info.llvmType}, ptr ${fptr}, align ${info.align}`);
+                    return tmp;
+                }
                 const arrPtr = emitExpression(expr.object);
                 const elemType = expr.inferredType;
                 const idxI64 = tryEmitExprAsI64(expr.index, true);
@@ -192,12 +218,21 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             }
 
             case "IndexAssignExpr": {
-                const arrPtr = emitExpression(expr.object);
+                let elemPtr;
+                if (expr.tupleIndex !== undefined) {
+                    const tupPtr = emitExpression(expr.object);
+                    const layout = getTupleLayout(expr.object.inferredType);
+                    const info = layout.fields[expr.tupleIndex];
+                    elemPtr = freshTemp("tfptr");
+                    emit(`${elemPtr} = getelementptr inbounds i8, ptr ${tupPtr}, i64 ${info.offset}`);
+                } else {
+                    const arrPtr = emitExpression(expr.object);
+                    const idxI64 = tryEmitExprAsI64(expr.index, true);
+                    elemPtr = idxI64 !== null
+                        ? emitArrayElemPtrI64(arrPtr, idxI64, expr.inferredType)
+                        : emitArrayElemPtr(arrPtr, emitExpression(expr.index), expr.inferredType);
+                }
                 const elemType = expr.inferredType;
-                const idxI64 = tryEmitExprAsI64(expr.index, true);
-                const elemPtr = idxI64 !== null
-                    ? emitArrayElemPtrI64(arrPtr, idxI64, elemType)
-                    : emitArrayElemPtr(arrPtr, emitExpression(expr.index), elemType);
                 const llvmType = toLlvmType(elemType);
                 const align = alignOf(elemType);
                 const op = expr.operator ?? "=";
@@ -256,11 +291,20 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             }
 
             case "IndexUpdateExpr": {
-                const arrPtr = emitExpression(expr.object);
-                const idxI64 = tryEmitExprAsI64(expr.index, true);
-                const elemPtr = idxI64 !== null
-                    ? emitArrayElemPtrI64(arrPtr, idxI64, PrimitiveType.NUMBER)
-                    : emitArrayElemPtr(arrPtr, emitExpression(expr.index), PrimitiveType.NUMBER);
+                let elemPtr;
+                if (expr.tupleIndex !== undefined) {
+                    const tupPtr = emitExpression(expr.object);
+                    const layout = getTupleLayout(expr.object.inferredType);
+                    const info = layout.fields[expr.tupleIndex];
+                    elemPtr = freshTemp("tfptr");
+                    emit(`${elemPtr} = getelementptr inbounds i8, ptr ${tupPtr}, i64 ${info.offset}`);
+                } else {
+                    const arrPtr = emitExpression(expr.object);
+                    const idxI64 = tryEmitExprAsI64(expr.index, true);
+                    elemPtr = idxI64 !== null
+                        ? emitArrayElemPtrI64(arrPtr, idxI64, PrimitiveType.NUMBER)
+                        : emitArrayElemPtr(arrPtr, emitExpression(expr.index), PrimitiveType.NUMBER);
+                }
 
                 const oldVal = freshTemp();
                 const newVal = freshTemp();
@@ -380,6 +424,9 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     const tmp = freshTemp("len");
                     emit(`${tmp} = sitofp i64 ${lenI64} to double`);
                     return tmp;
+                }
+                if (expr.isTupleLength) {
+                    return formatDouble(expr.object.inferredType.elems.length);
                 }
                 if (expr.isObjectGetter) {
                     const objPtr = emitExpression(expr.object);

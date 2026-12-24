@@ -688,6 +688,11 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                     return ctx.setNodeType(expr, T_NUMBER);
                 }
 
+                if (expr.property === "length" && resolvedObj.kind === "Tuple") {
+                    expr.isTupleLength = true;
+                    return ctx.setNodeType(expr, T_NUMBER);
+                }
+
                 if (expr.property === "length" && resolvedObj.kind === "TypeVar") {
                     constraints.push({ kind: "HasLength", type: objType, expr, node: expr });
                     return ctx.setNodeType(expr, T_NUMBER);

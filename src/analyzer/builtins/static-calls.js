@@ -398,7 +398,7 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
             }
             const argType = resolve(ctx.analyzeExpression(expr.args[0], scope));
             expr.isArrayIsArray = true;
-            expr.isArrayResult = argType.kind === "Array";
+            expr.isArrayResult = argType.kind === "Array" || argType.kind === "Tuple";
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
         if (prop === "from") {
