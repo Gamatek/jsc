@@ -335,6 +335,66 @@ export const RUNTIME_DECLS = Object.freeze([
     "declare ptr @js_util_mime_type(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
     "declare ptr @js_util_mime_subtype(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
     "declare ptr @js_util_mime_essence(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare noalias nonnull ptr @js_crypto_create_hash(ptr nocapture readonly)",
+    "declare nonnull ptr @js_crypto_hash_update_buf(ptr nocapture, ptr nocapture readonly)",
+    "declare nonnull ptr @js_crypto_hash_update_str(ptr nocapture, ptr nocapture readonly, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_hash_copy(ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_hash_digest_buf(ptr nocapture)",
+    "declare noalias nonnull ptr @js_crypto_hash_digest_str(ptr nocapture, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_hash_oneshot_buf(ptr nocapture readonly, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_hash_oneshot_str(ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_get_hashes() nounwind willreturn",
+    "declare noalias nonnull ptr @js_crypto_create_hmac(ptr nocapture readonly, ptr nocapture readonly)",
+    "declare nonnull ptr @js_crypto_hmac_update_buf(ptr nocapture, ptr nocapture readonly)",
+    "declare nonnull ptr @js_crypto_hmac_update_str(ptr nocapture, ptr nocapture readonly, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_hmac_digest_buf(ptr nocapture)",
+    "declare noalias nonnull ptr @js_crypto_hmac_digest_str(ptr nocapture, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_random_bytes(double)",
+    "declare nonnull ptr @js_crypto_random_fill_sync(ptr nocapture, double, i8 zeroext, double)",
+    "declare noalias nonnull ptr @js_crypto_random_uuid()",
+    "declare double @js_crypto_random_int(double, double)",
+    "declare noalias nonnull ptr @js_crypto_pbkdf2_sync(ptr nocapture readonly, ptr nocapture readonly, double, double, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_hkdf_sync(ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, double)",
+    "declare noalias nonnull ptr @js_crypto_scrypt_sync(ptr nocapture readonly, ptr nocapture readonly, double, double, double, double)",
+    "declare noalias nonnull ptr @js_crypto_create_cipheriv(ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, i8 zeroext)",
+    "declare void @js_crypto_cipher_set_auto_padding(ptr nocapture, i8 zeroext) nounwind willreturn",
+    "declare void @js_crypto_cipher_set_aad(ptr nocapture, ptr nocapture readonly)",
+    "declare void @js_crypto_cipher_set_auth_tag(ptr nocapture, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_cipher_get_auth_tag(ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_cipher_update_buf(ptr nocapture, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_crypto_cipher_final_buf(ptr nocapture)",
+    "declare noalias nonnull ptr @js_crypto_get_ciphers() nounwind willreturn",
+    "declare ptr @js_crypto_get_cipher_info(ptr nocapture readonly) nounwind willreturn",
+    "declare ptr @js_crypto_ci_name(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare ptr @js_crypto_ci_mode(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare double @js_crypto_ci_nid(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare double @js_crypto_ci_block_size(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare double @js_crypto_ci_iv_length(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare double @js_crypto_ci_key_length(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare zeroext i1 @js_crypto_timing_safe_equal(ptr nocapture readonly, ptr nocapture readonly)",
+    "declare zeroext i1 @js_crypto_check_prime_u64(double) nounwind willreturn memory(none)",
+    "declare zeroext i1 @js_crypto_check_prime_str(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare zeroext i1 @js_crypto_check_prime_buf(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare noalias nonnull ptr @js_cp_spawn_sync(ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, i8 zeroext, double)",
+    "declare double @js_cp_res_pid(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare ptr @js_cp_res_stdout_buf(ptr nocapture readonly) nounwind willreturn",
+    "declare ptr @js_cp_res_stderr_buf(ptr nocapture readonly) nounwind willreturn",
+    "declare noalias nonnull ptr @js_cp_res_stdout_str(ptr nocapture readonly, ptr nocapture readonly) nounwind willreturn",
+    "declare noalias nonnull ptr @js_cp_res_stderr_str(ptr nocapture readonly, ptr nocapture readonly) nounwind willreturn",
+    "declare double @js_cp_res_status(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare ptr @js_cp_res_signal(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare ptr @js_cp_res_error(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare noalias nonnull ptr @js_cp_exec_sync_buf(ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, i8 zeroext, double)",
+    "declare noalias nonnull ptr @js_cp_exec_sync_str(ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, i8 zeroext, double, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_cp_spawn(ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, i8 zeroext, double)",
+    "declare noalias nonnull ptr @js_cp_exec_async(ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, i8 zeroext, double, i8 zeroext, ptr nocapture readonly, ptr, ptr, ptr)",
+    "declare double @js_cp_pid(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare double @js_cp_exit_code(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare zeroext i1 @js_cp_killed(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare ptr @js_cp_ee(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare ptr @js_cp_stdout(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare ptr @js_cp_stderr(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare zeroext i1 @js_cp_kill(ptr nocapture, ptr nocapture readonly) nounwind willreturn",
 ]);
 
 export const CORE_RUNTIME_FILES = Object.freeze([
@@ -347,6 +407,8 @@ export const CORE_RUNTIME_FILES = Object.freeze([
 export const RUNTIME_FILE_DEPS = Object.freeze({
     "url.c": ["path.c"],
     "util.c": ["collections.c"],
+    "crypto.c": ["buffer.c"],
+    "child_process.c": ["buffer.c", "events.c"],
 });
 
 function ownerFileForSymbol(sym) {
@@ -382,6 +444,8 @@ function ownerFileForSymbol(sym) {
     }
     if (sym.startsWith("js_ee_")) return "events.c";
     if (sym.startsWith("js_util_")) return "util.c";
+    if (sym.startsWith("js_crypto_")) return "crypto.c";
+    if (sym.startsWith("js_cp_")) return "child_process.c";
     return null;
 }
 

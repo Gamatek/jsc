@@ -2,6 +2,7 @@ import {
     BUILTIN_ERROR_NAMES,
     PrimitiveType,
     SemanticError,
+    T_STRING,
     T_UNDEFINED,
     T_VOID,
     analyzeFixedArgs,
@@ -80,6 +81,45 @@ function trySolveDeferredConstraint(ctx, c, allowOpenObjects) {
         const resolved = resolve(c.type);
         if (resolved.kind === "TypeVar") return false;
         const { expr, prop, argTypes, retType, enclosingClass = null } = c;
+
+        if (
+            resolved.kind === "Concrete" &&
+            resolved.name === PrimitiveType.BUFFER &&
+            prop === "toString"
+        ) {
+            if (argTypes.length > 1) {
+                throw new SemanticError(
+                    `Buffer.toString() expects 0..1 arguments, got ${argTypes.length}`,
+                    expr.line,
+                    expr.col,
+                );
+            }
+            if (argTypes.length === 1) {
+                unify(T_STRING, argTypes[0], expr.args[0]);
+            }
+            unify(T_STRING, retType, expr);
+            expr.bufferMethod = "toString";
+            return true;
+        }
+
+        if (resolved.kind === "Array" && prop === "toString") {
+            if (argTypes.length !== 0) {
+                throw new SemanticError(
+                    `Array.toString() expects 0 arguments, got ${argTypes.length}`,
+                    expr.line,
+                    expr.col,
+                );
+            }
+            ctx.constraints.push({
+                kind: "Printable",
+                type: resolved.elem,
+                node: expr,
+            });
+            unify(T_STRING, retType, expr);
+            expr.arrayMethod = "toString";
+            expr.arrayObject = expr.callee.object;
+            return true;
+        }
 
         if (resolved.kind === "Class") {
             if (prop.startsWith("#") && enclosingClass !== resolved.classInfo) {

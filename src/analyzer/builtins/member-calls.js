@@ -788,7 +788,9 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     // Array instance methods
     const isArrayTarget =
         resolvedObj.kind === "Array" ||
-        (resolvedObj.kind === "TypeVar" && ARRAY_METHODS.has(prop));
+        (resolvedObj.kind === "TypeVar" &&
+            ARRAY_METHODS.has(prop) &&
+            prop !== "toString");
 
     if (isArrayTarget) {
         const elemType = ctx.freshTypeVar();

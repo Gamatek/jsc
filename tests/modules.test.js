@@ -501,12 +501,12 @@ describe("ES modules", () => {
             const builtinFile = path.join(tempDir, "builtin.js");
             fs.writeFileSync(
                 builtinFile,
-                'import crypto from "node:crypto";\n',
+                'import zlib from "node:zlib";\n',
                 "utf8",
             );
             assert.throws(
                 () => bundleEntryFile(builtinFile),
-                /Node\.js built-in module 'node:crypto' is not supported yet/,
+                /Node\.js built-in module 'node:zlib' is not supported yet/,
             );
             const bareBuiltinFile = path.join(tempDir, "bare-builtin.js");
             fs.writeFileSync(

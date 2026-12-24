@@ -99,6 +99,44 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
         return ref;
     }
 
+    const cpExecTrampolines = new Map();
+    function ensureCpExecTrampoline(arity) {
+        if (cpExecTrampolines.has(arity)) return cpExecTrampolines.get(arity);
+        const fnName = `js_cp_exec_tramp_${arity}`;
+        const lines = [
+            `define internal void @${fnName}(ptr %fn_ptr, ptr %env_ptr, ptr %err_ptr, ptr %out_ptr, ptr %err_out_ptr) {`,
+            "entry:",
+        ];
+        if (arity === 0) {
+            lines.push("    call void %fn_ptr(ptr %env_ptr)");
+        } else {
+            lines.push(
+                "    %has = icmp ne ptr %err_ptr, null",
+                "    %tag = zext i1 %has to i8",
+                "    %e1 = insertvalue { i8, ptr } zeroinitializer, i8 %tag, 0",
+                "    %e2 = insertvalue { i8, ptr } %e1, ptr %err_ptr, 1",
+            );
+            if (arity === 1) {
+                lines.push(
+                    "    call void %fn_ptr(ptr %env_ptr, { i8, ptr } %e2)",
+                );
+            } else if (arity === 2) {
+                lines.push(
+                    "    call void %fn_ptr(ptr %env_ptr, { i8, ptr } %e2, ptr %out_ptr)",
+                );
+            } else {
+                lines.push(
+                    "    call void %fn_ptr(ptr %env_ptr, { i8, ptr } %e2, ptr %out_ptr, ptr %err_out_ptr)",
+                );
+            }
+        }
+        lines.push("    ret void", "}");
+        helperDefs.push(lines.join("\n"));
+        const ref = `@${fnName}`;
+        cpExecTrampolines.set(arity, ref);
+        return ref;
+    }
+
     const boundMethodTrampolines = new Map();
     function ensureBoundMethodTrampoline(mInfo, virtualSlot = null) {
         const cacheKey = virtualSlot
@@ -202,6 +240,7 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
         promises,
         ensureSortTrampoline,
         ensureEventInvokeTrampoline,
+        ensureCpExecTrampoline,
         ensureBoundMethodTrampoline,
         ensureMathMethodTrampoline,
         constInts,

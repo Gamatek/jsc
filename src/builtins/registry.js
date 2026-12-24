@@ -45,6 +45,18 @@ import {
     tryAnalyzeNodeUtilNew,
     tryAnalyzeTextCodecMethod,
 } from "../analyzer/builtins/node-util.js";
+import {
+    NODE_CRYPTO_EXPORTS,
+    tryAnalyzeNodeCryptoCall,
+    tryAnalyzeNodeCryptoMember,
+    tryAnalyzeNodeCryptoOpaqueMethod,
+} from "../analyzer/builtins/node-crypto.js";
+import {
+    NODE_CHILD_PROCESS_EXPORTS,
+    tryAnalyzeNodeChildProcessCall,
+    tryAnalyzeNodeChildProcessMember,
+    tryAnalyzeNodeChildProcessOpaqueMethod,
+} from "../analyzer/builtins/node-child-process.js";
 
 import { emitBuiltinNodeFs } from "../codegen/calls/builtins-node-fs.js";
 import { emitBuiltinNodePath } from "../codegen/calls/builtins-node-path.js";
@@ -53,6 +65,8 @@ import { emitBuiltinNodeUrl } from "../codegen/calls/builtins-node-url.js";
 import { emitBuiltinNodeBuffer } from "../codegen/calls/builtins-node-buffer.js";
 import { emitBuiltinNodeEvents } from "../codegen/calls/builtins-node-events.js";
 import { emitBuiltinNodeUtil } from "../codegen/calls/builtins-node-util.js";
+import { emitBuiltinNodeCrypto } from "../codegen/calls/builtins-node-crypto.js";
+import { emitBuiltinNodeChildProcess } from "../codegen/calls/builtins-node-child-process.js";
 
 const BUILTIN_MODULES = [
     {
@@ -161,6 +175,32 @@ const BUILTIN_MODULES = [
         tryAnalyzeCall: tryAnalyzeNodeUtilCall,
         tryAnalyzeOpaqueMethod: tryAnalyzeTextCodecMethod,
         emitBuiltin: emitBuiltinNodeUtil,
+    },
+    {
+        id: "crypto",
+        absPath: "node:crypto",
+        defaultIdent: "__node_crypto",
+        prefix: "__node_crypto__",
+        exports: NODE_CRYPTO_EXPORTS,
+        runtimeFiles: ["crypto.c"],
+        opaqueTypes: ["Hash", "Hmac", "Cipheriv", "Decipheriv"],
+        tryAnalyzeMember: tryAnalyzeNodeCryptoMember,
+        tryAnalyzeCall: tryAnalyzeNodeCryptoCall,
+        tryAnalyzeOpaqueMethod: tryAnalyzeNodeCryptoOpaqueMethod,
+        emitBuiltin: emitBuiltinNodeCrypto,
+    },
+    {
+        id: "child_process",
+        absPath: "node:child_process",
+        defaultIdent: "__node_child_process",
+        prefix: "__node_child_process__",
+        exports: NODE_CHILD_PROCESS_EXPORTS,
+        runtimeFiles: ["child_process.c"],
+        opaqueTypes: ["ChildProcess", "ChildStream"],
+        tryAnalyzeMember: tryAnalyzeNodeChildProcessMember,
+        tryAnalyzeCall: tryAnalyzeNodeChildProcessCall,
+        tryAnalyzeOpaqueMethod: tryAnalyzeNodeChildProcessOpaqueMethod,
+        emitBuiltin: emitBuiltinNodeChildProcess,
     },
 ];
 
