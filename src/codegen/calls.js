@@ -99,6 +99,26 @@ export function emitCallExpr(fn, expr) {
     const urlRes = emitBuiltinNodeUrl(fn, expr);
     if (urlRes !== NODE_URL_UNHANDLED) return urlRes;
 
+    if (expr.bufferMethod) {
+        const recv = emitExpression(expr.callee.object);
+        const tmp = freshTemp("bufm");
+        if (expr.bufferMethod === "toString") {
+            const enc =
+                expr.args.length === 1
+                    ? emitExpression(expr.args[0])
+                    : internString("utf8");
+            emit(
+                `${tmp} = call ptr @js_buffer_to_string(ptr ${recv}, ptr ${enc})`,
+            );
+            return tmp;
+        }
+        if (expr.bufferMethod === "equals") {
+            const other = emitExpression(expr.args[0]);
+            emit(`${tmp} = call i1 @js_buffer_equals(ptr ${recv}, ptr ${other})`);
+            return tmp;
+        }
+    }
+
     if (expr.stringMethod || expr.regExpMethod) {
         return emitBuiltinStringCall(fn, expr);
     }

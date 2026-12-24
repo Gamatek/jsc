@@ -352,4 +352,16 @@ typedef struct {
 JSUrlPattern *js_urlpat_new(const char *protocol, const char *hostname, const char *port, const char *pathname, const char *search, const char *hash);
 bool js_urlpat_test(const JSUrlPattern *p, const char *input, const char *base);
 
+// buffer.c
+typedef struct {
+    uint8_t *data;
+    int64_t length;
+} JSBuffer;
+JSBuffer *js_buffer_from_utf8(const char *str);
+double js_buffer_length(const JSBuffer *b);
+double js_buffer_at(const JSBuffer *b, double idx_d);
+bool js_buffer_equals(const JSBuffer *a, const JSBuffer *b);
+char *js_buffer_to_string(const JSBuffer *b, const char *encoding);
+void js_print_buffer(const JSBuffer *b);
+
 #endif

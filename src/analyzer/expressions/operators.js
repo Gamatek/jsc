@@ -812,6 +812,15 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
             if (
                 expr.property === "length" &&
                 resolvedObj.kind === "Concrete" &&
+                resolvedObj.name === PrimitiveType.BUFFER
+            ) {
+                expr.isBufferLength = true;
+                return ctx.setNodeType(expr, T_NUMBER);
+            }
+
+            if (
+                expr.property === "length" &&
+                resolvedObj.kind === "Concrete" &&
                 resolvedObj.name === PrimitiveType.STRING
             ) {
                 expr.isStringLength = true;

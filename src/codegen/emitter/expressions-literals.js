@@ -243,6 +243,13 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
         }
 
         case "IndexExpr": {
+            if (expr.isBufferIndex) {
+                const bufPtr = emitExpression(expr.object);
+                const idxDouble = emitExpression(expr.index);
+                const tmp = freshTemp("bbyte");
+                emit(`${tmp} = call double @js_buffer_at(ptr ${bufPtr}, double ${idxDouble})`);
+                return tmp;
+            }
             if (expr.isStringIndex) {
                 const strPtr = emitExpression(expr.object);
                 const idxDouble = emitExpression(expr.index);
@@ -607,6 +614,12 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                         `${tmp} = call i1 @js_regexp_has_flag(ptr ${rePtr}, i8 ${bitMap[p]})`,
                     );
                 }
+                return tmp;
+            }
+            if (expr.isBufferLength) {
+                const bufPtr = emitExpression(expr.object);
+                const tmp = freshTemp("blen");
+                emit(`${tmp} = call double @js_buffer_length(ptr ${bufPtr})`);
                 return tmp;
             }
             if (expr.isStringLength) {

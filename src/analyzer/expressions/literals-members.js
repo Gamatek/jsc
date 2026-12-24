@@ -606,6 +606,14 @@ export function analyzeLiteralOrMemberExpr(
 
             if (
                 resolvedObj.kind === "Concrete" &&
+                resolvedObj.name === PrimitiveType.BUFFER
+            ) {
+                expr.isBufferIndex = true;
+                return ctx.setNodeType(expr, T_NUMBER);
+            }
+
+            if (
+                resolvedObj.kind === "Concrete" &&
                 resolvedObj.name === PrimitiveType.STRING
             ) {
                 expr.isStringIndex = true;

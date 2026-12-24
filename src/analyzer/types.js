@@ -4,6 +4,7 @@ export const PrimitiveType = Object.freeze({
     BOOLEAN: "boolean",
     STRING: "string",
     REGEXP: "regexp",
+    BUFFER: "buffer",
     VOID: "void",
     NULL: "null",
     UNDEFINED: "undefined",
@@ -37,6 +38,10 @@ export const T_STRING = Object.freeze({
 export const T_REGEXP = Object.freeze({
     kind: "Concrete",
     name: PrimitiveType.REGEXP,
+});
+export const T_BUFFER = Object.freeze({
+    kind: "Concrete",
+    name: PrimitiveType.BUFFER,
 });
 export const T_VOID = Object.freeze({
     kind: "Concrete",

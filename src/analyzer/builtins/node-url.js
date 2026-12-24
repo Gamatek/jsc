@@ -1,6 +1,7 @@
 import {
     SemanticError,
     T_BOOLEAN,
+    T_BUFFER,
     T_NUMBER,
     T_STRING,
     T_VOID,
@@ -16,6 +17,7 @@ export const NODE_URL_EXPORTS = Object.freeze([
     "domainToASCII",
     "domainToUnicode",
     "fileURLToPath",
+    "fileURLToPathBuffer",
     "format",
     "parse",
     "pathToFileURL",
@@ -295,6 +297,16 @@ export function tryAnalyzeNodeUrlCall(ctx, expr, method, scope) {
                 unify(T_STRING, t, expr.args[0]);
             }
             return ctx.setNodeType(expr, T_STRING);
+        }
+        case "fileURLToPathBuffer": {
+            reqArgs(1, 1);
+            const t = resolve(ctx.analyzeExpression(expr.args[0], scope));
+            if (t.kind === "Object" && t.fields.has("href")) {
+                expr.urlArgIsObj = true;
+            } else {
+                unify(T_STRING, t, expr.args[0]);
+            }
+            return ctx.setNodeType(expr, T_BUFFER);
         }
         case "pathToFileURL":
             reqArgs(1, 1);

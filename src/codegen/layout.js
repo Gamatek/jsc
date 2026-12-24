@@ -96,6 +96,8 @@ export function toLlvmType(type) {
             return "ptr";
         case PrimitiveType.REGEXP:
             return "ptr";
+        case PrimitiveType.BUFFER:
+            return "ptr";
         case PrimitiveType.BOOLEAN:
             return "i1";
         case PrimitiveType.STRING:
@@ -164,6 +166,8 @@ export function zeroValueOf(type) {
         case PrimitiveType.BIGINT:
             return "null";
         case PrimitiveType.REGEXP:
+            return "null";
+        case PrimitiveType.BUFFER:
             return "null";
         case PrimitiveType.BOOLEAN:
             return "false";

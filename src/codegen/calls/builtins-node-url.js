@@ -198,6 +198,17 @@ export function emitBuiltinNodeUrl(fn, expr) {
             emit(`${tmp} = call ptr @js_url_file_url_to_path(ptr ${href})`);
             return tmp;
         }
+        case "fileURLToPathBuffer": {
+            const arg = emitExpression(expr.args[0]);
+            const href = expr.urlArgIsObj
+                ? loadObjStrField(emit, freshTemp, internString, arg, expr.args[0].inferredType, "href")
+                : arg;
+            const pathStr = freshTemp("f2pb_s");
+            const buf = freshTemp("f2pb");
+            emit(`${pathStr} = call ptr @js_url_file_url_to_path(ptr ${href})`);
+            emit(`${buf} = call ptr @js_buffer_from_utf8(ptr ${pathStr})`);
+            return buf;
+        }
         case "pathToFileURL": {
             const p = emitExpression(expr.args[0]);
             const raw = freshTemp("p2u_raw");

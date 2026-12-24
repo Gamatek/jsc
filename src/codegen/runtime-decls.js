@@ -281,4 +281,10 @@ export const RUNTIME_DECLS = Object.freeze([
     "declare noalias nonnull ptr @js_usp_to_string(ptr nocapture readonly) nounwind willreturn",
     "declare noalias nonnull ptr @js_urlpat_new(ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly) nounwind willreturn",
     "declare zeroext i1 @js_urlpat_test(ptr nocapture readonly, ptr nocapture readonly, ptr nocapture readonly)",
+    "declare noalias nonnull ptr @js_buffer_from_utf8(ptr nocapture readonly) nounwind willreturn",
+    "declare double @js_buffer_length(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare double @js_buffer_at(ptr nocapture readonly, double) nounwind willreturn memory(argmem: read)",
+    "declare zeroext i1 @js_buffer_equals(ptr nocapture readonly, ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
+    "declare noalias nonnull ptr @js_buffer_to_string(ptr nocapture readonly, ptr nocapture readonly) nounwind willreturn",
+    "declare void @js_print_buffer(ptr nocapture readonly) nounwind willreturn",
 ]);

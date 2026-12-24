@@ -19,7 +19,7 @@ describe("node:url built-in module", () => {
                 mainFile,
                 `
                 import url from "node:url";
-                import { URL, URLPattern, URLSearchParams, Url, fileURLToPath, pathToFileURL, resolve, resolveObject, parse, format, domainToASCII, domainToUnicode, urlToHttpOptions } from "url";
+                import { URL, URLPattern, URLSearchParams, Url, fileURLToPath, fileURLToPathBuffer, pathToFileURL, resolve, resolveObject, parse, format, domainToASCII, domainToUnicode, urlToHttpOptions } from "url";
 
                 const u = new URL("https://user:pass@EXAMPLE.com:443/a/b/../c?x=1&y=2#frag");
                 console.log("url:", u.href, u.protocol, u.origin, u.host, u.hostname, u.port, u.pathname, u.search, u.hash, u.username, u.password);
@@ -38,6 +38,8 @@ describe("node:url built-in module", () => {
 
                 const fu = pathToFileURL("${samplePath}");
                 console.log("f2p:", fileURLToPath(fu) === fileURLToPath(fu.href), fileURLToPath(fu).endsWith("hello world.txt"));
+                const fbuf = fileURLToPathBuffer(fu);
+                console.log("f2pb:", fbuf.toString() === fileURLToPath(fu), fbuf.length === fbuf.toString().length, fbuf[0], fbuf.toString("hex"));
 
                 const legacy = parse("http://example.com:3000/p?a=1#h");
                 console.log("parse:", legacy.protocol, legacy.host, legacy.pathname, legacy.path, legacy.search, legacy.hash);

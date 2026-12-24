@@ -301,6 +301,9 @@ export function createValueHelpers(fn) {
             case PrimitiveType.REGEXP:
                 emit(`call void @js_print_regexp(ptr ${val})`);
                 break;
+            case PrimitiveType.BUFFER:
+                emit(`call void @js_print_buffer(ptr ${val})`);
+                break;
             case PrimitiveType.BOOLEAN:
                 emit(`call void @js_print_bool(i1 ${val})`);
                 break;
@@ -374,6 +377,7 @@ export function createValueHelpers(fn) {
         }
         if (
             type === PrimitiveType.REGEXP ||
+            type === PrimitiveType.BUFFER ||
             isArrayType(type) ||
             isTupleType(type) ||
             isObjectType(type) ||
@@ -676,6 +680,12 @@ export function createValueHelpers(fn) {
         }
         if (type === PrimitiveType.REGEXP) {
             emit(`${tmp} = call ptr @js_regexp_to_string(ptr ${val})`);
+            return tmp;
+        }
+        if (type === PrimitiveType.BUFFER) {
+            emit(
+                `${tmp} = call ptr @js_buffer_to_string(ptr ${val}, ptr ${internString("utf8")})`,
+            );
             return tmp;
         }
         if (type === PrimitiveType.BOOLEAN) {

@@ -8,6 +8,7 @@ import {
     STRING_ONLY_METHODS,
     SemanticError,
     T_BOOLEAN,
+    T_BUFFER,
     T_NUMBER,
     T_REGEXP,
     T_STRING,
@@ -348,6 +349,42 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
     const upatRes = tryAnalyzeUrlPatMethodCall(ctx, expr, resolvedObj, scope);
     if (upatRes !== null) return upatRes;
+
+    if (
+        resolvedObj.kind === "Concrete" &&
+        resolvedObj.name === PrimitiveType.BUFFER
+    ) {
+        expr.bufferMethod = prop;
+        if (prop === "toString") {
+            if (expr.args.length > 1) {
+                throw new SemanticError(
+                    `Buffer.toString() expects 0..1 arguments, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
+            }
+            if (expr.args.length === 1) {
+                unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            }
+            return ctx.setNodeType(expr, T_STRING);
+        }
+        if (prop === "equals") {
+            if (expr.args.length !== 1) {
+                throw new SemanticError(
+                    `Buffer.equals() expects 1 argument, got ${expr.args.length}`,
+                    expr.line,
+                    expr.col,
+                );
+            }
+            unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            return ctx.setNodeType(expr, T_BOOLEAN);
+        }
+        throw new SemanticError(
+            `Unsupported Buffer method '.${prop}()'`,
+            expr.line,
+            expr.col,
+        );
+    }
 
     if (resolvedObj.kind === "Map") {
         const mapType = resolvedObj;
