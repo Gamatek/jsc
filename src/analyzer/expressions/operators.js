@@ -365,6 +365,34 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 analyzeExpression(expr.argument, scope);
                 return ctx.setNodeType(expr, T_STRING);
             }
+            if (expr.operator === "delete") {
+                if (expr.argument.type === "MemberExpr") {
+                    const objT = resolve(
+                        analyzeExpression(expr.argument.object, scope),
+                    );
+                    let fieldT = null;
+                    if (
+                        objT.kind === "Object" &&
+                        objT.fields.has(expr.argument.property)
+                    ) {
+                        fieldT = resolve(
+                            objT.fields.get(expr.argument.property),
+                        );
+                    } else if (objT.kind === "Class") {
+                        const f = lookupClassField(
+                            objT.classInfo,
+                            expr.argument.property,
+                        );
+                        if (f) fieldT = resolve(f);
+                    }
+                    if (fieldT && fieldT.kind === "Nullable") {
+                        expr.deleteNullableField = true;
+                    }
+                } else {
+                    analyzeExpression(expr.argument, scope);
+                }
+                return ctx.setNodeType(expr, T_BOOLEAN);
+            }
             const argType = analyzeExpression(expr.argument, scope);
             if (
                 expr.operator === "-" ||

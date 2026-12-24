@@ -46,6 +46,7 @@ export const TokenType = Object.freeze({
     NULL: "NULL",
     TYPEOF: "TYPEOF",
     VOID: "VOID",
+    DELETE: "DELETE",
     INSTANCEOF: "INSTANCEOF",
     DEBUGGER: "DEBUGGER",
 
@@ -154,6 +155,7 @@ const KEYWORDS = new Map([
     ["null", TokenType.NULL],
     ["typeof", TokenType.TYPEOF],
     ["void", TokenType.VOID],
+    ["delete", TokenType.DELETE],
     ["instanceof", TokenType.INSTANCEOF],
     ["debugger", TokenType.DEBUGGER],
 ]);

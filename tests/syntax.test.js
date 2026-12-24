@@ -605,4 +605,24 @@ describe("syntax & control flow", () => {
             console.log("re:", hit, runs, flag, (10 + 2) / 3);
         `);
     });
+
+    test("supports unary delete operator on nullable properties and rejects delete on private fields or before **", {
+        skip: !hasToolchain,
+    }, () => {
+        assert.throws(
+            () => analyzeSource("delete a ** 2;"),
+            /Unary operator used immediately before exponentiation/,
+        );
+        assert.throws(
+            () => analyzeSource("class A { #x = 1; m() { delete this.#x; } }"),
+            /Private fields can not be deleted/,
+        );
+        compareWithNode(`
+            let val = null;
+            val = 42;
+            const obj = { a: val };
+            const ok = delete obj.a;
+            console.log("del:", ok, obj.a === undefined);
+        `);
+    });
 });

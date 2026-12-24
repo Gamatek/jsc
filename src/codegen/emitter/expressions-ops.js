@@ -163,6 +163,33 @@ export function emitOperatorExpr(ctx, expr) {
                 emitExpression(expr.argument);
                 return "2";
             }
+            if (expr.operator === "delete") {
+                if (expr.argument.type === "MemberExpr") {
+                    const objPtr = emitExpression(expr.argument.object);
+                    if (expr.deleteNullableField) {
+                        const layout = getStructLayout(
+                            expr.argument.object.inferredType,
+                        );
+                        const info = layout.fieldMap.get(
+                            expr.argument.property,
+                        );
+                        const fptr = freshTemp("delfp");
+                        emit(
+                            `${fptr} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`,
+                        );
+                        const undefVal = freshTemp("delu");
+                        emit(
+                            `${undefVal} = insertvalue ${info.llvmType} zeroinitializer, i8 2, 0`,
+                        );
+                        emit(
+                            `store ${info.llvmType} ${undefVal}, ptr ${fptr}, align ${info.align}`,
+                        );
+                    }
+                    return "true";
+                }
+                emitExpression(expr.argument);
+                return "true";
+            }
             if (expr.operator === "~") {
                 if (expr.argument.inferredType === PrimitiveType.BIGINT) {
                     const arg = emitExpression(expr.argument);

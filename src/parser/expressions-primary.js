@@ -259,6 +259,7 @@ export function createPrimaryExprParsers(p) {
             check(TokenType.MINUS) ||
             check(TokenType.TYPEOF) ||
             check(TokenType.VOID) ||
+            check(TokenType.DELETE) ||
             check(TokenType.PLUS_PLUS) ||
             check(TokenType.MINUS_MINUS);
         const left = parseUnary();
@@ -342,9 +343,21 @@ export function createPrimaryExprParsers(p) {
             };
         }
 
-        if (match(TokenType.TYPEOF, TokenType.VOID)) {
+        if (match(TokenType.TYPEOF, TokenType.VOID, TokenType.DELETE)) {
             const op = previous();
             const argument = parseUnary();
+            if (
+                op.type === TokenType.DELETE &&
+                argument.type === "MemberExpr" &&
+                typeof argument.property === "string" &&
+                argument.property.startsWith("#")
+            ) {
+                throw new ParseError(
+                    "Private fields can not be deleted",
+                    op.line,
+                    op.col,
+                );
+            }
             return {
                 type: "UnaryExpr",
                 operator: op.value,
