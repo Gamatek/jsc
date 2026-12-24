@@ -266,4 +266,59 @@ const char *js_os_ni_mac(const JSOsNetIface *n);
 const char *js_os_ni_cidr(const JSOsNetIface *n);
 bool js_os_ni_internal(const JSOsNetIface *n);
 
+// url.c
+typedef struct {
+    const char *href;
+    const char *protocol;
+    const char *origin;
+    const char *username;
+    const char *password;
+    const char *host;
+    const char *hostname;
+    const char *port;
+    const char *pathname;
+    const char *search;
+    const char *hash;
+} JSUrl;
+JSUrl *js_url_parse(const char *input, const char *base);
+const char *js_url_href(const JSUrl *u);
+const char *js_url_protocol(const JSUrl *u);
+const char *js_url_origin(const JSUrl *u);
+const char *js_url_username(const JSUrl *u);
+const char *js_url_password(const JSUrl *u);
+const char *js_url_host(const JSUrl *u);
+const char *js_url_hostname(const JSUrl *u);
+const char *js_url_port(const JSUrl *u);
+const char *js_url_pathname(const JSUrl *u);
+const char *js_url_search(const JSUrl *u);
+const char *js_url_hash(const JSUrl *u);
+char *js_url_resolve(const char *from, const char *to);
+char *js_url_format(const char *protocol, const char *username, const char *password, const char *host, const char *hostname, const char *port, const char *pathname, const char *search, const char *hash);
+char *js_url_file_url_to_path(const char *href);
+JSUrl *js_url_path_to_file_url(const char *p);
+char *js_url_domain_to_ascii(const char *domain);
+char *js_url_domain_to_unicode(const char *domain);
+typedef struct {
+    JSArray *keys;
+    JSArray *vals;
+} JSUrlSearchParams;
+JSUrlSearchParams *js_usp_new(const char *init);
+void js_usp_append(JSUrlSearchParams *p, const char *key, const char *val);
+const char *js_usp_get(const JSUrlSearchParams *p, const char *key);
+bool js_usp_has(const JSUrlSearchParams *p, const char *key);
+void js_usp_set(JSUrlSearchParams *p, const char *key, const char *val);
+void js_usp_delete(JSUrlSearchParams *p, const char *key);
+double js_usp_size(const JSUrlSearchParams *p);
+char *js_usp_to_string(const JSUrlSearchParams *p);
+typedef struct {
+    const char *protocol;
+    const char *hostname;
+    const char *port;
+    const char *pathname;
+    const char *search;
+    const char *hash;
+} JSUrlPattern;
+JSUrlPattern *js_urlpat_new(const char *protocol, const char *hostname, const char *port, const char *pathname, const char *search, const char *hash);
+bool js_urlpat_test(const JSUrlPattern *p, const char *input, const char *base);
+
 #endif

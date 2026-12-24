@@ -22,6 +22,7 @@ import {
 import { tryAnalyzeNodeFsConstantsMember } from "./node-fs.js";
 import { tryAnalyzeNodePathConstMember } from "./node-path.js";
 import { tryAnalyzeNodeOsConstMember } from "./node-os.js";
+import { tryAnalyzeUspMethodCall, tryAnalyzeUrlPatMethodCall } from "./node-url.js";
 
 export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -342,6 +343,12 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     }
 
     // Map instance methods
+    const uspRes = tryAnalyzeUspMethodCall(ctx, expr, resolvedObj, scope);
+    if (uspRes !== null) return uspRes;
+
+    const upatRes = tryAnalyzeUrlPatMethodCall(ctx, expr, resolvedObj, scope);
+    if (upatRes !== null) return upatRes;
+
     if (resolvedObj.kind === "Map") {
         const mapType = resolvedObj;
         expr.mapMethod = prop;

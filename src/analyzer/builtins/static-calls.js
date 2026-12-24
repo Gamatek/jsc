@@ -23,9 +23,17 @@ import {
     resolveNodeOsCallTarget,
     tryAnalyzeNodeOsCall,
 } from "./node-os.js";
+import {
+    resolveNodeUrlCallTarget,
+    tryAnalyzeNodeUrlCall,
+    tryAnalyzeNodeUrlNew,
+} from "./node-url.js";
 
 export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
+
+    const urlNew = tryAnalyzeNodeUrlNew(ctx, expr, scope);
+    if (urlNew !== null) return urlNew;
 
     if (expr.className === "Array" && !classes.has("Array")) {
         const elemType = ctx.freshTypeVar();
@@ -218,6 +226,10 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
     const osMethod = resolveNodeOsCallTarget(expr.callee);
     if (osMethod !== null) {
         return tryAnalyzeNodeOsCall(ctx, expr, osMethod, scope);
+    }
+    const urlMethod = resolveNodeUrlCallTarget(expr.callee);
+    if (urlMethod !== null) {
+        return tryAnalyzeNodeUrlCall(ctx, expr, urlMethod, scope);
     }
     if (
         expr.callee.type !== "MemberExpr" ||

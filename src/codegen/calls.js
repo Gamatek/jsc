@@ -25,6 +25,10 @@ import {
     emitBuiltinNodeOs,
     NODE_OS_UNHANDLED,
 } from "./calls/builtins-node-os.js";
+import {
+    emitBuiltinNodeUrl,
+    NODE_URL_UNHANDLED,
+} from "./calls/builtins-node-url.js";
 
 export function emitCallExpr(fn, expr) {
     const {
@@ -91,6 +95,9 @@ export function emitCallExpr(fn, expr) {
 
     const osRes = emitBuiltinNodeOs(fn, expr);
     if (osRes !== NODE_OS_UNHANDLED) return osRes;
+
+    const urlRes = emitBuiltinNodeUrl(fn, expr);
+    if (urlRes !== NODE_URL_UNHANDLED) return urlRes;
 
     if (expr.stringMethod || expr.regExpMethod) {
         return emitBuiltinStringCall(fn, expr);

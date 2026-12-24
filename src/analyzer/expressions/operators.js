@@ -767,6 +767,15 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
 
             if (
                 expr.property === "size" &&
+                resolvedObj.kind === "Object" &&
+                resolvedObj.isUrlSearchParams
+            ) {
+                expr.isUspSize = true;
+                return ctx.setNodeType(expr, T_NUMBER);
+            }
+
+            if (
+                expr.property === "size" &&
                 (resolvedObj.kind === "Map" || resolvedObj.kind === "Set")
             ) {
                 expr.isCollectionSize = true;

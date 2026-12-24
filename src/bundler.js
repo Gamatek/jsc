@@ -7,6 +7,7 @@ import { parse } from "./parser.js";
 import { NODE_FS_EXPORTS } from "./analyzer/builtins/node-fs.js";
 import { NODE_PATH_EXPORTS } from "./analyzer/builtins/node-path.js";
 import { NODE_OS_EXPORTS } from "./analyzer/builtins/node-os.js";
+import { NODE_URL_EXPORTS } from "./analyzer/builtins/node-url.js";
 
 const NODE_BUILTINS = new Set(builtinModules);
 function makeVirtualBuiltin(absPath, defaultIdent, exportPrefix, exportNames) {
@@ -33,6 +34,7 @@ const SUPPORTED_NODE_BUILTINS = new Map([
     ["path/posix", () => makeVirtualBuiltin("node:path/posix", "__node_path_posix", "__node_path_posix__", NODE_PATH_EXPORTS)],
     ["path/win32", () => makeVirtualBuiltin("node:path/win32", "__node_path_win32", "__node_path_win32__", NODE_PATH_EXPORTS)],
     ["os", () => makeVirtualBuiltin("node:os", "__node_os", "__node_os__", NODE_OS_EXPORTS)],
+    ["url", () => makeVirtualBuiltin("node:url", "__node_url", "__node_url__", NODE_URL_EXPORTS)],
 ]);
 const MODULE_EXTENSIONS = [".js", ".mjs", ".cjs"];
 

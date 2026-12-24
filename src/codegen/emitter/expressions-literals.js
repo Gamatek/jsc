@@ -16,6 +16,13 @@ import {
     zeroValueOf,
 } from "../layout.js";
 
+import {
+    emitBuiltinLegacyUrlNew,
+    emitBuiltinUrlNew,
+    emitBuiltinUrlPatNew,
+    emitBuiltinUspNew,
+} from "../calls/builtins-node-url.js";
+
 const UNHANDLED = Symbol("unhandled");
 
 export function emitLiteralOrMemberExpr(ctx, expr) {
@@ -560,6 +567,12 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 const fnName = expr.nodeOsConst === "EOL" ? "js_os_eol" : "js_os_dev_null";
                 const tmp = freshTemp("osconst");
                 emit(`${tmp} = call ptr @${fnName}()`);
+                return tmp;
+            }
+            if (expr.isUspSize) {
+                const rawPtr = emitExpression(expr.object);
+                const tmp = freshTemp("uspsz");
+                emit(`${tmp} = call double @js_usp_size(ptr ${rawPtr})`);
                 return tmp;
             }
             if (expr.isCollectionSize) {
@@ -1128,6 +1141,18 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     emit(`${tmp} = call ptr @js_error_new(ptr ${msgVal})`);
                 }
                 return tmp;
+            }
+            if (expr.isBuiltinLegacyUrlNew) {
+                return emitBuiltinLegacyUrlNew({ emit, freshTemp, internString, emitInlineAlloc }, expr);
+            }
+            if (expr.isBuiltinUrlPatNew) {
+                return emitBuiltinUrlPatNew({ emit, freshTemp, internString, emitExpression }, expr);
+            }
+            if (expr.isBuiltinUrlNew) {
+                return emitBuiltinUrlNew({ emit, freshTemp, internString, emitInlineAlloc, emitExpression }, expr);
+            }
+            if (expr.isBuiltinUspNew) {
+                return emitBuiltinUspNew({ emit, freshTemp, internString, emitInlineAlloc, emitExpression }, expr);
             }
             if (expr.isBuiltinMap) {
                 const mapType = expr.inferredType;
