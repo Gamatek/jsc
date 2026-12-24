@@ -26,7 +26,9 @@ describe("ES modules", () => {
             );
             assert.throws(
                 () => bundleEntryFile(path.join(tempDir, "a.js")),
-                ModuleError,
+                (err) =>
+                    err instanceof ModuleError &&
+                    /a\.js -> .*b\.js -> .*a\.js/.test(err.message),
             );
         } finally {
             fs.rmSync(tempDir, { recursive: true, force: true });

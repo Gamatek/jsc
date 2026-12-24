@@ -1,5 +1,4 @@
-import { PrimitiveType } from "../analyzer.js";
-import { safeLlvmIdent } from "../analyzer/types.js";
+import { PrimitiveType, safeLlvmIdent } from "../analyzer/types.js";
 
 export function isFnType(type) {
     return typeof type === "object" && type !== null && type.kind === "Fn";

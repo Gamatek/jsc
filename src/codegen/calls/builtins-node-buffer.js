@@ -1,4 +1,4 @@
-import { PrimitiveType } from "../../analyzer.js";
+import { PrimitiveType } from "../../analyzer/types.js";
 import { formatDouble } from "../layout.js";
 
 export const NODE_BUFFER_UNHANDLED = Symbol("node_buffer_unhandled");

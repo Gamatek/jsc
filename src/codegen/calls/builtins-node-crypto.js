@@ -1,4 +1,4 @@
-import { PrimitiveType } from "../../analyzer.js";
+import { PrimitiveType } from "../../analyzer/types.js";
 import { formatDouble, getObjectLayout, toLlvmType } from "../layout.js";
 
 export const NODE_CRYPTO_UNHANDLED = Symbol("node_crypto_unhandled");

@@ -1,4 +1,4 @@
-import { PrimitiveType } from "../../analyzer.js";
+import { PrimitiveType } from "../../analyzer/types.js";
 import { alignOf, getStructLayout, sizeOf, toLlvmType } from "../layout.js";
 
 const UNHANDLED = Symbol("unhandled");

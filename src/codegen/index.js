@@ -1,4 +1,4 @@
-import { PrimitiveType } from "../analyzer.js";
+import { PrimitiveType } from "../analyzer/types.js";
 import { walkAst } from "../ast-walk.js";
 import {
     alignOf,

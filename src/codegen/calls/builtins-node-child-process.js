@@ -1,4 +1,4 @@
-import { PrimitiveType } from "../../analyzer.js";
+import { PrimitiveType } from "../../analyzer/types.js";
 import { getObjectLayout, toLlvmType } from "../layout.js";
 
 export const NODE_CHILD_PROCESS_UNHANDLED = Symbol(

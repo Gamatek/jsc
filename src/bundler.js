@@ -950,8 +950,15 @@ export function bundleEntryFile(entryPath) {
             }
         }
         if (visiting.has(absPath)) {
+            const stack = [...visiting];
+            const startIdx = stack.indexOf(absPath);
+            const cwd = process.cwd();
+            const cycle = [...stack.slice(startIdx), absPath].map((p) => {
+                const rel = path.relative(cwd, p);
+                return rel && !rel.startsWith("..") ? rel : p;
+            });
             throw new ModuleError(
-                `Circular module dependency detected involving '${absPath}'`,
+                `Circular module dependency detected:\n  ${cycle.join(" -> ")}`,
             );
         }
         visiting.add(absPath);
