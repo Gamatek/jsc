@@ -11,6 +11,7 @@ import {
     T_UNDEFINED,
     T_VOID,
     checkAssignable,
+    findCommonSuperclass,
     formatType,
     isNullishType,
     lookupClassField,
@@ -1268,6 +1269,19 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 rc.kind !== "TypeVar"
             ) {
                 return ctx.setNodeType(expr, { kind: "Nullable", inner: rc });
+            }
+            if (
+                rc.kind === "Class" &&
+                ra.kind === "Class" &&
+                rc.classInfo !== ra.classInfo
+            ) {
+                const common = findCommonSuperclass(
+                    rc.classInfo,
+                    ra.classInfo,
+                );
+                if (common !== null) {
+                    return ctx.setNodeType(expr, common.instanceType);
+                }
             }
             unify(consType, altType, expr);
             return ctx.setNodeType(expr, consType);

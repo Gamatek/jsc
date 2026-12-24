@@ -329,4 +329,100 @@ describe("classes", () => {
             console.log("computed ctor:", new ComputedCtor(3).constructor());
         `);
     });
+
+    test("polymorphic vtable dispatch across inheritance, arrays, ternaries, getters/setters, and bound methods", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(`
+            class Animal {
+                constructor(name) {
+                    this.name = name;
+                    this._energy = 10;
+                }
+                speak() {
+                    return this.name + ":sound";
+                }
+                greet(prefix) {
+                    return prefix + " " + this.speak();
+                }
+                get kind() {
+                    return "animal";
+                }
+                set energy(v) {
+                    this._energy = v;
+                }
+                get energy() {
+                    return this._energy;
+                }
+            }
+
+            class Dog extends Animal {
+                constructor(name, breed) {
+                    super(name);
+                    this.breed = breed;
+                }
+                speak() {
+                    return this.name + ":woof(" + this.breed + ")";
+                }
+                get kind() {
+                    return "dog";
+                }
+                set energy(v) {
+                    this._energy = v * 2;
+                }
+                get energy() {
+                    return this._energy;
+                }
+            }
+
+            class Puppy extends Dog {
+                constructor(name, breed) {
+                    super(name, breed);
+                }
+                speak() {
+                    return super.speak() + "!";
+                }
+            }
+
+            class Cat extends Animal {
+                constructor(name) {
+                    super(name);
+                }
+                speak() {
+                    return this.name + ":meow";
+                }
+                get kind() {
+                    return "cat";
+                }
+            }
+
+            const animals = [
+                new Animal("A"),
+                new Dog("Rex", "Husky"),
+                new Puppy("Pip", "Corgi"),
+                new Cat("Mimi"),
+            ];
+            console.log("map:", animals.map((a) => a.speak()).join(" | "));
+            console.log("greet:", animals.map((a) => a.greet("hi")).join(" | "));
+            console.log("kinds:", animals.map((a) => a.kind).join(","));
+
+            for (const a of animals) {
+                a.energy = 5;
+            }
+            console.log("energies:", animals.map((a) => a.energy).join(","));
+
+            // Subclass-first & sibling-only arrays infer common base class
+            const subFirst = [new Dog("D1", "Lab"), new Animal("A1")];
+            console.log("subFirst:", subFirst.map((a) => a.speak()).join(","));
+            const siblings = [new Dog("D2", "Pug"), new Cat("C2")];
+            console.log("siblings:", siblings.map((a) => a.speak()).join(","));
+
+            // Ternary common ancestor + instanceof via vtable
+            const pick = (flag) => (flag ? new Dog("T1", "Boxer") : new Cat("T2"));
+            const p1 = pick(true);
+            const p2 = pick(false);
+            console.log("tern:", p1.speak(), p2.speak());
+            console.log("iof:", p1 instanceof Dog, p1 instanceof Animal, p1 instanceof Cat, p2 instanceof Cat, p2 instanceof Animal);
+        `);
+    });
 });

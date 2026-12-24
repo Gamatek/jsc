@@ -1,5 +1,5 @@
 import { PrimitiveType } from "../analyzer.js";
-import { alignOf, sizeOf, toLlvmType } from "./layout.js";
+import { alignOf, getVirtualSlot, sizeOf, toLlvmType } from "./layout.js";
 import {
     emitBuiltinMathAsync,
     MATH_ASYNC_UNHANDLED,
@@ -258,15 +258,30 @@ export function emitCallExpr(fn, expr) {
             );
             argParts.push(`${toLlvmType(targetType)} ${val}`);
         }
+        const vslot = getVirtualSlot(
+            expr.classReceiver.inferredType?.classInfo,
+            "method",
+            mInfo.methodName,
+        );
+        let target = `@${mInfo.llvmName}`;
+        if (vslot) {
+            const vt = freshTemp("vt");
+            const sp = freshTemp("vslot");
+            const vfn = freshTemp("vfn");
+            emit(`${vt} = load ptr, ptr ${recvVal}, align 8`);
+            emit(
+                `${sp} = getelementptr inbounds i8, ptr ${vt}, i64 ${vslot.byteOffset}`,
+            );
+            emit(`${vfn} = load ptr, ptr ${sp}, align 8`);
+            target = vfn;
+        }
         const retLlvm = toLlvmType(mInfo.returnType);
         if (mInfo.returnType === PrimitiveType.VOID) {
-            emit(`call void @${mInfo.llvmName}(${argParts.join(", ")})`);
+            emit(`call void ${target}(${argParts.join(", ")})`);
             return null;
         }
         const tmp = freshTemp();
-        emit(
-            `${tmp} = call ${retLlvm} @${mInfo.llvmName}(${argParts.join(", ")})`,
-        );
+        emit(`${tmp} = call ${retLlvm} ${target}(${argParts.join(", ")})`);
         return tmp;
     }
 

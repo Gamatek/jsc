@@ -143,6 +143,34 @@ test("selective runtime declarations omit unused module symbols", () => {
     assert.doesNotMatch(ir, /@js_bigint_add/);
 });
 
+test("vtables emit per-class globals and statically devirtualize non-overridden calls", () => {
+    const ir = compileToIR(`
+        class Animal {
+            constructor(name) { this.name = name; }
+            speak() { return this.name; }
+            eat(n) { return n + 1; }
+        }
+        class Dog extends Animal {
+            constructor(name) { super(name); }
+            speak() { return this.name + "!"; }
+        }
+        function run(a) {
+            return a.speak() + String(a.eat(2));
+        }
+        const d = new Dog("Rex");
+        console.log(run(new Animal("A")), run(d), d.speak());
+    `);
+
+    assert.match(ir, /@js_vtable_Animal = internal unnamed_addr constant/);
+    assert.match(ir, /@js_vtable_Dog = internal unnamed_addr constant/);
+    // Non-overridden a.eat(2) is statically devirtualized to a direct call
+    assert.match(ir, /call double @js_cls_Animal_eat\(/);
+    // Leaf d.speak() is statically devirtualized to a direct call
+    assert.match(ir, /call ptr @js_cls_Dog_speak\(/);
+    // Overridden a.speak() inside run(a: Animal) uses indirect vtable dispatch
+    assert.match(ir, /%vfn\d+ = load ptr, ptr %vslot\d+, align 8/);
+});
+
 test("regression: JSON.stringify on objects uses StringBuilder instead of concat chains", () => {
     const ir = compileToIR(`
         const o = { a: 1, b: 2, c: 3, d: 4 };

@@ -9,6 +9,9 @@ import {
     checkAssignable,
     createErrorType,
     isNullishType,
+    lookupClassGetter,
+    lookupClassMethod,
+    lookupClassSetter,
     resolve,
     unify,
 } from "./types.js";
@@ -387,6 +390,56 @@ export function createStatementAnalyzer(ctx) {
             analyzeFunctionBody(sInfo, sInfo.node.body, globalScope);
         }
 
+        // Unify overriding methods/getters/setters with parent signatures for sound vtable dispatch
+        if (classInfo.superClass !== null) {
+            for (const [mName, mInfo] of classInfo.methods.entries()) {
+                if (mName.startsWith("#")) continue;
+                const superM = lookupClassMethod(classInfo.superClass, mName);
+                if (!superM) continue;
+                const minParams = Math.min(
+                    mInfo.rawParamTypes.length,
+                    superM.rawParamTypes.length,
+                );
+                for (let i = 1; i < minParams; i++) {
+                    unify(
+                        superM.rawParamTypes[i],
+                        mInfo.rawParamTypes[i],
+                        mInfo.node,
+                    );
+                }
+                if (superM.hasValueReturn || mInfo.hasValueReturn) {
+                    superM.hasValueReturn = true;
+                    mInfo.hasValueReturn = true;
+                    unify(superM.rawReturnType, mInfo.rawReturnType, mInfo.node);
+                }
+            }
+            for (const [gName, gInfo] of classInfo.getters.entries()) {
+                if (gName.startsWith("#")) continue;
+                const superG = lookupClassGetter(classInfo.superClass, gName);
+                if (!superG) continue;
+                if (superG.hasValueReturn || gInfo.hasValueReturn) {
+                    superG.hasValueReturn = true;
+                    gInfo.hasValueReturn = true;
+                    unify(superG.rawReturnType, gInfo.rawReturnType, gInfo.node);
+                }
+            }
+            for (const [sName, sInfo] of classInfo.setters.entries()) {
+                if (sName.startsWith("#")) continue;
+                const superS = lookupClassSetter(classInfo.superClass, sName);
+                if (!superS) continue;
+                if (
+                    sInfo.rawParamTypes.length >= 2 &&
+                    superS.rawParamTypes.length >= 2
+                ) {
+                    unify(
+                        superS.rawParamTypes[1],
+                        sInfo.rawParamTypes[1],
+                        sInfo.node,
+                    );
+                }
+            }
+        }
+
         ctx.currentClass = prevClass;
         ctx.inConstructor = prevInCtor;
         ctx.inStaticContext = prevInStatic;
@@ -448,6 +501,7 @@ export function createStatementAnalyzer(ctx) {
                             );
                         }
                         clsInfo.superClass = sup;
+                        sup.subClasses.push(clsInfo);
                     }
                     const sym = ctx.createSymbol(
                         stmt.name,

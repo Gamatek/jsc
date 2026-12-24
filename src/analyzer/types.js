@@ -305,6 +305,22 @@ export function isSubclassOf(child, ancestor) {
     return false;
 }
 
+export function findCommonSuperclass(a, b) {
+    if (a === b) return a;
+    const ancestors = new Set();
+    let cur = a;
+    while (cur !== null) {
+        ancestors.add(cur);
+        cur = cur.superClass;
+    }
+    cur = b;
+    while (cur !== null) {
+        if (ancestors.has(cur)) return cur;
+        cur = cur.superClass;
+    }
+    return null;
+}
+
 export function formatType(type, visited = new Set()) {
     const t = resolve(type);
     if (visited.has(t)) return "<recursive>";

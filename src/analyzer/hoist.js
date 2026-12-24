@@ -22,6 +22,7 @@ export function registerClass(
         isExpression,
         superName: stmt.superClass,
         superClass: null,
+        subClasses: [],
         ownFields: new Map(),
         resolvedOwnFields: null,
         staticFields: new Map(),
@@ -314,6 +315,7 @@ export function hoistTopLevel(ctx, ast) {
                 );
             }
             classInfo.superClass = sup;
+            sup.subClasses.push(classInfo);
         }
     }
     for (const classInfo of classes.values()) {

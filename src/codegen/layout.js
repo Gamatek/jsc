@@ -1,4 +1,5 @@
 import { PrimitiveType } from "../analyzer.js";
+import { safeLlvmIdent } from "../analyzer/types.js";
 
 export function isFnType(type) {
     return typeof type === "object" && type !== null && type.kind === "Fn";
@@ -229,7 +230,7 @@ export function getClassLayout(classInfo) {
 
     const fieldMap = new Map();
     const insertionOrderKeys = [];
-    let offset = 8; // bytes [0..7] store runtime classId for instanceof
+    let offset = 8; // bytes [0..7] store vtable ptr (offset 0 of vtable holds i64 classId)
 
     for (const cls of chain) {
         const ownKeys = [...cls.resolvedOwnFields.keys()];
@@ -252,13 +253,84 @@ export function getClassLayout(classInfo) {
         }
     }
 
+    // Build inherited virtual method/getter/setter table preserving parent slot indices
+    const vtableMethods = [];
+    const vtableSlotMap = new Map();
+    const addVtableEntries = (map, kind) => {
+        for (const [name, mInfo] of map.entries()) {
+            if (name.startsWith("#")) continue;
+            const key = `${kind}:${name}`;
+            if (vtableSlotMap.has(key)) {
+                const idx = vtableSlotMap.get(key);
+                vtableMethods[idx] = {
+                    key,
+                    kind,
+                    name,
+                    mInfo,
+                    baseInfo: vtableMethods[idx].baseInfo,
+                };
+            } else {
+                vtableSlotMap.set(key, vtableMethods.length);
+                vtableMethods.push({
+                    key,
+                    kind,
+                    name,
+                    mInfo,
+                    baseInfo: mInfo,
+                });
+            }
+        }
+    };
+    for (const cls of chain) {
+        addVtableEntries(cls.methods, "method");
+        addVtableEntries(cls.getters, "getter");
+        addVtableEntries(cls.setters, "setter");
+    }
+
     const layout = {
+        vtableName: `js_vtable_${safeLlvmIdent(classInfo.name)}`,
+        vtableMethods,
+        vtableSlotMap,
         fieldMap,
         insertionOrderKeys,
         totalSize: offset > 0 ? offset : 8,
     };
     classLayoutCache.set(classInfo, layout);
     return layout;
+}
+
+export function hasOverridingSubclass(classInfo, kind, name) {
+    if (!classInfo || name.startsWith("#")) return false;
+    const mapProp =
+        kind === "getter"
+            ? "getters"
+            : kind === "setter"
+              ? "setters"
+              : "methods";
+    const stack = [...(classInfo.subClasses ?? [])];
+    while (stack.length > 0) {
+        const sub = stack.pop();
+        if (sub[mapProp]?.has(name)) return true;
+        if (sub.subClasses) {
+            for (const child of sub.subClasses) stack.push(child);
+        }
+    }
+    return false;
+}
+
+export function getVirtualSlot(recvClassInfo, kind, name) {
+    if (!recvClassInfo || !hasOverridingSubclass(recvClassInfo, kind, name)) {
+        return null;
+    }
+    const layout = getClassLayout(recvClassInfo);
+    const key = `${kind}:${name}`;
+    if (!layout.vtableSlotMap.has(key)) return null;
+    const slotIndex = layout.vtableSlotMap.get(key);
+    return {
+        slotIndex,
+        byteOffset: 16 + slotIndex * 8,
+        entry: layout.vtableMethods[slotIndex],
+    };
 }
 
 export function getObjectLayout(objType) {

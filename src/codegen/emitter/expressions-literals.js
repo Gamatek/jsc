@@ -6,6 +6,7 @@ import {
     getObjectLayout,
     getStructLayout,
     getTupleLayout,
+    getVirtualSlot,
     isClassType,
     isNullableType,
     isNullishType,
@@ -551,7 +552,15 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             }
             if (expr.boundMethodInfo) {
                 const recvVal = emitExpression(expr.object);
-                const tramp = ensureBoundMethodTrampoline(expr.boundMethodInfo);
+                const vslot = getVirtualSlot(
+                    expr.object.inferredType?.classInfo,
+                    "method",
+                    expr.boundMethodInfo.methodName,
+                );
+                const tramp = ensureBoundMethodTrampoline(
+                    expr.boundMethodInfo,
+                    vslot,
+                );
                 const cls1 = freshTemp("bm");
                 const cls2 = freshTemp("bm");
                 emit(
@@ -581,10 +590,29 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             if (expr.getterMethodInfo) {
                 const gInfo = expr.getterMethodInfo;
                 const recvVal = emitExpression(expr.object);
-                const tmp = freshTemp("get");
-                emit(
-                    `${tmp} = call ${toLlvmType(gInfo.returnType)} @${gInfo.llvmName}(ptr null, ptr ${recvVal})`,
+                const vslot = getVirtualSlot(
+                    expr.object.inferredType?.classInfo,
+                    "getter",
+                    expr.property,
                 );
+                const tmp = freshTemp("get");
+                if (vslot) {
+                    const vt = freshTemp("vt");
+                    const sp = freshTemp("vslot");
+                    const vfn = freshTemp("vfn");
+                    emit(`${vt} = load ptr, ptr ${recvVal}, align 8`);
+                    emit(
+                        `${sp} = getelementptr inbounds i8, ptr ${vt}, i64 ${vslot.byteOffset}`,
+                    );
+                    emit(`${vfn} = load ptr, ptr ${sp}, align 8`);
+                    emit(
+                        `${tmp} = call ${toLlvmType(gInfo.returnType)} ${vfn}(ptr null, ptr ${recvVal})`,
+                    );
+                } else {
+                    emit(
+                        `${tmp} = call ${toLlvmType(gInfo.returnType)} @${gInfo.llvmName}(ptr null, ptr ${recvVal})`,
+                    );
+                }
                 return tmp;
             }
             if (expr.mathMethodRef) {
@@ -850,9 +878,28 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     expr.value.inferredType,
                     targetType,
                 );
-                emit(
-                    `call void @${sInfo.llvmName}(ptr null, ptr ${recvVal}, ${toLlvmType(targetType)} ${val})`,
+                const vslot = getVirtualSlot(
+                    expr.object.inferredType?.classInfo,
+                    "setter",
+                    expr.property,
                 );
+                if (vslot) {
+                    const vt = freshTemp("vt");
+                    const sp = freshTemp("vslot");
+                    const vfn = freshTemp("vfn");
+                    emit(`${vt} = load ptr, ptr ${recvVal}, align 8`);
+                    emit(
+                        `${sp} = getelementptr inbounds i8, ptr ${vt}, i64 ${vslot.byteOffset}`,
+                    );
+                    emit(`${vfn} = load ptr, ptr ${sp}, align 8`);
+                    emit(
+                        `call void ${vfn}(ptr null, ptr ${recvVal}, ${toLlvmType(targetType)} ${val})`,
+                    );
+                } else {
+                    emit(
+                        `call void @${sInfo.llvmName}(ptr null, ptr ${recvVal}, ${toLlvmType(targetType)} ${val})`,
+                    );
+                }
                 return val;
             }
             const objPtr = emitExpression(expr.object);
@@ -1206,7 +1253,7 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             const classInfo = expr.classInfo;
             const layout = getClassLayout(classInfo);
             const instPtr = emitInlineAlloc(layout.totalSize);
-            emit(`store i64 ${classInfo.classId}, ptr ${instPtr}, align 8`);
+            emit(`store ptr @${layout.vtableName}, ptr ${instPtr}, align 8`);
 
             const ctor = classInfo.constructorInfo;
             const allArgs = [...expr.args, ...(expr.defaultArgNodes ?? [])];

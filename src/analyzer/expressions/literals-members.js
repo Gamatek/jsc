@@ -11,6 +11,7 @@ import {
     T_UNDEFINED,
     T_VOID,
     checkAssignable,
+    findCommonSuperclass,
     formatType,
     isNullishType,
     isSubclassOf,
@@ -80,11 +81,7 @@ function typesCompatibleForArray(a, b, visited = new Set()) {
         );
     }
     if (t1.kind === "Class" && t2.kind === "Class") {
-        return (
-            t1.classInfo === t2.classInfo ||
-            isSubclassOf(t2.classInfo, t1.classInfo) ||
-            isSubclassOf(t1.classInfo, t2.classInfo)
-        );
+        return findCommonSuperclass(t1.classInfo, t2.classInfo) !== null;
     }
     if (t1.kind === "ClassCtor" && t2.kind === "ClassCtor")
         return t1.classInfo === t2.classInfo;
@@ -242,6 +239,24 @@ export function analyzeLiteralOrMemberExpr(
                             elems: elemTypes,
                         });
                     }
+                }
+            }
+            const classItems = analyzed.filter(
+                (item) =>
+                    item !== null &&
+                    !item.spread &&
+                    resolve(item.type).kind === "Class",
+            );
+            if (classItems.length >= 2) {
+                let commonCls = resolve(classItems[0].type).classInfo;
+                for (let i = 1; i < classItems.length && commonCls !== null; i++) {
+                    commonCls = findCommonSuperclass(
+                        commonCls,
+                        resolve(classItems[i].type).classInfo,
+                    );
+                }
+                if (commonCls !== null) {
+                    unify(elemType, commonCls.instanceType, expr);
                 }
             }
             const anyNullable = analyzed.some(
@@ -998,6 +1013,7 @@ export function analyzeLiteralOrMemberExpr(
                     );
                 }
                 classInfo.superClass = sup;
+                sup.subClasses.push(classInfo);
             }
             if (expr.bindingSym) {
                 expr.bindingSym.directClassInfo = classInfo;

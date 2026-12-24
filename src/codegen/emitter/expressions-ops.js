@@ -480,8 +480,10 @@ export function emitOperatorExpr(ctx, expr) {
                         return expr.instanceofConst ? "true" : "false";
                     }
                     if (expr.instanceofClassIds) {
+                        const vt = freshTemp("vt");
                         const cid = freshTemp("cid");
-                        emit(`${cid} = load i64, ptr ${val}, align 8`);
+                        emit(`${vt} = load ptr, ptr ${val}, align 8`);
+                        emit(`${cid} = load i64, ptr ${vt}, align 8`);
                         const ids = expr.instanceofClassIds;
                         let acc = freshTemp("iof");
                         emit(`${acc} = icmp eq i64 ${cid}, ${ids[0]}`);

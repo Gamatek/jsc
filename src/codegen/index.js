@@ -2,6 +2,7 @@ import { PrimitiveType } from "../analyzer.js";
 import {
     alignOf,
     encodeLlvmString,
+    getClassLayout,
     sizeOf,
     toLlvmType,
     zeroValueOf,
@@ -98,11 +99,16 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
     }
 
     const boundMethodTrampolines = new Map();
-    function ensureBoundMethodTrampoline(mInfo) {
-        if (boundMethodTrampolines.has(mInfo.llvmName)) {
-            return boundMethodTrampolines.get(mInfo.llvmName);
+    function ensureBoundMethodTrampoline(mInfo, virtualSlot = null) {
+        const cacheKey = virtualSlot
+            ? `${mInfo.llvmName}__v${virtualSlot.slotIndex}`
+            : mInfo.llvmName;
+        if (boundMethodTrampolines.has(cacheKey)) {
+            return boundMethodTrampolines.get(cacheKey);
         }
-        const fnName = `js_bound_${mInfo.llvmName}`;
+        const fnName = virtualSlot
+            ? `js_bound_${mInfo.llvmName}_v${virtualSlot.slotIndex}`
+            : `js_bound_${mInfo.llvmName}`;
         const retType = toLlvmType(mInfo.returnType);
         const paramSig = ["ptr %env"];
         const callArgs = ["ptr null", "ptr %env"];
@@ -112,19 +118,27 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
             callArgs.push(`${t} %p${i}`);
         }
         const isVoid = mInfo.returnType === PrimitiveType.VOID;
-        helperDefs.push(
-            [
-                `define internal ${retType} @${fnName}(${paramSig.join(", ")}) {`,
-                "entry:",
+        const bodyLines = [`define internal ${retType} @${fnName}(${paramSig.join(", ")}) {`, "entry:"];
+        if (virtualSlot) {
+            bodyLines.push(
+                "    %vt = load ptr, ptr %env, align 8",
+                `    %vslot = getelementptr inbounds i8, ptr %vt, i64 ${virtualSlot.byteOffset}`,
+                "    %vfn = load ptr, ptr %vslot, align 8",
+                isVoid
+                    ? `    call void %vfn(${callArgs.join(", ")})`
+                    : `    %res = call ${retType} %vfn(${callArgs.join(", ")})`,
+            );
+        } else {
+            bodyLines.push(
                 isVoid
                     ? `    call void @${mInfo.llvmName}(${callArgs.join(", ")})`
                     : `    %res = call ${retType} @${mInfo.llvmName}(${callArgs.join(", ")})`,
-                isVoid ? "    ret void" : `    ret ${retType} %res`,
-                "}",
-            ].join("\n"),
-        );
+            );
+        }
+        bodyLines.push(isVoid ? "    ret void" : `    ret ${retType} %res`, "}");
+        helperDefs.push(bodyLines.join("\n"));
         const ref = `@${fnName}`;
-        boundMethodTrampolines.set(mInfo.llvmName, ref);
+        boundMethodTrampolines.set(cacheKey, ref);
         return ref;
     }
 
@@ -257,9 +271,60 @@ export function generateLLVMWithMeta(analyzed, options = {}) {
         }
     }
 
-    // Declare static class fields as internal LLVM globals
+    // Declare static class fields and vtable constants as internal LLVM globals
     const staticClassInitsToEmit = [];
     for (const classInfo of classes.values()) {
+        const layout = getClassLayout(classInfo);
+        const superVt = classInfo.superClass
+            ? `@${getClassLayout(classInfo.superClass).vtableName}`
+            : "null";
+        if (layout.vtableMethods.length === 0) {
+            globalDecls.push(
+                `@${layout.vtableName} = internal unnamed_addr constant { i64, ptr } { i64 ${classInfo.classId}, ptr ${superVt} }, align 8`,
+            );
+        } else {
+            const slotPtrs = layout.vtableMethods.map((slot, idx) => {
+                const { mInfo, baseInfo } = slot;
+                const sameArity =
+                    mInfo.paramTypes.length === baseInfo.paramTypes.length;
+                const sameRet =
+                    toLlvmType(mInfo.returnType) ===
+                    toLlvmType(baseInfo.returnType);
+                if (sameArity && sameRet) {
+                    return `ptr @${mInfo.llvmName}`;
+                }
+                // Adapter thunk when subclass override has different parameter count than base
+                const thunkName = `js_vthunk_${layout.vtableName}_${idx}`;
+                const baseRetLlvm = toLlvmType(baseInfo.returnType);
+                const sigParts = ["ptr %env", "ptr %self"];
+                const fwdParts = ["ptr %env", "ptr %self"];
+                for (let i = 1; i < baseInfo.paramTypes.length; i++) {
+                    const pt = toLlvmType(baseInfo.paramTypes[i]);
+                    sigParts.push(`${pt} %p${i}`);
+                    if (i < mInfo.paramTypes.length) {
+                        fwdParts.push(`${pt} %p${i}`);
+                    }
+                }
+                const isVoid = baseInfo.returnType === PrimitiveType.VOID;
+                helperDefs.push(
+                    [
+                        `define internal ${baseRetLlvm} @${thunkName}(${sigParts.join(", ")}) {`,
+                        "entry:",
+                        isVoid
+                            ? `    call void @${mInfo.llvmName}(${fwdParts.join(", ")})`
+                            : `    %res = call ${baseRetLlvm} @${mInfo.llvmName}(${fwdParts.join(", ")})`,
+                        isVoid ? "    ret void" : `    ret ${baseRetLlvm} %res`,
+                        "}",
+                    ].join("\n"),
+                );
+                return `ptr @${thunkName}`;
+            });
+            const n = slotPtrs.length;
+            globalDecls.push(
+                `@${layout.vtableName} = internal unnamed_addr constant { i64, ptr, [${n} x ptr] } { i64 ${classInfo.classId}, ptr ${superVt}, [${n} x ptr] [ ${slotPtrs.join(", ")} ] }, align 8`,
+            );
+        }
+
         const clsFields = [];
         for (const sf of classInfo.staticFields.values()) {
             if (!sf.type || sf.type === PrimitiveType.VOID) continue;
