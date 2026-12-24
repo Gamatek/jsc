@@ -24,6 +24,10 @@ import { tryAnalyzeNodeFsConstantsMember } from "./node-fs.js";
 import { tryAnalyzeNodePathConstMember } from "./node-path.js";
 import { tryAnalyzeNodeOsConstMember } from "./node-os.js";
 import { tryAnalyzeUspMethodCall, tryAnalyzeUrlPatMethodCall } from "./node-url.js";
+import {
+    tryAnalyzeBlobMethodCall,
+    tryAnalyzeNodeBufferConstMember,
+} from "./node-buffer.js";
 
 export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -350,6 +354,9 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     const upatRes = tryAnalyzeUrlPatMethodCall(ctx, expr, resolvedObj, scope);
     if (upatRes !== null) return upatRes;
 
+    const blobRes = tryAnalyzeBlobMethodCall(ctx, expr, resolvedObj, scope);
+    if (blobRes !== null) return blobRes;
+
     if (
         resolvedObj.kind === "Concrete" &&
         resolvedObj.name === PrimitiveType.BUFFER
@@ -377,6 +384,44 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                 );
             }
             unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            return ctx.setNodeType(expr, T_BOOLEAN);
+        }
+        if (prop === "compare") {
+            if (expr.args.length !== 1) {
+                throw new SemanticError(`Buffer.compare() expects 1 argument, got ${expr.args.length}`, expr.line, expr.col);
+            }
+            unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            return ctx.setNodeType(expr, T_NUMBER);
+        }
+        if (prop === "subarray" || prop === "slice") {
+            for (let i = 0; i < Math.min(2, expr.args.length); i++) {
+                unify(T_NUMBER, ctx.analyzeExpression(expr.args[i], scope), expr.args[i]);
+            }
+            return ctx.setNodeType(expr, T_BUFFER);
+        }
+        if (prop === "copy") {
+            unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            for (let i = 1; i < Math.min(4, expr.args.length); i++) {
+                unify(T_NUMBER, ctx.analyzeExpression(expr.args[i], scope), expr.args[i]);
+            }
+            return ctx.setNodeType(expr, T_NUMBER);
+        }
+        if (prop === "fill") {
+            unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            return ctx.setNodeType(expr, T_BUFFER);
+        }
+        if (prop === "write") {
+            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            if (expr.args.length >= 2) unify(T_NUMBER, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
+            if (expr.args.length >= 3) unify(T_STRING, ctx.analyzeExpression(expr.args[2], scope), expr.args[2]);
+            return ctx.setNodeType(expr, T_NUMBER);
+        }
+        if (prop === "indexOf") {
+            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
+            return ctx.setNodeType(expr, T_NUMBER);
+        }
+        if (prop === "includes") {
+            unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
         throw new SemanticError(
@@ -1060,6 +1105,8 @@ export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
     if (pathConst !== null) return pathConst;
     const osConst = tryAnalyzeNodeOsConstMember(ctx, expr);
     if (osConst !== null) return osConst;
+    const bufConst = tryAnalyzeNodeBufferConstMember(ctx, expr);
+    if (bufConst !== null) return bufConst;
 
     const resolveStaticMember = (clsInfo) => {
         ctx.assertPrivateAccess(clsInfo, expr.property, expr);

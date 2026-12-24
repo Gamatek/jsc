@@ -29,6 +29,10 @@ import {
     emitBuiltinNodeUrl,
     NODE_URL_UNHANDLED,
 } from "./calls/builtins-node-url.js";
+import {
+    emitBuiltinNodeBuffer,
+    NODE_BUFFER_UNHANDLED,
+} from "./calls/builtins-node-buffer.js";
 
 export function emitCallExpr(fn, expr) {
     const {
@@ -99,22 +103,80 @@ export function emitCallExpr(fn, expr) {
     const urlRes = emitBuiltinNodeUrl(fn, expr);
     if (urlRes !== NODE_URL_UNHANDLED) return urlRes;
 
+    const bufNodeRes = emitBuiltinNodeBuffer(fn, expr);
+    if (bufNodeRes !== NODE_BUFFER_UNHANDLED) return bufNodeRes;
+
     if (expr.bufferMethod) {
         const recv = emitExpression(expr.callee.object);
         const tmp = freshTemp("bufm");
-        if (expr.bufferMethod === "toString") {
+        const bm = expr.bufferMethod;
+        if (bm === "toString") {
             const enc =
                 expr.args.length === 1
                     ? emitExpression(expr.args[0])
                     : internString("utf8");
-            emit(
-                `${tmp} = call ptr @js_buffer_to_string(ptr ${recv}, ptr ${enc})`,
-            );
+            emit(`${tmp} = call ptr @js_buffer_to_string(ptr ${recv}, ptr ${enc})`);
             return tmp;
         }
-        if (expr.bufferMethod === "equals") {
+        if (bm === "equals") {
             const other = emitExpression(expr.args[0]);
             emit(`${tmp} = call i1 @js_buffer_equals(ptr ${recv}, ptr ${other})`);
+            return tmp;
+        }
+        if (bm === "compare") {
+            const other = emitExpression(expr.args[0]);
+            emit(`${tmp} = call double @js_buffer_compare(ptr ${recv}, ptr ${other})`);
+            return tmp;
+        }
+        if (bm === "subarray" || bm === "slice") {
+            const st = expr.args.length >= 1 ? emitExpression(expr.args[0]) : "0.0";
+            const hasEnd = expr.args.length >= 2 ? 1 : 0;
+            const en = expr.args.length >= 2 ? emitExpression(expr.args[1]) : "0.0";
+            emit(`${tmp} = call ptr @js_buffer_subarray(ptr ${recv}, double ${st}, i8 ${hasEnd}, double ${en})`);
+            return tmp;
+        }
+        if (bm === "copy") {
+            const dst = emitExpression(expr.args[0]);
+            const toI64 = (n) => {
+                const d = emitExpression(n);
+                const t = freshTemp("bc_i");
+                emit(`${t} = fptosi double ${d} to i64`);
+                return t;
+            };
+            const ds = expr.args.length >= 2 ? toI64(expr.args[1]) : "0";
+            const ss = expr.args.length >= 3 ? toI64(expr.args[2]) : "0";
+            const hasEnd = expr.args.length >= 4 ? 1 : 0;
+            const se = expr.args.length >= 4 ? toI64(expr.args[3]) : "0";
+            emit(`${tmp} = call double @js_buffer_copy(ptr ${recv}, ptr ${dst}, i64 ${ds}, i64 ${ss}, i8 ${hasEnd}, i64 ${se})`);
+            return tmp;
+        }
+        if (bm === "fill") {
+            const vd = emitExpression(expr.args[0]);
+            const vi = freshTemp("bfv");
+            emit(`${vi} = fptosi double ${vd} to i32`);
+            emit(`call void @js_buffer_fill(ptr ${recv}, i32 ${vi})`);
+            return recv;
+        }
+        if (bm === "write") {
+            const s = emitExpression(expr.args[0]);
+            let off = "0";
+            if (expr.args.length >= 2) {
+                const od = emitExpression(expr.args[1]);
+                off = freshTemp("bwo");
+                emit(`${off} = fptosi double ${od} to i64`);
+            }
+            const enc = expr.args.length >= 3 ? emitExpression(expr.args[2]) : internString("utf8");
+            emit(`${tmp} = call double @js_buffer_write(ptr ${recv}, ptr ${s}, i64 ${off}, ptr ${enc})`);
+            return tmp;
+        }
+        if (bm === "indexOf") {
+            const s = emitExpression(expr.args[0]);
+            emit(`${tmp} = call double @js_buffer_index_of(ptr ${recv}, ptr ${s})`);
+            return tmp;
+        }
+        if (bm === "includes") {
+            const s = emitExpression(expr.args[0]);
+            emit(`${tmp} = call i1 @js_buffer_includes(ptr ${recv}, ptr ${s})`);
             return tmp;
         }
     }

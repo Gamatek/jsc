@@ -22,6 +22,7 @@ import {
     emitBuiltinUrlPatNew,
     emitBuiltinUspNew,
 } from "../calls/builtins-node-url.js";
+import { emitBuiltinBlobNew } from "../calls/builtins-node-buffer.js";
 
 const UNHANDLED = Symbol("unhandled");
 
@@ -292,6 +293,13 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
         }
 
         case "IndexAssignExpr": {
+            if (expr.isBufferIndexAssign) {
+                const bufPtr = emitExpression(expr.object);
+                const idx = emitExpression(expr.index);
+                const val = emitExpression(expr.value);
+                emit(`call void @js_buffer_set(ptr ${bufPtr}, double ${idx}, double ${val})`);
+                return val;
+            }
             let elemPtr;
             if (expr.tupleIndex !== undefined) {
                 const tupPtr = emitExpression(expr.object);
@@ -574,6 +582,14 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 const fnName = expr.nodeOsConst === "EOL" ? "js_os_eol" : "js_os_dev_null";
                 const tmp = freshTemp("osconst");
                 emit(`${tmp} = call ptr @${fnName}()`);
+                return tmp;
+            }
+            if (expr.blobProp) {
+                const rawPtr = emitExpression(expr.object);
+                const tmp = freshTemp("blp");
+                if (expr.blobProp === "size") emit(`${tmp} = call double @js_blob_size(ptr ${rawPtr})`);
+                else if (expr.blobProp === "type") emit(`${tmp} = call ptr @js_blob_type(ptr ${rawPtr})`);
+                else emit(`${tmp} = call ptr @js_blob_name(ptr ${rawPtr})`);
                 return tmp;
             }
             if (expr.isUspSize) {
@@ -1154,6 +1170,12 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                     emit(`${tmp} = call ptr @js_error_new(ptr ${msgVal})`);
                 }
                 return tmp;
+            }
+            if (expr.isBuiltinBlobNew) {
+                return emitBuiltinBlobNew({ emit, freshTemp, internString, emitExpression }, expr, false);
+            }
+            if (expr.isBuiltinFileNew) {
+                return emitBuiltinBlobNew({ emit, freshTemp, internString, emitExpression }, expr, true);
             }
             if (expr.isBuiltinLegacyUrlNew) {
                 return emitBuiltinLegacyUrlNew({ emit, freshTemp, internString, emitInlineAlloc }, expr);

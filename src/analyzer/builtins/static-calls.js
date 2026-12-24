@@ -28,12 +28,20 @@ import {
     tryAnalyzeNodeUrlCall,
     tryAnalyzeNodeUrlNew,
 } from "./node-url.js";
+import {
+    resolveNodeBufferCallTarget,
+    tryAnalyzeNodeBufferCall,
+    tryAnalyzeNodeBufferNew,
+} from "./node-buffer.js";
 
 export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
 
     const urlNew = tryAnalyzeNodeUrlNew(ctx, expr, scope);
     if (urlNew !== null) return urlNew;
+
+    const bufNew = tryAnalyzeNodeBufferNew(ctx, expr, scope);
+    if (bufNew !== null) return bufNew;
 
     if (expr.className === "Array" && !classes.has("Array")) {
         const elemType = ctx.freshTypeVar();
@@ -230,6 +238,10 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
     const urlMethod = resolveNodeUrlCallTarget(expr.callee);
     if (urlMethod !== null) {
         return tryAnalyzeNodeUrlCall(ctx, expr, urlMethod, scope);
+    }
+    const bufTarget = resolveNodeBufferCallTarget(expr.callee);
+    if (bufTarget !== null) {
+        return tryAnalyzeNodeBufferCall(ctx, expr, bufTarget, scope);
     }
     if (
         expr.callee.type !== "MemberExpr" ||

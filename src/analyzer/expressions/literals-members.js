@@ -23,6 +23,7 @@ import { tryAnalyzeBuiltinMember, tryAnalyzeBuiltinNew } from "../builtins.js";
 import { registerClass } from "../hoist.js";
 import { tryAnalyzeNodePathConstIdent } from "../builtins/node-path.js";
 import { tryAnalyzeNodeOsConstIdent } from "../builtins/node-os.js";
+import { tryAnalyzeNodeBufferConstIdent } from "../builtins/node-buffer.js";
 
 const UNHANDLED = Symbol("unhandled");
 
@@ -628,6 +629,14 @@ export function analyzeLiteralOrMemberExpr(
         case "IndexAssignExpr": {
             const objType = analyzeExpression(expr.object, scope);
             const resolvedObj = resolve(objType);
+            if (resolvedObj.kind === "Concrete" && resolvedObj.name === PrimitiveType.BUFFER) {
+                const idxType = analyzeExpression(expr.index, scope);
+                unify(T_NUMBER, idxType, expr.index);
+                const valType = analyzeExpression(expr.value, scope);
+                unify(T_NUMBER, valType, expr.value);
+                expr.isBufferIndexAssign = true;
+                return ctx.setNodeType(expr, T_NUMBER);
+            }
             let elemType;
             if (resolvedObj.kind === "Tuple") {
                 const idx = requireTupleIndex(
@@ -841,6 +850,8 @@ export function analyzeLiteralOrMemberExpr(
             if (pathConst !== null) return pathConst;
             const osConst = tryAnalyzeNodeOsConstIdent(ctx, expr);
             if (osConst !== null) return osConst;
+            const bufConst = tryAnalyzeNodeBufferConstIdent(ctx, expr);
+            if (bufConst !== null) return bufConst;
             const sym = scope.lookup(expr.name);
             if (sym) {
                 ctx.captureVariable(sym);

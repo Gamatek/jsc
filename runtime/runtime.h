@@ -358,10 +358,41 @@ typedef struct {
     int64_t length;
 } JSBuffer;
 JSBuffer *js_buffer_from_utf8(const char *str);
+JSBuffer *js_buffer_from_string(const char *str, const char *encoding);
+JSBuffer *js_buffer_alloc(int64_t size, int32_t fill);
+JSBuffer *js_buffer_from_array(const JSArray *arr);
+JSBuffer *js_buffer_from_buffer(const JSBuffer *src);
+JSBuffer *js_buffer_concat(const JSArray *list);
+double js_buffer_byte_length(const char *str, const char *encoding);
+double js_buffer_compare(const JSBuffer *a, const JSBuffer *b);
 double js_buffer_length(const JSBuffer *b);
 double js_buffer_at(const JSBuffer *b, double idx_d);
+void js_buffer_set(JSBuffer *b, double idx_d, double val_d);
+JSBuffer *js_buffer_subarray(const JSBuffer *b, double start_d, uint8_t has_end, double end_d);
+double js_buffer_copy(const JSBuffer *src, JSBuffer *dst, int64_t dst_start, int64_t src_start, uint8_t has_end, int64_t src_end);
+void js_buffer_fill(JSBuffer *b, int32_t byte_val);
+double js_buffer_write(JSBuffer *b, const char *str, int64_t offset, const char *encoding);
+double js_buffer_index_of(const JSBuffer *b, const char *needle);
+bool js_buffer_includes(const JSBuffer *b, const char *needle);
 bool js_buffer_equals(const JSBuffer *a, const JSBuffer *b);
+bool js_buffer_is_ascii(const JSBuffer *b);
+bool js_buffer_is_utf8(const JSBuffer *b);
 char *js_buffer_to_string(const JSBuffer *b, const char *encoding);
+char *js_buffer_btoa(const char *str);
+char *js_buffer_atob(const char *b64);
+JSBuffer *js_buffer_transcode(const JSBuffer *src, const char *from_enc, const char *to_enc);
 void js_print_buffer(const JSBuffer *b);
+typedef struct {
+    JSBuffer *data;
+    const char *type;
+    const char *name;
+} JSBlob;
+JSBlob *js_blob_new(const JSBuffer *data, const char *type, const char *name);
+double js_blob_size(const JSBlob *bl);
+const char *js_blob_type(const JSBlob *bl);
+const char *js_blob_name(const JSBlob *bl);
+JSBuffer *js_blob_bytes(const JSBlob *bl);
+char *js_blob_text(const JSBlob *bl);
+JSBlob *js_blob_slice(const JSBlob *bl, double start_d, uint8_t has_end, double end_d, const char *type);
 
 #endif

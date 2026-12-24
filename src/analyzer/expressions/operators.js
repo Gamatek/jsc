@@ -766,6 +766,20 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
             }
 
             if (
+                resolvedObj.kind === "Object" &&
+                resolvedObj.isBlob &&
+                (expr.property === "size" ||
+                    expr.property === "type" ||
+                    (resolvedObj.isFile && expr.property === "name"))
+            ) {
+                expr.blobProp = expr.property;
+                return ctx.setNodeType(
+                    expr,
+                    expr.property === "size" ? T_NUMBER : T_STRING,
+                );
+            }
+
+            if (
                 expr.property === "size" &&
                 resolvedObj.kind === "Object" &&
                 resolvedObj.isUrlSearchParams
