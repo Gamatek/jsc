@@ -311,7 +311,12 @@ export function emitBuiltinArrayCall(fn, expr, emitCallbackTarget) {
         }
 
         if (method === "indexOf" || method === "includes") {
-            const needle = emitExpression(expr.args[0]);
+            const rawNeedle = emitExpression(expr.args[0]);
+            const needle = emitCoerceValue(
+                rawNeedle,
+                expr.args[0].inferredType,
+                elemType,
+            );
             const len = emitLoadArrayLen(arrPtr);
             const dataPtr = emitLoadArrayData(arrPtr);
             const idxPtr = emitAlloca(

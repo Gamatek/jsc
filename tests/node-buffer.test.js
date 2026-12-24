@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { compileFile } from "../src/compiler.js";
+import { compileFile, compileSourceToIR } from "../src/compiler.js";
 import { cleanupTempDir, hasToolchain } from "./helpers.js";
 
 describe("node:buffer built-in module", () => {
@@ -26,7 +26,7 @@ describe("node:buffer built-in module", () => {
                 const b2 = Buffer.from("68656c6c6f", "hex");
                 const b3 = Buffer.from("aGVsbG8=", "base64");
                 const b4 = Buffer.from([65, 66, 67]);
-                console.log("from:", b1.toString(), b2.toString(), b3.toString(), b4.toString(), b1.toString("hex"), b2.toString("base64"));
+                console.log("from:", b1.toString(), b2.toString(), b3.toString(), b4.toString(), b1.toString("hex"), b2.toString("base64"), Buffer.from("hi?").toString("base64url"));
                 console.log("print:", b4);
 
                 const cat = Buffer.concat([b2, Buffer.from(" "), b4]);
@@ -58,10 +58,13 @@ describe("node:buffer built-in module", () => {
                 console.log("transcode:", transcode(b2, "utf8", "utf8").toString());
 
                 const blob = new Blob(["hi ", b4], { type: "text/plain" });
-                console.log("blob:", blob.size, blob.type, blob.text(), blob.bytes().toString(), blob.slice(3, 6).text());
+                console.log("blob:", blob.size, blob.type, await blob.text(), (await blob.bytes()).toString(), await blob.slice(3, 6).text());
+
+                const blob2 = new Blob([blob, " ", new Blob(["end"])], { type: "text/plain" });
+                console.log("blobNested:", blob2.size, await blob2.text());
 
                 const file = new File(["data"], "note.txt", { type: "text/plain" });
-                console.log("file:", file.name, file.size, file.type, file.text());
+                console.log("file:", file.name, file.size, file.type, await file.text());
                 `,
                 "utf8",
             );
@@ -82,7 +85,7 @@ describe("node:buffer built-in module", () => {
 
             const expected = [
                 "consts: 50 true true 50",
-                "from: hello world hello hello ABC 68656c6c6f20776f726c64 aGVsbG8=",
+                "from: hello world hello hello ABC 68656c6c6f20776f726c64 aGVsbG8= aGk_",
                 "print: <Buffer 41 42 43>",
                 "concat: hello ABC 9 104 true 6",
                 "alloc: ABAA true false 5 5",
@@ -96,6 +99,7 @@ describe("node:buffer built-in module", () => {
                 "check: true false true false",
                 "transcode: hello",
                 "blob: 6 text/plain hi ABC hi ABC ABC",
+                "blobNested: 10 hi ABC end",
                 "file: note.txt 4 text/plain data",
                 "",
             ].join("\n");
@@ -142,5 +146,16 @@ describe("node:buffer built-in module", () => {
         } finally {
             cleanupTempDir(tempDir);
         }
+    });
+
+    test("Opaque types do not unify with structural object types", () => {
+        assert.throws(
+            () =>
+                compileSourceToIR(`
+                    let p = new URLSearchParams("a=1");
+                    p = { size: 1 };
+                `),
+            /Type mismatch/,
+        );
     });
 });

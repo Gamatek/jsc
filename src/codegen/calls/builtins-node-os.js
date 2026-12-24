@@ -1,4 +1,4 @@
-import { getObjectLayout } from "../layout.js";
+import { formatDouble, getObjectLayout } from "../layout.js";
 
 export const NODE_OS_UNHANDLED = Symbol("node_os_unhandled");
 
@@ -23,7 +23,11 @@ const SIMPLE_NUM_FNS = {
 };
 
 export function emitBuiltinNodeOs(fn, expr) {
-    if (!expr.nodeOsMethod) return NODE_OS_UNHANDLED;
+    const b = expr.builtin;
+    if (!b || b.mod !== "os") return NODE_OS_UNHANDLED;
+    if (b.kind === "numConst") {
+        return formatDouble(b.meta.value);
+    }
     const {
         emit,
         emitLabel,
@@ -37,7 +41,13 @@ export function emitBuiltinNodeOs(fn, expr) {
         emitLoadArrayData,
         emitExpression,
     } = fn;
-    const m = expr.nodeOsMethod;
+    if (b.kind === "const") {
+        const fnName = b.name === "EOL" ? "js_os_eol" : "js_os_dev_null";
+        const tmp = freshTemp("osconst");
+        emit(`${tmp} = call ptr @${fnName}()`);
+        return tmp;
+    }
+    const m = b.name;
 
     if (Object.hasOwn(SIMPLE_STR_FNS, m)) {
         const tmp = freshTemp("osstr");

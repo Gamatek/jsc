@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { tokenize } from "./lexer.js";
 import { parse } from "./parser.js";
 import { analyze } from "./analyzer.js";
-import { generateLLVM } from "./codegen.js";
+import { generateLLVM, generateLLVMWithMeta } from "./codegen.js";
 import { bundleEntryFile, remapModuleError } from "./bundler.js";
 import {
     checkBuildCache,
@@ -194,12 +194,12 @@ async function ensureRuntimeObjectsAsync(
  * @param {string} source
  * @returns {string}
  */
-export function compileSourceToIR(source, filePath = null) {
+export function compileSourceToIR(source, filePath = null, options = {}) {
     try {
         const tokens = tokenize(source);
         const ast = parse(tokens);
         const analyzed = analyze(ast);
-        return generateLLVM(analyzed);
+        return generateLLVM(analyzed, options);
     } catch (err) {
         if (err && typeof err === "object" && !err.source) {
             err.source = source;
@@ -302,7 +302,7 @@ export function queryAvailableTargets() {
  * @param {boolean} [options.keepIR]
  * @param {string} [options.optLevel]
  */
-function compileFrontend(inputPath, onStage = null) {
+function compileFrontend(inputPath, onStage = null, { fastInt = false } = {}) {
     let sourceMap = null;
     try {
         onStage?.("bundle");
@@ -318,7 +318,9 @@ function compileFrontend(inputPath, onStage = null) {
 
         onStage?.("codegen");
         const t2 = performance.now();
-        const ir = generateLLVM(analyzed);
+        const { ir, runtimeFiles } = generateLLVMWithMeta(analyzed, {
+            fastInt,
+        });
         const codegenMs = performance.now() - t2;
 
         const irBytes = Buffer.byteLength(ir, "utf8");
@@ -337,6 +339,7 @@ function compileFrontend(inputPath, onStage = null) {
 
         return {
             ir,
+            runtimeFiles,
             irBytes,
             irLines,
             moduleCount,
@@ -380,7 +383,14 @@ function runCommandAsync(command, args) {
     });
 }
 
-function prepareBackend({ inputPath, outputPath, target, strip, optLevel }) {
+function prepareBackend({
+    inputPath,
+    outputPath,
+    target,
+    strip,
+    optLevel,
+    nativeCpu = false,
+}) {
     const userConfig = loadUserConfig(path.dirname(path.resolve(inputPath)));
     const toolchain = detectToolchain(userConfig.toolchain);
     if (!toolchain) {
@@ -407,7 +417,7 @@ function prepareBackend({ inputPath, outputPath, target, strip, optLevel }) {
         `-${optLevel}`,
         "-fno-math-errno",
     ];
-    if (optLevel === "O3" && !resolvedTarget) {
+    if (nativeCpu && !resolvedTarget) {
         if (process.arch === "x64") {
             compileFlags.push("-march=native");
         } else if (process.arch === "arm64") {
@@ -483,13 +493,15 @@ export function compileFile({
     keepIR = false,
     strip = false,
     optLevel = DIRECT_DEFAULT_OPT_LEVEL,
+    nativeCpu = false,
+    fastInt = false,
     noCache = false,
     onStage = null,
 }) {
     const tStart = performance.now();
 
     if (emitIR) {
-        const fe = compileFrontend(inputPath, onStage);
+        const fe = compileFrontend(inputPath, onStage, { fastInt });
         return {
             ir: fe.ir,
             irBytes: fe.irBytes,
@@ -516,6 +528,7 @@ export function compileFile({
         target,
         strip,
         optLevel,
+        nativeCpu,
     });
     if (!noCache && fs.existsSync(inputPath)) {
         const hit = checkBuildCache({
@@ -527,6 +540,8 @@ export function compileFile({
             optLevel,
             strip,
             target: be.resolvedTarget,
+            nativeCpu,
+            fastInt,
             runtimeKey: be.runtimeKey,
         });
         if (hit) {
@@ -543,7 +558,7 @@ export function compileFile({
         }
     }
 
-    const fe = compileFrontend(inputPath, onStage);
+    const fe = compileFrontend(inputPath, onStage, { fastInt });
     const tempDir = keepIR
         ? path.dirname(path.resolve(be.finalOutput))
         : fs.mkdtempSync(path.join(os.tmpdir(), "jsc-"));
@@ -559,9 +574,13 @@ export function compileFile({
         });
 
         const tLink = performance.now();
+        const neededSet = new Set(fe.runtimeFiles);
+        const selectedRuntimeSources = be.runtimeSources.filter((src) =>
+            neededSet.has(path.basename(src)),
+        );
         const runtimeObjs = ensureRuntimeObjectsSync(
             be.toolchain,
-            be.runtimeSources,
+            selectedRuntimeSources,
             be.compileFlags,
             be.runtimeCacheDir,
             be.runtimeKey,
@@ -602,6 +621,8 @@ export function compileFile({
                 optLevel,
                 strip,
                 target: be.resolvedTarget,
+                nativeCpu,
+                fastInt,
                 runtimeKey: be.runtimeKey,
             });
         }
@@ -642,13 +663,15 @@ export async function compileFileAsync({
     keepIR = false,
     strip = false,
     optLevel = DIRECT_DEFAULT_OPT_LEVEL,
+    nativeCpu = false,
+    fastInt = false,
     noCache = false,
     onStage = null,
 }) {
     const tStart = performance.now();
 
     if (emitIR) {
-        const fe = compileFrontend(inputPath, onStage);
+        const fe = compileFrontend(inputPath, onStage, { fastInt });
         return {
             ir: fe.ir,
             irBytes: fe.irBytes,
@@ -675,6 +698,7 @@ export async function compileFileAsync({
         target,
         strip,
         optLevel,
+        nativeCpu,
     });
     if (!noCache && fs.existsSync(inputPath)) {
         const hit = checkBuildCache({
@@ -686,6 +710,8 @@ export async function compileFileAsync({
             optLevel,
             strip,
             target: be.resolvedTarget,
+            nativeCpu,
+            fastInt,
             runtimeKey: be.runtimeKey,
         });
         if (hit) {
@@ -702,7 +728,7 @@ export async function compileFileAsync({
         }
     }
 
-    const fe = compileFrontend(inputPath, onStage);
+    const fe = compileFrontend(inputPath, onStage, { fastInt });
     const tempDir = keepIR
         ? path.dirname(path.resolve(be.finalOutput))
         : fs.mkdtempSync(path.join(os.tmpdir(), "jsc-"));
@@ -718,9 +744,13 @@ export async function compileFileAsync({
         });
 
         const tLink = performance.now();
+        const neededSet = new Set(fe.runtimeFiles);
+        const selectedRuntimeSources = be.runtimeSources.filter((src) =>
+            neededSet.has(path.basename(src)),
+        );
         const runtimeObjs = await ensureRuntimeObjectsAsync(
             be.toolchain,
-            be.runtimeSources,
+            selectedRuntimeSources,
             be.compileFlags,
             be.runtimeCacheDir,
             be.runtimeKey,
@@ -758,6 +788,8 @@ export async function compileFileAsync({
                 optLevel,
                 strip,
                 target: be.resolvedTarget,
+                nativeCpu,
+                fastInt,
                 runtimeKey: be.runtimeKey,
             });
         }

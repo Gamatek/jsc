@@ -76,7 +76,8 @@ export function resolveNodePathCallTarget(callee) {
     return null;
 }
 
-export function tryAnalyzeNodePathConstMember(ctx, expr) {
+export function tryAnalyzeNodePathConstMember(ctx, expr, objType) {
+    if (objType !== null) return null;
     const prop = expr.property;
     if (prop !== "sep" && prop !== "delimiter") return null;
     const obj = expr.object;
@@ -94,39 +95,33 @@ export function tryAnalyzeNodePathConstMember(ctx, expr) {
         else if (obj.property === "win32") mode = 1;
     }
     if (mode === null) return null;
-    expr.nodePathConst = { prop, mode };
+    expr.builtin = { mod: "path", kind: "const", name: prop, meta: { mode } };
     return ctx.setNodeType(expr, T_STRING);
 }
 
 export function tryAnalyzeNodePathConstIdent(ctx, expr) {
-    if (expr.name === "__node_path__sep") {
-        expr.nodePathConst = { prop: "sep", mode: -1 };
-        return ctx.setNodeType(expr, T_STRING);
-    }
-    if (expr.name === "__node_path__delimiter") {
-        expr.nodePathConst = { prop: "delimiter", mode: -1 };
-        return ctx.setNodeType(expr, T_STRING);
-    }
-    if (expr.name === "__node_path_posix__sep") {
-        expr.nodePathConst = { prop: "sep", mode: 0 };
-        return ctx.setNodeType(expr, T_STRING);
-    }
-    if (expr.name === "__node_path_posix__delimiter") {
-        expr.nodePathConst = { prop: "delimiter", mode: 0 };
-        return ctx.setNodeType(expr, T_STRING);
-    }
-    if (expr.name === "__node_path_win32__sep") {
-        expr.nodePathConst = { prop: "sep", mode: 1 };
-        return ctx.setNodeType(expr, T_STRING);
-    }
-    if (expr.name === "__node_path_win32__delimiter") {
-        expr.nodePathConst = { prop: "delimiter", mode: 1 };
-        return ctx.setNodeType(expr, T_STRING);
-    }
-    return null;
+    const map = {
+        __node_path__sep: { prop: "sep", mode: -1 },
+        __node_path__delimiter: { prop: "delimiter", mode: -1 },
+        __node_path_posix__sep: { prop: "sep", mode: 0 },
+        __node_path_posix__delimiter: { prop: "delimiter", mode: 0 },
+        __node_path_win32__sep: { prop: "sep", mode: 1 },
+        __node_path_win32__delimiter: { prop: "delimiter", mode: 1 },
+    };
+    const hit = map[expr.name];
+    if (!hit) return null;
+    expr.builtin = {
+        mod: "path",
+        kind: "const",
+        name: hit.prop,
+        meta: { mode: hit.mode },
+    };
+    return ctx.setNodeType(expr, T_STRING);
 }
 
-export function tryAnalyzeNodePathCall(ctx, expr, target, scope) {
+export function tryAnalyzeNodePathCall(ctx, expr, scope) {
+    const target = resolveNodePathCallTarget(expr.callee);
+    if (target === null) return null;
     const { method, mode } = target;
     const reqArgs = (min, max) => {
         if (expr.args.length < min || expr.args.length > max) {
@@ -143,8 +138,7 @@ export function tryAnalyzeNodePathCall(ctx, expr, target, scope) {
         unify(T_STRING, t, expr.args[i]);
     };
 
-    expr.nodePathMethod = method;
-    expr.nodePathMode = mode;
+    expr.builtin = { mod: "path", kind: "call", name: method, meta: { mode } };
 
     switch (method) {
         case "basename":

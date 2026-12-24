@@ -334,3 +334,91 @@ export const RUNTIME_DECLS = Object.freeze([
     "declare ptr @js_util_mime_subtype(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
     "declare ptr @js_util_mime_essence(ptr nocapture readonly) nounwind willreturn memory(argmem: read)",
 ]);
+
+export const CORE_RUNTIME_FILES = Object.freeze([
+    "core.c",
+    "string.c",
+    "array.c",
+    "async.c",
+]);
+
+export const RUNTIME_FILE_DEPS = Object.freeze({
+    "url.c": ["path.c"],
+    "util.c": ["collections.c"],
+});
+
+function ownerFileForSymbol(sym) {
+    if (sym.startsWith("js_bigint_") || sym === "js_print_bigint")
+        return "bigint.c";
+    if (
+        sym.startsWith("js_regexp_") ||
+        sym === "js_print_regexp" ||
+        sym === "js_string_search_regex" ||
+        sym === "js_string_match_regex" ||
+        sym === "js_string_replace_regex" ||
+        sym === "js_string_split_regex"
+    ) {
+        return "regexp.c";
+    }
+    if (sym.startsWith("js_map_")) return "collections.c";
+    if (sym.startsWith("js_fs_")) return "fs.c";
+    if (sym.startsWith("js_path_")) return "path.c";
+    if (sym.startsWith("js_os_")) return "os.c";
+    if (
+        sym.startsWith("js_url_") ||
+        sym.startsWith("js_usp_") ||
+        sym.startsWith("js_urlpat_")
+    ) {
+        return "url.c";
+    }
+    if (
+        sym.startsWith("js_buffer_") ||
+        sym.startsWith("js_blob_") ||
+        sym === "js_print_buffer"
+    ) {
+        return "buffer.c";
+    }
+    if (sym.startsWith("js_ee_")) return "events.c";
+    if (sym.startsWith("js_util_")) return "util.c";
+    return null;
+}
+
+const RUNTIME_DECL_ENTRIES = RUNTIME_DECLS.map((line) => {
+    const m = line.match(/@([a-zA-Z0-9_.]+)/);
+    const sym = m ? m[1] : null;
+    return { sym, line, file: sym ? ownerFileForSymbol(sym) : null };
+});
+
+export const RUNTIME_SYMBOL_TO_FILE = new Map(
+    RUNTIME_DECL_ENTRIES.filter((e) => e.sym && e.file).map((e) => [
+        e.sym,
+        e.file,
+    ]),
+);
+
+export function selectRuntimeForIR(irBodyText) {
+    const usedSymbols = new Set();
+    for (const match of irBodyText.matchAll(/@([a-zA-Z0-9_.]+)/g)) {
+        usedSymbols.add(match[1]);
+    }
+
+    const decls = [];
+    const fileSet = new Set(CORE_RUNTIME_FILES);
+    for (const entry of RUNTIME_DECL_ENTRIES) {
+        if (entry.sym && usedSymbols.has(entry.sym)) {
+            decls.push(entry.line);
+            if (entry.file) {
+                fileSet.add(entry.file);
+                const deps = RUNTIME_FILE_DEPS[entry.file];
+                if (deps) {
+                    for (const dep of deps) fileSet.add(dep);
+                }
+            }
+        }
+    }
+
+    return {
+        decls,
+        runtimeFiles: [...fileSet].sort(),
+    };
+}

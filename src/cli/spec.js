@@ -66,6 +66,20 @@ export const OPTION_SPECS = Object.freeze([
         commands: ["build", "run"],
     },
     {
+        key: "nativeCpu",
+        long: "--native-cpu",
+        kind: "flag",
+        desc: "Optimize for host CPU instructions (-march=native / -mcpu=native)",
+        commands: ["build", "run"],
+    },
+    {
+        key: "fastInt",
+        long: "--fast-int",
+        kind: "flag",
+        desc: "Optimize pure integer functions with 64-bit integer arithmetic",
+        commands: ["build", "run"],
+    },
+    {
         key: "verbose",
         short: "v",
         long: "--verbose",

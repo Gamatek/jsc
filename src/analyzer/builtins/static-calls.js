@@ -14,50 +14,13 @@ import {
     resolve,
     unify,
 } from "../types.js";
-import { tryAnalyzeNodeFsCall } from "./node-fs.js";
-import {
-    resolveNodePathCallTarget,
-    tryAnalyzeNodePathCall,
-} from "./node-path.js";
-import {
-    resolveNodeOsCallTarget,
-    tryAnalyzeNodeOsCall,
-} from "./node-os.js";
-import {
-    resolveNodeUrlCallTarget,
-    tryAnalyzeNodeUrlCall,
-    tryAnalyzeNodeUrlNew,
-} from "./node-url.js";
-import {
-    resolveNodeBufferCallTarget,
-    tryAnalyzeNodeBufferCall,
-    tryAnalyzeNodeBufferNew,
-} from "./node-buffer.js";
-import {
-    resolveNodeEventsCallTarget,
-    tryAnalyzeNodeEventsCall,
-    tryAnalyzeNodeEventsNew,
-} from "./node-events.js";
-import {
-    resolveNodeUtilCallTarget,
-    tryAnalyzeNodeUtilCall,
-    tryAnalyzeNodeUtilNew,
-} from "./node-util.js";
+import { builtinRegistry } from "../../builtins/registry.js";
 
 export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
 
-    const urlNew = tryAnalyzeNodeUrlNew(ctx, expr, scope);
-    if (urlNew !== null) return urlNew;
-
-    const bufNew = tryAnalyzeNodeBufferNew(ctx, expr, scope);
-    if (bufNew !== null) return bufNew;
-
-    const evNew = tryAnalyzeNodeEventsNew(ctx, expr);
-    if (evNew !== null) return evNew;
-
-    const utilNew = tryAnalyzeNodeUtilNew(ctx, expr, scope);
-    if (utilNew !== null) return utilNew;
+    const builtinNew = builtinRegistry.tryAnalyzeNew(ctx, expr, scope);
+    if (builtinNew !== null) return builtinNew;
 
     if (expr.className === "Array" && !classes.has("Array")) {
         const elemType = ctx.freshTypeVar();
@@ -232,41 +195,8 @@ export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
 
 export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
     const { constraints, trackedPromises } = ctx;
-    if (
-        expr.callee.type === "Identifier" &&
-        expr.callee.name.startsWith("__node_fs__")
-    ) {
-        return tryAnalyzeNodeFsCall(
-            ctx,
-            expr,
-            expr.callee.name.slice("__node_fs__".length),
-            scope,
-        );
-    }
-    const pathTarget = resolveNodePathCallTarget(expr.callee);
-    if (pathTarget !== null) {
-        return tryAnalyzeNodePathCall(ctx, expr, pathTarget, scope);
-    }
-    const osMethod = resolveNodeOsCallTarget(expr.callee);
-    if (osMethod !== null) {
-        return tryAnalyzeNodeOsCall(ctx, expr, osMethod, scope);
-    }
-    const urlMethod = resolveNodeUrlCallTarget(expr.callee);
-    if (urlMethod !== null) {
-        return tryAnalyzeNodeUrlCall(ctx, expr, urlMethod, scope);
-    }
-    const bufTarget = resolveNodeBufferCallTarget(expr.callee);
-    if (bufTarget !== null) {
-        return tryAnalyzeNodeBufferCall(ctx, expr, bufTarget, scope);
-    }
-    const evMethod = resolveNodeEventsCallTarget(expr.callee);
-    if (evMethod !== null) {
-        return tryAnalyzeNodeEventsCall(ctx, expr, evMethod, scope);
-    }
-    const utilTarget = resolveNodeUtilCallTarget(expr.callee);
-    if (utilTarget !== null) {
-        return tryAnalyzeNodeUtilCall(ctx, expr, utilTarget, scope);
-    }
+    const builtinCall = builtinRegistry.tryAnalyzeCall(ctx, expr, scope);
+    if (builtinCall !== null) return builtinCall;
     if (
         expr.callee.type !== "MemberExpr" ||
         expr.callee.object.type !== "Identifier"
@@ -276,10 +206,6 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
 
     const objName = expr.callee.object.name;
     const prop = expr.callee.property;
-
-    if (objName === "__node_fs") {
-        return tryAnalyzeNodeFsCall(ctx, expr, prop, scope);
-    }
 
     if (
         objName === "console" &&

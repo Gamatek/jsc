@@ -98,6 +98,8 @@ export async function cmdBuild(opts, styler, version) {
             keepIR: opts.keepIR,
             strip,
             optLevel,
+            nativeCpu: opts.nativeCpu,
+            fastInt: opts.fastInt,
             onStage(stage, info) {
                 if (!showStatus) return;
                 if (stage === "frontend-done") {
@@ -222,6 +224,8 @@ export async function cmdRun(opts, styler, version) {
         optLevel,
         strip,
         target,
+        nativeCpu: opts.nativeCpu,
+        fastInt: opts.fastInt,
     });
 
     const spinner = createSpinner(styler, { enabled: showStatus, indent: "" });
@@ -235,6 +239,8 @@ export async function cmdRun(opts, styler, version) {
             target: opts.target,
             strip,
             optLevel,
+            nativeCpu: opts.nativeCpu,
+            fastInt: opts.fastInt,
             onStage(stage, info) {
                 if (!showStatus) return;
                 if (stage === "bundle" && !spinnerStarted) {

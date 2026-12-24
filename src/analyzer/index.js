@@ -34,7 +34,7 @@ export function analyze(ast) {
         functionStack: [],
         currentFunction: null,
         returnTargetFunction: null,
-        currentTryReturnState: null,
+        currentTryControlState: null,
         currentClass: null,
         inConstructor: false,
         inStaticContext: false,

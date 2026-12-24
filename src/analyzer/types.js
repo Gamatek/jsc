@@ -162,6 +162,10 @@ export function isNullishType(t) {
     );
 }
 
+export function createOpaqueType(name, typeArgs = []) {
+    return { kind: "Opaque", name, typeArgs };
+}
+
 export function createErrorType(open = false) {
     return {
         kind: "Object",
@@ -238,6 +242,9 @@ export function occursIn(typeVar, type, visited = new Set()) {
     if (t.kind === "Set") return occursIn(typeVar, t.elem, visited);
     if (t.kind === "Promise") return occursIn(typeVar, t.value, visited);
     if (t.kind === "Nullable") return occursIn(typeVar, t.inner, visited);
+    if (t.kind === "Opaque") {
+        return (t.typeArgs ?? []).some((a) => occursIn(typeVar, a, visited));
+    }
     if (t.kind === "Object") {
         for (const v of t.fields.values()) {
             if (occursIn(typeVar, v, visited)) return true;
@@ -317,7 +324,12 @@ export function formatType(type, visited = new Set()) {
         out = `Promise<${formatType(t.value, visited)}>`;
     else if (t.kind === "Nullable")
         out = `Nullable<${formatType(t.inner, visited)}>`;
-    else if (t.kind === "Object") {
+    else if (t.kind === "Opaque") {
+        out =
+            t.typeArgs && t.typeArgs.length > 0
+                ? `${t.name}<${t.typeArgs.map((a) => formatType(a, visited)).join(", ")}>`
+                : t.name;
+    } else if (t.kind === "Object") {
         const parts = [];
         for (const [k, v] of t.fields.entries()) {
             parts.push(`${k}: ${formatType(v, visited)}`);
@@ -491,15 +503,22 @@ export function unify(a, b, node) {
         return;
     }
 
-    if (t1.kind === "Nullable" && isNullishType(t2)) return;
-    if (t2.kind === "Nullable" && isNullishType(t1)) return;
-
-    if (t1.kind === "Nullable" && !isNullishType(t2) && t2.kind !== "TypeVar") {
-        unify(t1.inner, t2, node);
-        return;
-    }
-    if (t2.kind === "Nullable" && !isNullishType(t1) && t1.kind !== "TypeVar") {
-        unify(t2.inner, t1, node);
+    if (t1.kind === "Opaque" && t2.kind === "Opaque") {
+        if (
+            t1.name !== t2.name ||
+            (t1.typeArgs?.length ?? 0) !== (t2.typeArgs?.length ?? 0)
+        ) {
+            throw new SemanticError(
+                `Type mismatch: expected '${formatType(t1)}', got '${formatType(t2)}'`,
+                node.line,
+                node.col,
+            );
+        }
+        const a1 = t1.typeArgs ?? [];
+        const a2 = t2.typeArgs ?? [];
+        for (let i = 0; i < a1.length; i++) {
+            unify(a1[i], a2[i], node);
+        }
         return;
     }
 
@@ -593,6 +612,42 @@ export function unify(a, b, node) {
     );
 }
 
+export function checkAssignable(target, source, node) {
+    const t = resolve(target);
+    const s = resolve(source);
+    if (t.kind === "Nullable") {
+        if (isNullishType(s)) return;
+        if (s.kind === "Nullable") {
+            unify(t.inner, s.inner, node);
+            return;
+        }
+        if (s.kind !== "TypeVar") {
+            unify(t.inner, s, node);
+            return;
+        }
+    }
+    if (
+        t.kind === "Opaque" &&
+        s.kind === "Opaque" &&
+        t.name === "Blob" &&
+        s.name === "File"
+    ) {
+        return;
+    }
+    if (
+        s.kind === "Nullable" &&
+        t.kind !== "TypeVar" &&
+        t.kind !== "Nullable"
+    ) {
+        throw new SemanticError(
+            `Cannot assign nullable type '${formatType(s)}' to '${formatType(t)}'; handle null/undefined with '??' first`,
+            node.line,
+            node.col,
+        );
+    }
+    unify(t, s, node);
+}
+
 export function finalizeType(raw, node, errMsg) {
     const t = resolve(raw);
     if (t.kind === "Concrete") return t.name;
@@ -627,6 +682,19 @@ export function finalizeType(raw, node, errMsg) {
             return { kind: "Nullable", inner: PrimitiveType.VOID };
         }
         return { kind: "Nullable", inner: finalizeType(t.inner, node, errMsg) };
+    }
+    if (t.kind === "Opaque") {
+        return {
+            kind: "Opaque",
+            name: t.name,
+            typeArgs: (t.typeArgs ?? []).map((a) => {
+                const ra = resolve(a);
+                if (ra.kind === "TypeVar" && t.name === "EventEmitter") {
+                    return PrimitiveType.VOID;
+                }
+                return finalizeType(a, node, errMsg);
+            }),
+        };
     }
     if (t.kind === "Object") {
         const fields = new Map();

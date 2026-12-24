@@ -16,18 +16,7 @@ import {
     zeroValueOf,
 } from "../layout.js";
 
-import {
-    emitBuiltinLegacyUrlNew,
-    emitBuiltinUrlNew,
-    emitBuiltinUrlPatNew,
-    emitBuiltinUspNew,
-} from "../calls/builtins-node-url.js";
-import { emitBuiltinBlobNew } from "../calls/builtins-node-buffer.js";
-import {
-    emitBuiltinMimeTypeNew,
-    emitBuiltinTextDecoderNew,
-    emitBuiltinTextEncoderNew,
-} from "../calls/builtins-node-util.js";
+import { builtinRegistry } from "../../builtins/registry.js";
 
 const UNHANDLED = Symbol("unhandled");
 
@@ -605,40 +594,8 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             if (expr.mathConstantValue !== undefined) {
                 return formatDouble(expr.mathConstantValue);
             }
-            if (expr.nodePathConst) {
-                const { prop, mode } = expr.nodePathConst;
-                const fnName = prop === "sep" ? "js_path_sep" : "js_path_delimiter";
-                const tmp = freshTemp("pconst");
-                emit(`${tmp} = call ptr @${fnName}(i8 ${mode})`);
-                return tmp;
-            }
-            if (expr.nodeEventsConst) {
-                const c = expr.nodeEventsConst;
-                return c.type === "number"
-                    ? formatDouble(c.value)
-                    : c.value
-                      ? "true"
-                      : "false";
-            }
-            if (expr.nodeOsConst) {
-                const fnName = expr.nodeOsConst === "EOL" ? "js_os_eol" : "js_os_dev_null";
-                const tmp = freshTemp("osconst");
-                emit(`${tmp} = call ptr @${fnName}()`);
-                return tmp;
-            }
-            if (expr.blobProp) {
-                const rawPtr = emitExpression(expr.object);
-                const tmp = freshTemp("blp");
-                if (expr.blobProp === "size") emit(`${tmp} = call double @js_blob_size(ptr ${rawPtr})`);
-                else if (expr.blobProp === "type") emit(`${tmp} = call ptr @js_blob_type(ptr ${rawPtr})`);
-                else emit(`${tmp} = call ptr @js_blob_name(ptr ${rawPtr})`);
-                return tmp;
-            }
-            if (expr.isUspSize) {
-                const rawPtr = emitExpression(expr.object);
-                const tmp = freshTemp("uspsz");
-                emit(`${tmp} = call double @js_usp_size(ptr ${rawPtr})`);
-                return tmp;
+            if (expr.builtin) {
+                return builtinRegistry.emitBuiltin(ctx, expr);
             }
             if (expr.isCollectionSize) {
                 const colPtr = emitExpression(expr.object);
@@ -1213,37 +1170,8 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 }
                 return tmp;
             }
-            if (expr.isBuiltinEventEmitterNew) {
-                const tmp = freshTemp("ee");
-                emit(`${tmp} = call ptr @js_ee_new()`);
-                return tmp;
-            }
-            if (expr.isBuiltinTextEncoderNew) {
-                return emitBuiltinTextEncoderNew({ emit, freshTemp, internString, emitInlineAlloc }, expr);
-            }
-            if (expr.isBuiltinTextDecoderNew) {
-                return emitBuiltinTextDecoderNew({ emit, freshTemp, internString, emitInlineAlloc, emitExpression }, expr);
-            }
-            if (expr.isBuiltinMimeTypeNew) {
-                return emitBuiltinMimeTypeNew({ emit, freshTemp, emitInlineAlloc, emitExpression }, expr);
-            }
-            if (expr.isBuiltinBlobNew) {
-                return emitBuiltinBlobNew({ emit, freshTemp, internString, emitExpression }, expr, false);
-            }
-            if (expr.isBuiltinFileNew) {
-                return emitBuiltinBlobNew({ emit, freshTemp, internString, emitExpression }, expr, true);
-            }
-            if (expr.isBuiltinLegacyUrlNew) {
-                return emitBuiltinLegacyUrlNew({ emit, freshTemp, internString, emitInlineAlloc }, expr);
-            }
-            if (expr.isBuiltinUrlPatNew) {
-                return emitBuiltinUrlPatNew({ emit, freshTemp, internString, emitExpression }, expr);
-            }
-            if (expr.isBuiltinUrlNew) {
-                return emitBuiltinUrlNew({ emit, freshTemp, internString, emitInlineAlloc, emitExpression }, expr);
-            }
-            if (expr.isBuiltinUspNew) {
-                return emitBuiltinUspNew({ emit, freshTemp, internString, emitInlineAlloc, emitExpression }, expr);
+            if (expr.builtin) {
+                return builtinRegistry.emitBuiltin(ctx, expr);
             }
             if (expr.isBuiltinMap) {
                 const mapType = expr.inferredType;
@@ -1301,26 +1229,8 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             if (expr.isUndefinedLiteral) return "2";
             if (expr.builtinNumberConst !== undefined)
                 return formatDouble(expr.builtinNumberConst);
-            if (expr.nodePathConst) {
-                const { prop, mode } = expr.nodePathConst;
-                const fnName = prop === "sep" ? "js_path_sep" : "js_path_delimiter";
-                const tmp = freshTemp("pconst");
-                emit(`${tmp} = call ptr @${fnName}(i8 ${mode})`);
-                return tmp;
-            }
-            if (expr.nodeOsConst) {
-                const fnName = expr.nodeOsConst === "EOL" ? "js_os_eol" : "js_os_dev_null";
-                const tmp = freshTemp("osconst");
-                emit(`${tmp} = call ptr @${fnName}()`);
-                return tmp;
-            }
-            if (expr.nodeEventsConst) {
-                const c = expr.nodeEventsConst;
-                return c.type === "number"
-                    ? formatDouble(c.value)
-                    : c.value
-                      ? "true"
-                      : "false";
+            if (expr.builtin) {
+                return builtinRegistry.emitBuiltin(ctx, expr);
             }
             if (expr.fnRef) return `{ ptr @${expr.fnRef.llvmName}, ptr null }`;
             const sym = expr.symbol;

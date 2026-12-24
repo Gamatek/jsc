@@ -66,7 +66,10 @@ function walkAst(node, visitor) {
             k === "tryFnInfo" ||
             k === "catchFnInfo" ||
             k === "tryRetState" ||
-            k === "tryReturnState"
+            k === "tryReturnState" ||
+            k === "tryControlState" ||
+            k === "tryJump" ||
+            k === "builtin"
         ) {
             continue;
         }

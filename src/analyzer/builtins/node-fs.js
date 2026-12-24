@@ -120,7 +120,8 @@ function validateFsOptionsArg(ctx, optNode, allowedKeys, scope, methodName) {
     );
 }
 
-export function tryAnalyzeNodeFsConstantsMember(ctx, expr) {
+export function tryAnalyzeNodeFsConstantsMember(ctx, expr, objType) {
+    if (objType !== null) return null;
     const obj = expr.object;
     const isConstantsObj =
         (obj.type === "Identifier" && obj.name === "__node_fs__constants") ||
@@ -130,7 +131,12 @@ export function tryAnalyzeNodeFsConstantsMember(ctx, expr) {
             obj.property === "constants");
     if (!isConstantsObj) return null;
     if (Object.hasOwn(NODE_FS_CONSTANTS, expr.property)) {
-        expr.mathConstantValue = NODE_FS_CONSTANTS[expr.property];
+        expr.builtin = {
+            mod: "fs",
+            kind: "numConst",
+            name: expr.property,
+            meta: { value: NODE_FS_CONSTANTS[expr.property] },
+        };
         return ctx.setNodeType(expr, T_NUMBER);
     }
     throw new SemanticError(
@@ -140,7 +146,23 @@ export function tryAnalyzeNodeFsConstantsMember(ctx, expr) {
     );
 }
 
-export function tryAnalyzeNodeFsCall(ctx, expr, method, scope) {
+export function resolveNodeFsCallTarget(callee) {
+    if (callee.type === "Identifier" && callee.name.startsWith("__node_fs__")) {
+        return callee.name.slice("__node_fs__".length);
+    }
+    if (
+        callee.type === "MemberExpr" &&
+        callee.object.type === "Identifier" &&
+        callee.object.name === "__node_fs"
+    ) {
+        return callee.property;
+    }
+    return null;
+}
+
+export function tryAnalyzeNodeFsCall(ctx, expr, scope) {
+    const method = resolveNodeFsCallTarget(expr.callee);
+    if (method === null) return null;
     const reqArgs = (min, max) => {
         if (expr.args.length < min || expr.args.length > max) {
             const expected = min === max ? `${min}` : `${min}..${max}`;
@@ -157,7 +179,7 @@ export function tryAnalyzeNodeFsCall(ctx, expr, method, scope) {
         unify(T_STRING, t, expr.args[i]);
     };
 
-    expr.nodeFsMethod = method;
+    expr.builtin = { mod: "fs", kind: "call", name: method };
 
     switch (method) {
         case "existsSync":

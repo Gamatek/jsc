@@ -566,4 +566,43 @@ describe("syntax & control flow", () => {
             /Spread arguments are not supported in 'new Box/,
         );
     });
+
+    test("rejects unsound Nullable<T> assignments and arithmetic without narrowing", () => {
+        assert.throws(
+            () =>
+                analyzeSource(`
+                    let x = null;
+                    x = 42;
+                    let y = 1;
+                    y = x;
+                `),
+            /Cannot assign nullable type/,
+        );
+        assert.throws(
+            () =>
+                analyzeSource(`
+                    let x = null;
+                    x = 42;
+                    const z = x + 1;
+                `),
+            /Type mismatch/,
+        );
+    });
+
+    test("tokenizes RegExp literals after if/while/for condition parens", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(`
+            let hit = false;
+            if (true) /abc/.test("abc") ? (hit = true) : (hit = false);
+            let runs = 0;
+            while (runs < 2) {
+                if (runs === 0) /x/.test("x");
+                runs++;
+            }
+            let flag = true;
+            while (flag) flag = !/x/.test("x");
+            console.log("re:", hit, runs, flag, (10 + 2) / 3);
+        `);
+    });
 });

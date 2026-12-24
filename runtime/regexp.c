@@ -17,6 +17,7 @@
 
 #define RE_MAX_GROUPS 32
 #define RE_MAX_STEPS  1000000
+#define RE_MAX_DEPTH  2000
 
 typedef enum {
     RE_EMPTY,
@@ -423,12 +424,64 @@ typedef struct {
     int64_t g_start[RE_MAX_GROUPS];
     int64_t g_end[RE_MAX_GROUPS];
     int steps;
+    int depth;
+    int64_t *save_buf;
+    size_t save_top;
+    size_t save_cap;
 } REMatchCtx;
 
 typedef struct RECont {
     RENode *node;
     struct RECont *next;
 } RECont;
+
+static size_t re_save_groups(REMatchCtx *ctx) {
+    size_t ng = (size_t)(ctx->num_groups + 1);
+    size_t need = ctx->save_top + ng * 2;
+    if (need > ctx->save_cap) {
+        size_t new_cap = ctx->save_cap > 0 ? ctx->save_cap * 2 : 128;
+        while (new_cap < need) new_cap *= 2;
+        int64_t *next = (int64_t *)realloc(ctx->save_buf, new_cap * sizeof(int64_t));
+        if (!next) {
+            fprintf(stderr, "Fatal error: out of memory in RegExp matcher\n");
+            exit(1);
+        }
+        ctx->save_buf = next;
+        ctx->save_cap = new_cap;
+    }
+    size_t mark = ctx->save_top;
+    memcpy(ctx->save_buf + mark, ctx->g_start, ng * sizeof(int64_t));
+    memcpy(ctx->save_buf + mark + ng, ctx->g_end, ng * sizeof(int64_t));
+    ctx->save_top = need;
+    return mark;
+}
+
+static void re_restore_groups(REMatchCtx *ctx, size_t mark) {
+    size_t ng = (size_t)(ctx->num_groups + 1);
+    memcpy(ctx->g_start, ctx->save_buf + mark, ng * sizeof(int64_t));
+    memcpy(ctx->g_end, ctx->save_buf + mark + ng, ng * sizeof(int64_t));
+    ctx->save_top = mark;
+}
+
+static void re_discard_groups(REMatchCtx *ctx, size_t mark) {
+    ctx->save_top = mark;
+}
+
+static int re_match_single_char_atom(REMatchCtx *ctx, RENode *atom, size_t pos) {
+    if (pos >= ctx->len) return 0;
+    unsigned char c = (unsigned char)ctx->str[pos];
+    if (atom->kind == RE_LITERAL) {
+        return chars_eq(c, atom->ch, ctx->flags);
+    }
+    if (atom->kind == RE_DOT) {
+        return (ctx->flags & RE_FLAG_S) || !is_line_term(c);
+    }
+    if (atom->kind == RE_CLASS) {
+        int hit = bits_get(atom->bits, c);
+        return atom->negate ? !hit : hit;
+    }
+    return 0;
+}
 
 static int re_match(REMatchCtx *ctx, RENode *node, size_t pos, RECont *cont);
 
@@ -439,36 +492,71 @@ static int re_exec_cont(REMatchCtx *ctx, size_t pos, RECont *cont) {
 
 static int re_match_quant(REMatchCtx *ctx, RENode *q, int count, size_t pos, RECont *cont) {
     if (++ctx->steps > RE_MAX_STEPS) return 0;
+    if (ctx->depth >= RE_MAX_DEPTH) return 0;
+
+    // Iterative fast path for single-character atoms (RE_LITERAL, RE_DOT, RE_CLASS):
+    // O(1) C stack depth even on inputs like "a".repeat(10000) against /a+/.
+    if (count == 0 && (q->a->kind == RE_LITERAL || q->a->kind == RE_DOT || q->a->kind == RE_CLASS)) {
+        size_t cur = pos;
+        int matched = 0;
+        while (matched < q->min) {
+            if (!re_match_single_char_atom(ctx, q->a, cur)) return 0;
+            cur++;
+            matched++;
+        }
+        if (q->lazy) {
+            while (1) {
+                if (re_exec_cont(ctx, cur, cont)) return 1;
+                if (q->max >= 0 && matched >= q->max) return 0;
+                if (!re_match_single_char_atom(ctx, q->a, cur)) return 0;
+                cur++;
+                matched++;
+                if (++ctx->steps > RE_MAX_STEPS) return 0;
+            }
+        }
+        size_t min_pos = cur;
+        while ((q->max < 0 || matched < q->max) && re_match_single_char_atom(ctx, q->a, cur)) {
+            cur++;
+            matched++;
+        }
+        for (size_t p = cur; ; p--) {
+            if (re_exec_cont(ctx, p, cont)) return 1;
+            if (p == min_pos) break;
+            if (++ctx->steps > RE_MAX_STEPS) return 0;
+        }
+        return 0;
+    }
+
+    ctx->depth++;
+    int result = 0;
 
     if (count < q->min) {
-        RECont next_c = { .node = NULL, .next = cont };
-        // Build inline wrapper via small helper using recursion state
-        // Instead, use a temporary RE_QUANT node with min=count+1 isn't needed: use direct callback?
-        // Simpler: save group state and match one atom with continuation = quant(count+1).
-        int64_t saved_s[RE_MAX_GROUPS], saved_e[RE_MAX_GROUPS];
-        memcpy(saved_s, ctx->g_start, sizeof(saved_s));
-        memcpy(saved_e, ctx->g_end, sizeof(saved_e));
-
+        size_t mark = re_save_groups(ctx);
         RENode cont_q = *q;
         cont_q.min = q->min - 1;
         cont_q.max = q->max > 0 ? q->max - 1 : q->max;
-        next_c.node = &cont_q;
-        if (re_match(ctx, q->a, pos, &next_c)) return 1;
-        memcpy(ctx->g_start, saved_s, sizeof(saved_s));
-        memcpy(ctx->g_end, saved_e, sizeof(saved_e));
-        return 0;
+        RECont next_c = { .node = &cont_q, .next = cont };
+        if (re_match(ctx, q->a, pos, &next_c)) {
+            re_discard_groups(ctx, mark);
+            result = 1;
+        } else {
+            re_restore_groups(ctx, mark);
+        }
+        ctx->depth--;
+        return result;
     }
 
     // count >= min: we can stop here (lazy tries stopping first!)
     if (q->lazy) {
-        if (re_exec_cont(ctx, pos, cont)) return 1;
+        if (re_exec_cont(ctx, pos, cont)) {
+            ctx->depth--;
+            return 1;
+        }
     }
 
     int can_more = (q->max < 0) || (count < q->max);
     if (can_more) {
-        int64_t saved_s[RE_MAX_GROUPS], saved_e[RE_MAX_GROUPS];
-        memcpy(saved_s, ctx->g_start, sizeof(saved_s));
-        memcpy(saved_e, ctx->g_end, sizeof(saved_e));
+        size_t mark = re_save_groups(ctx);
 
         // Guard against zero-length infinite loops: only allow repeating if pos advances
         RENode step_marker;
@@ -481,58 +569,69 @@ static int re_match_quant(REMatchCtx *ctx, RENode *q, int count, size_t pos, REC
         // Pass sentinel via group_idx = -1 - (int)pos to detect non-advancing match
         step_marker.group_idx = -1 - (int)pos;
         RECont next_c = { .node = &step_marker, .next = cont };
-        if (re_match(ctx, q->a, pos, &next_c)) return 1;
-        memcpy(ctx->g_start, saved_s, sizeof(saved_s));
-        memcpy(ctx->g_end, saved_e, sizeof(saved_e));
+        if (re_match(ctx, q->a, pos, &next_c)) {
+            re_discard_groups(ctx, mark);
+            ctx->depth--;
+            return 1;
+        }
+        re_restore_groups(ctx, mark);
     }
 
     if (!q->lazy) {
-        if (re_exec_cont(ctx, pos, cont)) return 1;
+        if (re_exec_cont(ctx, pos, cont)) {
+            ctx->depth--;
+            return 1;
+        }
     }
+    ctx->depth--;
     return 0;
 }
 
 // Group-end pseudo node stored on stack
 static int re_match(REMatchCtx *ctx, RENode *node, size_t pos, RECont *cont) {
     if (++ctx->steps > RE_MAX_STEPS) return 0;
+    if (ctx->depth >= RE_MAX_DEPTH) return 0;
+    ctx->depth++;
+    int res = 0;
 
     switch (node->kind) {
         case RE_EMPTY:
-            return re_exec_cont(ctx, pos, cont);
+            res = re_exec_cont(ctx, pos, cont);
+            break;
 
         case RE_LITERAL:
             if (pos < ctx->len && chars_eq((unsigned char)ctx->str[pos], node->ch, ctx->flags)) {
-                return re_exec_cont(ctx, pos + 1, cont);
+                res = re_exec_cont(ctx, pos + 1, cont);
             }
-            return 0;
+            break;
 
         case RE_DOT:
             if (pos < ctx->len) {
                 if ((ctx->flags & RE_FLAG_S) || !is_line_term((unsigned char)ctx->str[pos])) {
-                    return re_exec_cont(ctx, pos + 1, cont);
+                    res = re_exec_cont(ctx, pos + 1, cont);
                 }
             }
-            return 0;
+            break;
 
         case RE_CLASS:
             if (pos < ctx->len) {
                 int hit = bits_get(node->bits, (unsigned char)ctx->str[pos]);
                 if (node->negate) hit = !hit;
-                if (hit) return re_exec_cont(ctx, pos + 1, cont);
+                if (hit) res = re_exec_cont(ctx, pos + 1, cont);
             }
-            return 0;
+            break;
 
         case RE_ANCHOR_START:
             if (pos == 0 || ((ctx->flags & RE_FLAG_M) && is_line_term((unsigned char)ctx->str[pos - 1]))) {
-                return re_exec_cont(ctx, pos, cont);
+                res = re_exec_cont(ctx, pos, cont);
             }
-            return 0;
+            break;
 
         case RE_ANCHOR_END:
             if (pos == ctx->len || ((ctx->flags & RE_FLAG_M) && is_line_term((unsigned char)ctx->str[pos]))) {
-                return re_exec_cont(ctx, pos, cont);
+                res = re_exec_cont(ctx, pos, cont);
             }
-            return 0;
+            break;
 
         case RE_WORD_BOUND:
         case RE_NON_WORD_BOUND: {
@@ -540,41 +639,49 @@ static int re_match(REMatchCtx *ctx, RENode *node, size_t pos, RECont *cont) {
             int next_w = (pos < ctx->len) && is_word_char((unsigned char)ctx->str[pos]);
             int is_b = (prev_w != next_w);
             if (node->kind == RE_WORD_BOUND ? is_b : !is_b) {
-                return re_exec_cont(ctx, pos, cont);
+                res = re_exec_cont(ctx, pos, cont);
             }
-            return 0;
+            break;
         }
 
         case RE_BACKREF: {
             int idx = node->group_idx;
             if (idx > ctx->num_groups || ctx->g_start[idx] < 0) {
                 // Unmatched capture group matches empty string in JS
-                return re_exec_cont(ctx, pos, cont);
+                res = re_exec_cont(ctx, pos, cont);
+                break;
             }
             size_t gs = (size_t)ctx->g_start[idx];
             size_t gl = (size_t)(ctx->g_end[idx] - ctx->g_start[idx]);
-            if (pos + gl > ctx->len) return 0;
-            for (size_t i = 0; i < gl; i++) {
-                if (!chars_eq((unsigned char)ctx->str[pos + i], (unsigned char)ctx->str[gs + i], ctx->flags)) {
-                    return 0;
+            if (pos + gl <= ctx->len) {
+                int eq = 1;
+                for (size_t i = 0; i < gl; i++) {
+                    if (!chars_eq((unsigned char)ctx->str[pos + i], (unsigned char)ctx->str[gs + i], ctx->flags)) {
+                        eq = 0;
+                        break;
+                    }
                 }
+                if (eq) res = re_exec_cont(ctx, pos + gl, cont);
             }
-            return re_exec_cont(ctx, pos + gl, cont);
+            break;
         }
 
         case RE_SEQ: {
             RECont c2 = { .node = node->b, .next = cont };
-            return re_match(ctx, node->a, pos, &c2);
+            res = re_match(ctx, node->a, pos, &c2);
+            break;
         }
 
         case RE_ALT: {
-            int64_t saved_s[RE_MAX_GROUPS], saved_e[RE_MAX_GROUPS];
-            memcpy(saved_s, ctx->g_start, sizeof(saved_s));
-            memcpy(saved_e, ctx->g_end, sizeof(saved_e));
-            if (re_match(ctx, node->a, pos, cont)) return 1;
-            memcpy(ctx->g_start, saved_s, sizeof(saved_s));
-            memcpy(ctx->g_end, saved_e, sizeof(saved_e));
-            return re_match(ctx, node->b, pos, cont);
+            size_t mark = re_save_groups(ctx);
+            if (re_match(ctx, node->a, pos, cont)) {
+                re_discard_groups(ctx, mark);
+                res = 1;
+            } else {
+                re_restore_groups(ctx, mark);
+                res = re_match(ctx, node->b, pos, cont);
+            }
+            break;
         }
 
         case RE_GROUP: {
@@ -583,12 +690,16 @@ static int re_match(REMatchCtx *ctx, RENode *node, size_t pos, RECont *cont) {
                 int gidx = -1 - node->group_idx;
                 int64_t prev_end = ctx->g_end[gidx];
                 ctx->g_end[gidx] = (int64_t)pos;
-                if (re_exec_cont(ctx, pos, cont)) return 1;
-                ctx->g_end[gidx] = prev_end;
-                return 0;
+                if (re_exec_cont(ctx, pos, cont)) {
+                    res = 1;
+                } else {
+                    ctx->g_end[gidx] = prev_end;
+                }
+                break;
             }
             if (node->group_idx == 0) {
-                return re_match(ctx, node->a, pos, cont);
+                res = re_match(ctx, node->a, pos, cont);
+                break;
             }
             int gidx = node->group_idx;
             int64_t prev_start = ctx->g_start[gidx];
@@ -600,42 +711,49 @@ static int re_match(REMatchCtx *ctx, RENode *node, size_t pos, RECont *cont) {
             close_marker.kind = RE_GROUP;
             close_marker.group_idx = -1 - gidx;
             RECont c_close = { .node = &close_marker, .next = cont };
-            if (re_match(ctx, node->a, pos, &c_close)) return 1;
-            ctx->g_start[gidx] = prev_start;
-            ctx->g_end[gidx] = prev_end;
-            return 0;
+            if (re_match(ctx, node->a, pos, &c_close)) {
+                res = 1;
+            } else {
+                ctx->g_start[gidx] = prev_start;
+                ctx->g_end[gidx] = prev_end;
+            }
+            break;
         }
 
         case RE_QUANT: {
             if (node->group_idx < 0) {
                 // Zero-progress guard from re_match_quant
                 size_t prev_pos = (size_t)(-1 - node->group_idx);
-                if (pos == prev_pos) return re_exec_cont(ctx, pos, cont);
-                RENode clean = *node;
-                clean.group_idx = 0;
-                return re_match_quant(ctx, &clean, 0, pos, cont);
+                if (pos == prev_pos) {
+                    res = re_exec_cont(ctx, pos, cont);
+                } else {
+                    RENode clean = *node;
+                    clean.group_idx = 0;
+                    res = re_match_quant(ctx, &clean, 0, pos, cont);
+                }
+            } else {
+                res = re_match_quant(ctx, node, 0, pos, cont);
             }
-            return re_match_quant(ctx, node, 0, pos, cont);
+            break;
         }
 
         case RE_LOOKAHEAD: {
-            int64_t saved_s[RE_MAX_GROUPS], saved_e[RE_MAX_GROUPS];
-            memcpy(saved_s, ctx->g_start, sizeof(saved_s));
-            memcpy(saved_e, ctx->g_end, sizeof(saved_e));
+            size_t mark = re_save_groups(ctx);
             int ok = re_match(ctx, node->a, pos, NULL);
             if (node->negate) {
-                memcpy(ctx->g_start, saved_s, sizeof(saved_s));
-                memcpy(ctx->g_end, saved_e, sizeof(saved_e));
-                if (!ok) return re_exec_cont(ctx, pos, cont);
-                return 0;
+                re_restore_groups(ctx, mark);
+                if (!ok) res = re_exec_cont(ctx, pos, cont);
+            } else if (ok) {
+                re_discard_groups(ctx, mark);
+                res = re_exec_cont(ctx, pos, cont);
+            } else {
+                re_restore_groups(ctx, mark);
             }
-            if (ok) return re_exec_cont(ctx, pos, cont);
-            memcpy(ctx->g_start, saved_s, sizeof(saved_s));
-            memcpy(ctx->g_end, saved_e, sizeof(saved_e));
-            return 0;
+            break;
         }
     }
-    return 0;
+    ctx->depth--;
+    return res;
 }
 
 static int re_exec_at(JSRegExp *re, const char *str, size_t len, size_t start_pos, int sticky, REMatchCtx *out_ctx) {
@@ -646,22 +764,32 @@ static int re_exec_at(JSRegExp *re, const char *str, size_t len, size_t start_po
     close0.group_idx = -1 - 0;
     RECont c_end = { .node = &close0, .next = NULL };
 
+    memset(out_ctx, 0, sizeof(*out_ctx));
+    out_ctx->str = str;
+    out_ctx->len = len;
+    out_ctx->flags = re->flags;
+    out_ctx->num_groups = re->num_groups;
+
     for (size_t pos = start_pos; pos <= len; pos++) {
-        memset(out_ctx, 0, sizeof(*out_ctx));
-        out_ctx->str = str;
-        out_ctx->len = len;
-        out_ctx->flags = re->flags;
-        out_ctx->num_groups = re->num_groups;
-        for (int i = 0; i < RE_MAX_GROUPS; i++) {
+        out_ctx->steps = 0;
+        out_ctx->depth = 0;
+        out_ctx->save_top = 0;
+        for (int i = 0; i <= re->num_groups; i++) {
             out_ctx->g_start[i] = -1;
             out_ctx->g_end[i] = -1;
         }
         out_ctx->g_start[0] = (int64_t)pos;
         if (re_match(out_ctx, re->root, pos, &c_end)) {
+            free(out_ctx->save_buf);
+            out_ctx->save_buf = NULL;
+            out_ctx->save_cap = 0;
             return 1;
         }
-        if (sticky) return 0;
+        if (sticky) break;
     }
+    free(out_ctx->save_buf);
+    out_ctx->save_buf = NULL;
+    out_ctx->save_cap = 0;
     return 0;
 }
 

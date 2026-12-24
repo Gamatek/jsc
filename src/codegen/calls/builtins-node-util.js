@@ -3,30 +3,14 @@ import { alignOf, getObjectLayout, toLlvmType } from "../layout.js";
 
 export const NODE_UTIL_UNHANDLED = Symbol("node_util_unhandled");
 
-export function emitBuiltinTextEncoderNew(fn, expr) {
-    const { emit, freshTemp, internString, emitInlineAlloc } = fn;
-    const layout = getObjectLayout(expr.inferredType);
-    const objPtr = emitInlineAlloc(layout.totalSize);
-    const info = layout.fieldMap.get("encoding");
-    const dp = freshTemp("te_enc");
-    emit(`${dp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
-    emit(`store ptr ${internString("utf-8")}, ptr ${dp}, align 8`);
-    return objPtr;
+export function emitBuiltinTextEncoderNew(fn) {
+    return fn.internString("utf-8");
 }
 
 export function emitBuiltinTextDecoderNew(fn, expr) {
-    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
-    const enc =
-        expr.args.length === 1
-            ? emitExpression(expr.args[0])
-            : internString("utf-8");
-    const layout = getObjectLayout(expr.inferredType);
-    const objPtr = emitInlineAlloc(layout.totalSize);
-    const info = layout.fieldMap.get("encoding");
-    const dp = freshTemp("td_enc");
-    emit(`${dp} = getelementptr inbounds i8, ptr ${objPtr}, i64 ${info.offset}`);
-    emit(`store ptr ${enc}, ptr ${dp}, align 8`);
-    return objPtr;
+    return expr.args.length === 1
+        ? fn.emitExpression(expr.args[0])
+        : fn.internString("utf-8");
 }
 
 export function emitBuiltinMimeTypeNew(fn, expr) {
@@ -52,6 +36,8 @@ export function emitBuiltinMimeTypeNew(fn, expr) {
 }
 
 export function emitBuiltinNodeUtil(fn, expr) {
+    const b = expr.builtin;
+    if (!b || b.mod !== "util") return NODE_UTIL_UNHANDLED;
     const {
         emit,
         emitLabel,
@@ -69,28 +55,41 @@ export function emitBuiltinNodeUtil(fn, expr) {
     } = fn;
     const { emitToString, emitEquals } = values;
 
-    if (expr.nodeUtilTypesConst !== undefined) {
+    if (b.kind === "prop" && b.name === "codec.encoding") {
+        return emitExpression(expr.object);
+    }
+
+    if (b.kind === "new") {
+        if (b.name === "TextEncoder") return emitBuiltinTextEncoderNew(fn);
+        if (b.name === "TextDecoder") return emitBuiltinTextDecoderNew(fn, expr);
+        if (b.name === "MIMEType") return emitBuiltinMimeTypeNew(fn, expr);
+        return NODE_UTIL_UNHANDLED;
+    }
+
+    if (b.kind === "types") {
         emitExpression(expr.args[0]);
-        return expr.nodeUtilTypesConst ? "true" : "false";
+        return b.meta.value ? "true" : "false";
     }
 
-    if (expr.textCodecMethod === "encode") {
-        emitExpression(expr.callee.object);
-        const s = emitExpression(expr.args[0]);
-        const tmp = freshTemp("te_out");
-        emit(`${tmp} = call ptr @js_buffer_from_utf8(ptr ${s})`);
-        return tmp;
-    }
-    if (expr.textCodecMethod === "decode") {
-        emitExpression(expr.callee.object);
-        const b = emitExpression(expr.args[0]);
-        const tmp = freshTemp("td_out");
-        emit(`${tmp} = call ptr @js_buffer_to_string(ptr ${b}, ptr ${internString("utf8")})`);
-        return tmp;
+    if (b.kind === "method") {
+        if (b.name === "encode") {
+            emitExpression(expr.callee.object);
+            const s = emitExpression(expr.args[0]);
+            const tmp = freshTemp("te_out");
+            emit(`${tmp} = call ptr @js_buffer_from_utf8(ptr ${s})`);
+            return tmp;
+        }
+        if (b.name === "decode") {
+            emitExpression(expr.callee.object);
+            const bVal = emitExpression(expr.args[0]);
+            const tmp = freshTemp("td_out");
+            emit(`${tmp} = call ptr @js_buffer_to_string(ptr ${bVal}, ptr ${internString("utf8")})`);
+            return tmp;
+        }
+        return NODE_UTIL_UNHANDLED;
     }
 
-    if (!expr.nodeUtilMethod) return NODE_UTIL_UNHANDLED;
-    const m = expr.nodeUtilMethod;
+    const m = b.name;
 
     switch (m) {
         case "format": {
@@ -192,7 +191,7 @@ export function emitBuiltinNodeUtil(fn, expr) {
         }
         case "isArray":
             emitExpression(expr.args[0]);
-            return expr.isArrayResult ? "true" : "false";
+            return b.meta.isArrayResult ? "true" : "false";
         case "isDeepStrictEqual": {
             const av = emitExpression(expr.args[0]);
             const bv = emitExpression(expr.args[1]);

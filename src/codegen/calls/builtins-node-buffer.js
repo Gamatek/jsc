@@ -1,4 +1,5 @@
 import { PrimitiveType } from "../../analyzer.js";
+import { formatDouble } from "../layout.js";
 
 export const NODE_BUFFER_UNHANDLED = Symbol("node_buffer_unhandled");
 
@@ -20,7 +21,10 @@ function emitPartsToBuffer(fn, partsNode) {
         if (el.inferredType === PrimitiveType.STRING) {
             bp = freshTemp("bb_s");
             emit(`${bp} = call ptr @js_buffer_from_utf8(ptr ${raw})`);
-        } else if (el.inferredType?.isBlob) {
+        } else if (
+            el.inferredType?.kind === "Opaque" &&
+            (el.inferredType.name === "Blob" || el.inferredType.name === "File")
+        ) {
             bp = freshTemp("bb_bl");
             emit(`${bp} = call ptr @js_blob_bytes(ptr ${raw})`);
         }
@@ -56,23 +60,55 @@ export function emitBuiltinBlobNew(fn, expr, isFile) {
     return tmp;
 }
 
-export function emitBuiltinNodeBuffer(fn, expr) {
-    const { emit, freshTemp, internString, emitExpression } = fn;
+function emitFulfilledPtrPromise(fn, ptrVal) {
+    const { emit, freshTemp } = fn;
+    const pPtr = freshTemp("bl_prom");
+    const slot = freshTemp("bl_pslot");
+    emit(`${pPtr} = call ptr @js_promise_new(i64 8)`);
+    emit(`${slot} = call ptr @js_promise_fulfill_slot(ptr ${pPtr})`);
+    emit(`store ptr ${ptrVal}, ptr ${slot}, align 8`);
+    emit(`call void @js_promise_notify_fulfilled(ptr ${pPtr})`);
+    return pPtr;
+}
 
-    if (expr.blobMethod) {
+export function emitBuiltinNodeBuffer(fn, expr) {
+    const b = expr.builtin;
+    if (!b || b.mod !== "buffer") return NODE_BUFFER_UNHANDLED;
+    const { emit, freshTemp, internString, emitExpression } = fn;
+    const meta = b.meta ?? {};
+
+    if (b.kind === "numConst") {
+        return formatDouble(meta.value);
+    }
+
+    if (b.kind === "prop") {
+        const rawPtr = emitExpression(expr.object);
+        const tmp = freshTemp("blp");
+        if (b.name === "blob.size")
+            emit(`${tmp} = call double @js_blob_size(ptr ${rawPtr})`);
+        else if (b.name === "blob.type")
+            emit(`${tmp} = call ptr @js_blob_type(ptr ${rawPtr})`);
+        else emit(`${tmp} = call ptr @js_blob_name(ptr ${rawPtr})`);
+        return tmp;
+    }
+
+    if (b.kind === "new") {
+        return emitBuiltinBlobNew(fn, expr, b.name === "File");
+    }
+
+    if (b.kind === "method") {
         const recv = emitExpression(expr.callee.object);
-        const m = expr.blobMethod;
-        if (m === "text") {
+        if (b.name === "blob.text") {
             const tmp = freshTemp("bl_txt");
             emit(`${tmp} = call ptr @js_blob_text(ptr ${recv})`);
-            return tmp;
+            return emitFulfilledPtrPromise(fn, tmp);
         }
-        if (m === "bytes") {
+        if (b.name === "blob.bytes") {
             const tmp = freshTemp("bl_b");
             emit(`${tmp} = call ptr @js_blob_bytes(ptr ${recv})`);
-            return tmp;
+            return emitFulfilledPtrPromise(fn, tmp);
         }
-        if (m === "slice") {
+        if (b.name === "blob.slice") {
             const st = expr.args.length >= 1 ? emitExpression(expr.args[0]) : "0.0";
             const hasEnd = expr.args.length >= 2 ? 1 : 0;
             const en = expr.args.length >= 2 ? emitExpression(expr.args[1]) : "0.0";
@@ -83,11 +119,11 @@ export function emitBuiltinNodeBuffer(fn, expr) {
         }
     }
 
-    if (expr.bufferStaticMethod) {
-        const m = expr.bufferStaticMethod;
+    if (b.kind === "static") {
+        const m = b.name;
         switch (m) {
             case "from": {
-                const mode = expr.bufferFromMode;
+                const mode = meta.fromMode;
                 const a0 = emitExpression(expr.args[0]);
                 const tmp = freshTemp("bfrom");
                 if (mode === "array") {
@@ -123,7 +159,7 @@ export function emitBuiltinNodeBuffer(fn, expr) {
             }
             case "isBuffer":
                 emitExpression(expr.args[0]);
-                return expr.isBufferResult ? "true" : "false";
+                return meta.isBufferResult ? "true" : "false";
             case "byteLength": {
                 const s = emitExpression(expr.args[0]);
                 const enc = expr.args.length === 2 ? emitExpression(expr.args[1]) : internString("utf8");
@@ -133,16 +169,16 @@ export function emitBuiltinNodeBuffer(fn, expr) {
             }
             case "compare": {
                 const a = emitExpression(expr.args[0]);
-                const b = emitExpression(expr.args[1]);
+                const b2 = emitExpression(expr.args[1]);
                 const tmp = freshTemp("bcmp");
-                emit(`${tmp} = call double @js_buffer_compare(ptr ${a}, ptr ${b})`);
+                emit(`${tmp} = call double @js_buffer_compare(ptr ${a}, ptr ${b2})`);
                 return tmp;
             }
         }
     }
 
-    if (expr.nodeBufferMethod) {
-        const m = expr.nodeBufferMethod;
+    if (b.kind === "call") {
+        const m = b.name;
         switch (m) {
             case "SlowBuffer": {
                 const szD = emitExpression(expr.args[0]);

@@ -65,4 +65,54 @@ describe("exceptions", () => {
         assert.notEqual(res.status, 0);
         assert.match(res.stderr, /Error: fatal crash/);
     });
+
+    test("break, continue, and labeled jumps through try/finally", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(`
+            const log = [];
+            for (let i = 0; i < 6; i++) {
+                try {
+                    if (i === 1) continue;
+                    if (i === 4) break;
+                    log.push("body:" + String(i));
+                } finally {
+                    log.push("fin:" + String(i));
+                }
+            }
+            console.log("loop:", log.join(","));
+
+            const nested = [];
+            outer: for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    try {
+                        try {
+                            if (i === 0 && j === 1) continue outer;
+                            if (i === 1 && j === 1) break outer;
+                            nested.push(String(i) + ":" + String(j));
+                        } finally {
+                            nested.push("inFin");
+                        }
+                    } finally {
+                        nested.push("outFin");
+                    }
+                }
+            }
+            console.log("nested:", nested.join(","));
+
+            function nestedTryReturn(x) {
+                try {
+                    try {
+                        if (x > 0) return x * 10;
+                    } finally {
+                        console.log("ret-inFin");
+                    }
+                } finally {
+                    console.log("ret-outFin");
+                }
+                return -1;
+            }
+            console.log("ret:", nestedTryReturn(7));
+        `);
+    });
 });

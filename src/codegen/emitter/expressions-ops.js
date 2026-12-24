@@ -9,6 +9,7 @@ import {
     isNullableType,
     isNullishType,
     isObjectType,
+    isOpaqueType,
     isPromiseType,
     isSetType,
     sizeOf,
@@ -769,7 +770,8 @@ export function emitOperatorExpr(ctx, expr) {
                 isClassType(operandType) ||
                 isMapType(operandType) ||
                 isSetType(operandType) ||
-                isPromiseType(operandType)
+                isPromiseType(operandType) ||
+                isOpaqueType(operandType)
             ) {
                 const tmp = freshTemp();
                 if (op === "==" || op === "===") {

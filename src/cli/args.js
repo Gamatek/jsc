@@ -85,6 +85,8 @@ export function parseCliArgs(rawArgs) {
         list: false,
         verbose: 0,
         optLevel: null,
+        nativeCpu: false,
+        fastInt: false,
         changeDir: null,
         colorMode: "auto",
         help: false,

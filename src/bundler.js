@@ -4,23 +4,17 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { tokenize } from "./lexer.js";
 import { parse } from "./parser.js";
-import { NODE_FS_EXPORTS } from "./analyzer/builtins/node-fs.js";
-import { NODE_PATH_EXPORTS } from "./analyzer/builtins/node-path.js";
-import { NODE_OS_EXPORTS } from "./analyzer/builtins/node-os.js";
-import { NODE_URL_EXPORTS } from "./analyzer/builtins/node-url.js";
-import { NODE_BUFFER_EXPORTS } from "./analyzer/builtins/node-buffer.js";
-import { NODE_EVENTS_EXPORTS } from "./analyzer/builtins/node-events.js";
-import { NODE_UTIL_EXPORTS } from "./analyzer/builtins/node-util.js";
+import { builtinRegistry } from "./builtins/registry.js";
 
 const NODE_BUILTINS = new Set(builtinModules);
-function makeVirtualBuiltin(absPath, defaultIdent, exportPrefix, exportNames) {
-    const exports = new Map([["default", defaultIdent]]);
-    for (const name of exportNames) {
-        exports.set(name, `${exportPrefix}${name}`);
+function makeVirtualBuiltin(desc) {
+    const exports = new Map([["default", desc.defaultIdent]]);
+    for (const name of desc.exports) {
+        exports.set(name, `${desc.prefix}${name}`);
     }
     return {
         isBuiltin: true,
-        absPath,
+        absPath: desc.absPath,
         source: "",
         ast: { type: "Program", body: [] },
         imports: [],
@@ -31,17 +25,6 @@ function makeVirtualBuiltin(absPath, defaultIdent, exportPrefix, exportNames) {
         namespaces: new Map(),
     };
 }
-const SUPPORTED_NODE_BUILTINS = new Map([
-    ["fs", () => makeVirtualBuiltin("node:fs", "__node_fs", "__node_fs__", NODE_FS_EXPORTS)],
-    ["path", () => makeVirtualBuiltin("node:path", "__node_path", "__node_path__", NODE_PATH_EXPORTS)],
-    ["path/posix", () => makeVirtualBuiltin("node:path/posix", "__node_path_posix", "__node_path_posix__", NODE_PATH_EXPORTS)],
-    ["path/win32", () => makeVirtualBuiltin("node:path/win32", "__node_path_win32", "__node_path_win32__", NODE_PATH_EXPORTS)],
-    ["os", () => makeVirtualBuiltin("node:os", "__node_os", "__node_os__", NODE_OS_EXPORTS)],
-    ["url", () => makeVirtualBuiltin("node:url", "__node_url", "__node_url__", NODE_URL_EXPORTS)],
-    ["buffer", () => makeVirtualBuiltin("node:buffer", "__node_buffer", "__node_buffer__", NODE_BUFFER_EXPORTS)],
-    ["events", () => makeVirtualBuiltin("node:events", "__node_events", "__node_events__", NODE_EVENTS_EXPORTS)],
-    ["util", () => makeVirtualBuiltin("node:util", "__node_util", "__node_util__", NODE_UTIL_EXPORTS)],
-]);
 const MODULE_EXTENSIONS = [".js", ".mjs", ".cjs"];
 
 export class ModuleError extends Error {
@@ -172,7 +155,7 @@ function resolvePackageExports(exportsField, subpath, preferRequire) {
 function resolveImportPath(fromFile, specifier, { preferRequire = false } = {}) {
     if (specifier.startsWith("node:")) {
         const bare = specifier.slice(5);
-        if (SUPPORTED_NODE_BUILTINS.has(bare)) {
+        if (builtinRegistry.resolveModule(bare)) {
             return `node:${bare}`;
         }
         throw new ModuleError(
@@ -229,7 +212,7 @@ function resolveImportPath(fromFile, specifier, { preferRequire = false } = {}) 
         }
     }
 
-    if (SUPPORTED_NODE_BUILTINS.has(specifier)) {
+    if (builtinRegistry.resolveModule(specifier)) {
         return `node:${specifier}`;
     }
 
@@ -521,6 +504,7 @@ function renameNode(
             if (node.type === "FunctionExpr" && node.name)
                 fnShadowed.add(node.name);
             for (const p of node.params) fnShadowed.add(p);
+            if (node.restParam) fnShadowed.add(node.restParam);
             const paramDefaults = (node.paramDefaults ?? []).map((d) => r(d));
             return {
                 ...node,
@@ -545,6 +529,7 @@ function renameNode(
                 if (!m) return null;
                 const mShadowed = new Set(shadowed);
                 for (const p of m.params) mShadowed.add(p);
+                if (m.restParam) mShadowed.add(m.restParam);
                 return {
                     ...m,
                     paramDefaults: (m.paramDefaults ?? []).map((d) => r(d)),
@@ -830,7 +815,13 @@ function renameNode(
                 properties: node.properties.map((p) =>
                     p.spread
                         ? { ...p, argument: r(p.argument) }
-                        : { ...p, value: r(p.value) },
+                        : {
+                              ...p,
+                              computedKey: p.computedKey
+                                  ? r(p.computedKey)
+                                  : null,
+                              value: r(p.value),
+                          },
                 ),
             };
 
@@ -909,9 +900,9 @@ export function bundleEntryFile(entryPath) {
         }
         if (absPath.startsWith("node:")) {
             const bare = absPath.slice(5);
-            const factory = SUPPORTED_NODE_BUILTINS.get(bare);
-            if (factory) {
-                const mod = { id: nextModId++, ...factory() };
+            const desc = builtinRegistry.resolveModule(bare);
+            if (desc) {
+                const mod = { id: nextModId++, ...makeVirtualBuiltin(desc) };
                 modules.set(absPath, mod);
                 ordered.push(mod);
                 return mod;

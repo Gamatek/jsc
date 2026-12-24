@@ -4,6 +4,7 @@ import {
     T_NUMBER,
     T_STRING,
     T_VOID,
+    createOpaqueType,
     resolve,
     unify,
 } from "../types.js";
@@ -27,14 +28,7 @@ export const NODE_EVENTS_CONSTANTS = Object.freeze({
 });
 
 export function createEventEmitterType(payloadType) {
-    return {
-        kind: "Object",
-        isEventEmitter: true,
-        payloadType,
-        fields: new Map(),
-        open: false,
-        redirect: null,
-    };
+    return createOpaqueType("EventEmitter", [payloadType]);
 }
 
 export function resolveNodeEventsCallTarget(callee) {
@@ -56,21 +50,27 @@ export function tryAnalyzeNodeEventsConstIdent(ctx, expr) {
         const key = expr.name.slice("__node_events__".length);
         if (Object.hasOwn(NODE_EVENTS_CONSTANTS, key)) {
             const c = NODE_EVENTS_CONSTANTS[key];
-            expr.nodeEventsConst = c;
+            expr.builtin = { mod: "events", kind: "const", name: key, meta: c };
             return ctx.setNodeType(expr, c.type === "number" ? T_NUMBER : T_BOOLEAN);
         }
     }
     return null;
 }
 
-export function tryAnalyzeNodeEventsConstMember(ctx, expr) {
+export function tryAnalyzeNodeEventsConstMember(ctx, expr, objType) {
+    if (objType !== null) return null;
     if (
         expr.object.type === "Identifier" &&
         expr.object.name === "__node_events" &&
         Object.hasOwn(NODE_EVENTS_CONSTANTS, expr.property)
     ) {
         const c = NODE_EVENTS_CONSTANTS[expr.property];
-        expr.nodeEventsConst = c;
+        expr.builtin = {
+            mod: "events",
+            kind: "const",
+            name: expr.property,
+            meta: c,
+        };
         return ctx.setNodeType(expr, c.type === "number" ? T_NUMBER : T_BOOLEAN);
     }
     return null;
@@ -88,17 +88,19 @@ export function tryAnalyzeNodeEventsNew(ctx, expr) {
                 expr.col,
             );
         }
-        expr.isBuiltinEventEmitterNew = true;
+        expr.builtin = { mod: "events", kind: "new", name: "EventEmitter" };
         return ctx.setNodeType(expr, createEventEmitterType(ctx.freshTypeVar()));
     }
     return null;
 }
 
 export function tryAnalyzeEventEmitterMethod(ctx, expr, objType, scope) {
-    if (objType?.kind !== "Object" || !objType.isEventEmitter) return null;
+    if (objType?.kind !== "Opaque" || objType.name !== "EventEmitter") {
+        return null;
+    }
+    const payloadType = objType.typeArgs[0];
     const m = expr.callee.property;
-    expr.eeMethod = m;
-    expr.eeType = objType;
+    expr.builtin = { mod: "events", kind: "method", name: m };
 
     switch (m) {
         case "on":
@@ -119,7 +121,7 @@ export function tryAnalyzeEventEmitterMethod(ctx, expr, objType, scope) {
             const cbType = ctx.analyzeExpression(expr.args[1], scope);
             const expectedFn = {
                 kind: "Fn",
-                params: [objType.payloadType],
+                params: [payloadType],
                 ret: T_VOID,
             };
             unify(expectedFn, cbType, expr.args[1]);
@@ -135,7 +137,7 @@ export function tryAnalyzeEventEmitterMethod(ctx, expr, objType, scope) {
             }
             unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
             const pType = ctx.analyzeExpression(expr.args[1], scope);
-            unify(objType.payloadType, pType, expr.args[1]);
+            unify(payloadType, pType, expr.args[1]);
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
         case "removeAllListeners":
@@ -197,8 +199,10 @@ export function tryAnalyzeEventEmitterMethod(ctx, expr, objType, scope) {
     }
 }
 
-export function tryAnalyzeNodeEventsCall(ctx, expr, method, scope) {
-    expr.nodeEventsMethod = method;
+export function tryAnalyzeNodeEventsCall(ctx, expr, scope) {
+    const method = resolveNodeEventsCallTarget(expr.callee);
+    if (method === null) return null;
+    expr.builtin = { mod: "events", kind: "call", name: method };
     switch (method) {
         case "listenerCount": {
             if (expr.args.length !== 2) {
@@ -209,7 +213,7 @@ export function tryAnalyzeNodeEventsCall(ctx, expr, method, scope) {
                 );
             }
             const et = resolve(ctx.analyzeExpression(expr.args[0], scope));
-            if (et.kind !== "Object" || !et.isEventEmitter) {
+            if (et.kind !== "Opaque" || et.name !== "EventEmitter") {
                 throw new SemanticError(
                     "events.listenerCount() expects an EventEmitter",
                     expr.args[0].line,
@@ -228,7 +232,7 @@ export function tryAnalyzeNodeEventsCall(ctx, expr, method, scope) {
                 );
             }
             const et = resolve(ctx.analyzeExpression(expr.args[0], scope));
-            if (et.kind !== "Object" || !et.isEventEmitter) {
+            if (et.kind !== "Opaque" || et.name !== "EventEmitter") {
                 throw new SemanticError(
                     "events.getMaxListeners() expects an EventEmitter",
                     expr.args[0].line,
@@ -247,7 +251,7 @@ export function tryAnalyzeNodeEventsCall(ctx, expr, method, scope) {
             }
             unify(T_NUMBER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
             const et = resolve(ctx.analyzeExpression(expr.args[1], scope));
-            if (et.kind !== "Object" || !et.isEventEmitter) {
+            if (et.kind !== "Opaque" || et.name !== "EventEmitter") {
                 throw new SemanticError(
                     "events.setMaxListeners() expects an EventEmitter",
                     expr.args[1].line,
@@ -265,7 +269,7 @@ export function tryAnalyzeNodeEventsCall(ctx, expr, method, scope) {
                 );
             }
             const et = resolve(ctx.analyzeExpression(expr.args[0], scope));
-            if (et.kind !== "Object" || !et.isEventEmitter) {
+            if (et.kind !== "Opaque" || et.name !== "EventEmitter") {
                 throw new SemanticError(
                     "events.once() expects an EventEmitter",
                     expr.args[0].line,
@@ -273,7 +277,7 @@ export function tryAnalyzeNodeEventsCall(ctx, expr, method, scope) {
                 );
             }
             unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
-            const prom = { kind: "Promise", value: et.payloadType };
+            const prom = { kind: "Promise", value: et.typeArgs[0] };
             ctx.trackedPromises.push(prom);
             return ctx.setNodeType(expr, prom);
         }

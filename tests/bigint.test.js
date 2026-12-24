@@ -20,13 +20,16 @@ describe("BigInt", () => {
             console.log("neg:", -0n === 0n, -(-42n), ~0n, ~5n, ~(-6n));
             console.log("bit:", 0b1100n & 0b1010n, 0b1100n | 0b1010n, 0b1100n ^ 0b1010n);
             console.log("negbit:", (-5n) & 3n, (-5n) | 2n, (-5n) ^ 3n);
+            const bigNeg1 = -(1n << 1200n) - 123456789n;
+            const bigNeg2 = -(1n << 1100n) - 987654321n;
+            console.log("bigNegBit:", (bigNeg1 & bigNeg2) === (bigNeg2 & bigNeg1), (bigNeg1 ^ bigNeg2) > 0n, (bigNeg1 | bigNeg2) < 0n);
             console.log("shift:", 1n << 70n, (1n << 70n) >> 68n, (-17n) >> 2n, (-1n) >> 100n);
             console.log("typeof:", typeof a, typeof BigInt);
             console.log("conv:", String(a), Boolean(0n), Boolean(1n), BigInt(42), BigInt("999999999999999999999"), BigInt(true));
         `);
     });
 
-    test("rejects invalid BigInt operations (unary +, mixing number, >>>, division by zero)", {
+    test("rejects invalid BigInt operations (unary +, mixing number, >>>, division by zero, numeric sep in string)", {
         skip: !hasToolchain,
     }, () => {
         assert.throws(() => compileAndRun("const x = +1n;"));
@@ -35,5 +38,8 @@ describe("BigInt", () => {
         const divZero = compileAndRun("const x = 1n / 0n;");
         assert.notEqual(divZero.status, 0);
         assert.match(divZero.stderr, /Division by zero/);
+        const sepStr = compileAndRun('const x = BigInt("1_000");');
+        assert.notEqual(sepStr.status, 0);
+        assert.match(sepStr.stderr, /SyntaxError/);
     });
 });

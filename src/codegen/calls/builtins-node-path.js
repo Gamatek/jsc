@@ -3,10 +3,17 @@ import { getObjectLayout } from "../layout.js";
 export const NODE_PATH_UNHANDLED = Symbol("node_path_unhandled");
 
 export function emitBuiltinNodePath(fn, expr) {
-    if (!expr.nodePathMethod) return NODE_PATH_UNHANDLED;
+    const b = expr.builtin;
+    if (!b || b.mod !== "path") return NODE_PATH_UNHANDLED;
     const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
-    const m = expr.nodePathMethod;
-    const mode = expr.nodePathMode ?? -1;
+    if (b.kind === "const") {
+        const fnName = b.name === "sep" ? "js_path_sep" : "js_path_delimiter";
+        const tmp = freshTemp("pconst");
+        emit(`${tmp} = call ptr @${fnName}(i8 ${b.meta.mode})`);
+        return tmp;
+    }
+    const m = b.name;
+    const mode = b.meta?.mode ?? -1;
 
     switch (m) {
         case "basename": {

@@ -242,3 +242,30 @@ test("regression: parameter defaults can read enclosing scope and try preserves 
     `),
     );
 });
+
+test("fixpoint constraint solver resolves chained deferred constraints regardless of order", () => {
+    assert.doesNotThrow(() =>
+        analyzeSource(`
+            class Inner {
+                val() { return 3; }
+            }
+            class Outer {
+                get() { return new Inner(); }
+            }
+            function chained(o) {
+                const a = o.get();
+                const n = a.val();
+                return new Array(n).fill(0);
+            }
+            const res = chained(new Outer());
+            console.log(res.length);
+
+            function restThenValues(obj) {
+                const { drop, ...rest } = obj;
+                return Object.values(rest);
+            }
+            const vals = restThenValues({ drop: "x", a: 1, b: 2 });
+            console.log(vals.length);
+        `),
+    );
+});

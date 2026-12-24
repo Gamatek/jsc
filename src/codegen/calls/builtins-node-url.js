@@ -39,13 +39,13 @@ function loadObjStrField(emit, freshTemp, internString, objPtr, objType, key) {
     return fv;
 }
 
-export function emitBuiltinUrlNew(fn, expr) {
+export function emitBuiltinUrlNew(fn, expr, meta = {}) {
     const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
     const input = emitExpression(expr.args[0]);
     let base = internString("");
     if (expr.args.length === 2) {
         const bVal = emitExpression(expr.args[1]);
-        base = expr.urlBaseIsObj
+        base = meta.baseIsObj
             ? loadObjStrField(emit, freshTemp, internString, bVal, expr.args[1].inferredType, "href")
             : bVal;
     }
@@ -55,7 +55,7 @@ export function emitBuiltinUrlNew(fn, expr) {
 }
 
 export function emitBuiltinUspNew(fn, expr) {
-    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
+    const { emit, freshTemp, internString, emitExpression } = fn;
     const init =
         expr.args.length === 1
             ? emitExpression(expr.args[0])
@@ -65,11 +65,9 @@ export function emitBuiltinUspNew(fn, expr) {
     return raw;
 }
 
-export function emitBuiltinUspMethod(fn, expr) {
-    if (!expr.uspMethod) return NODE_URL_UNHANDLED;
+function emitBuiltinUspMethod(fn, expr, m) {
     const { emit, freshTemp, emitExpression } = fn;
     const recv = emitExpression(expr.callee.object);
-    const m = expr.uspMethod;
     switch (m) {
         case "get": {
             const k = emitExpression(expr.args[0]);
@@ -131,10 +129,10 @@ export function emitBuiltinLegacyUrlNew(fn, expr) {
     return objPtr;
 }
 
-export function emitBuiltinUrlPatNew(fn, expr) {
+export function emitBuiltinUrlPatNew(fn, expr, meta = {}) {
     const { emit, freshTemp, internString, emitExpression } = fn;
     const star = internString("*");
-    if (expr.urlPatInitIsObj) {
+    if (meta.initIsObj) {
         const objPtr = emitExpression(expr.args[0]);
         const objType = expr.args[0].inferredType;
         const layout = getObjectLayout(objType);
@@ -173,25 +171,50 @@ export function emitBuiltinUrlPatNew(fn, expr) {
 }
 
 export function emitBuiltinNodeUrl(fn, expr) {
-    if (expr.urlPatMethod === "test") {
-        const { emit, freshTemp, internString, emitExpression } = fn;
-        const recv = emitExpression(expr.callee.object);
-        const inp = emitExpression(expr.args[0]);
-        const base = expr.args.length === 2 ? emitExpression(expr.args[1]) : internString("");
-        const tmp = freshTemp("up_test");
-        emit(`${tmp} = call i1 @js_urlpat_test(ptr ${recv}, ptr ${inp}, ptr ${base})`);
+    const b = expr.builtin;
+    if (!b || b.mod !== "url") return NODE_URL_UNHANDLED;
+    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
+    const meta = b.meta ?? {};
+
+    if (b.kind === "prop" && b.name === "usp.size") {
+        const rawPtr = emitExpression(expr.object);
+        const tmp = freshTemp("uspsz");
+        emit(`${tmp} = call double @js_usp_size(ptr ${rawPtr})`);
         return tmp;
     }
-    const uspRes = emitBuiltinUspMethod(fn, expr);
-    if (uspRes !== NODE_URL_UNHANDLED) return uspRes;
-    if (!expr.nodeUrlMethod) return NODE_URL_UNHANDLED;
-    const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
-    const m = expr.nodeUrlMethod;
+    if (b.kind === "new") {
+        if (b.name === "URL") return emitBuiltinUrlNew(fn, expr, meta);
+        if (b.name === "URLSearchParams") return emitBuiltinUspNew(fn, expr);
+        if (b.name === "Url") return emitBuiltinLegacyUrlNew(fn, expr);
+        if (b.name === "URLPattern") return emitBuiltinUrlPatNew(fn, expr, meta);
+        return NODE_URL_UNHANDLED;
+    }
+    if (b.kind === "method") {
+        if (b.name === "urlpat.test") {
+            const recv = emitExpression(expr.callee.object);
+            const inp = emitExpression(expr.args[0]);
+            const base =
+                expr.args.length === 2
+                    ? emitExpression(expr.args[1])
+                    : internString("");
+            const tmp = freshTemp("up_test");
+            emit(
+                `${tmp} = call i1 @js_urlpat_test(ptr ${recv}, ptr ${inp}, ptr ${base})`,
+            );
+            return tmp;
+        }
+        if (b.name.startsWith("usp.")) {
+            return emitBuiltinUspMethod(fn, expr, b.name.slice(4));
+        }
+        return NODE_URL_UNHANDLED;
+    }
+
+    const m = b.name;
 
     switch (m) {
         case "fileURLToPath": {
             const arg = emitExpression(expr.args[0]);
-            const href = expr.urlArgIsObj
+            const href = meta.urlArgIsObj
                 ? loadObjStrField(emit, freshTemp, internString, arg, expr.args[0].inferredType, "href")
                 : arg;
             const tmp = freshTemp("f2p");
@@ -200,7 +223,7 @@ export function emitBuiltinNodeUrl(fn, expr) {
         }
         case "fileURLToPathBuffer": {
             const arg = emitExpression(expr.args[0]);
-            const href = expr.urlArgIsObj
+            const href = meta.urlArgIsObj
                 ? loadObjStrField(emit, freshTemp, internString, arg, expr.args[0].inferredType, "href")
                 : arg;
             const pathStr = freshTemp("f2pb_s");

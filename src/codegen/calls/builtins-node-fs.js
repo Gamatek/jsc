@@ -1,4 +1,4 @@
-import { getObjectLayout } from "../layout.js";
+import { formatDouble, getObjectLayout } from "../layout.js";
 
 export const NODE_FS_UNHANDLED = Symbol("node_fs_unhandled");
 
@@ -22,9 +22,13 @@ function emitBoolOpt(emit, freshTemp, emitExpression, optNode, key) {
 }
 
 export function emitBuiltinNodeFs(fn, expr) {
-    if (!expr.nodeFsMethod) return NODE_FS_UNHANDLED;
+    const b = expr.builtin;
+    if (!b || b.mod !== "fs") return NODE_FS_UNHANDLED;
+    if (b.kind === "numConst") {
+        return formatDouble(b.meta.value);
+    }
     const { emit, freshTemp, internString, emitInlineAlloc, emitExpression } = fn;
-    const m = expr.nodeFsMethod;
+    const m = b.name;
 
     const toI32 = (node, tag = "fsi") => {
         const d = emitExpression(node);

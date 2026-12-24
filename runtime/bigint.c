@@ -14,6 +14,15 @@ typedef struct JSBigInt {
     uint32_t *limbs;  // little-endian base 2^32
 } JSBigInt;
 
+static void *bi_xmalloc(size_t n) {
+    void *p = malloc(n > 0 ? n : 1);
+    if (!p) {
+        fprintf(stderr, "Fatal error: out of memory in BigInt\n");
+        exit(1);
+    }
+    return p;
+}
+
 static JSBigInt *bi_alloc(size_t len) {
     JSBigInt *bi = (JSBigInt *)js_alloc(sizeof(JSBigInt));
     bi->sign = 0;
@@ -248,25 +257,18 @@ static int digit_val(char c) {
 }
 
 // --- Two's complement helpers for negative BigInt bitwise ops ---
-static uint32_t bi_twos_limb(const JSBigInt *a, size_t idx) {
-    if (a->sign >= 0) {
-        return idx < a->len ? a->limbs[idx] : 0U;
+static uint32_t bi_next_twos_limb(const JSBigInt *a, size_t i, uint32_t *borrow) {
+    uint32_t raw = i < a->len ? a->limbs[i] : 0U;
+    if (a->sign >= 0) return raw;
+    uint32_t sub;
+    if (raw >= *borrow) {
+        sub = raw - *borrow;
+        *borrow = 0;
+    } else {
+        sub = (uint32_t)((1ULL << 32) + raw - *borrow);
+        *borrow = 1;
     }
-    // Negative: two's complement of |a| = ~(a - 1)
-    uint32_t borrow = 1;
-    for (size_t i = 0; i <= idx; i++) {
-        uint32_t raw = i < a->len ? a->limbs[i] : 0U;
-        uint32_t sub;
-        if (raw >= borrow) {
-            sub = raw - borrow;
-            borrow = 0;
-        } else {
-            sub = (uint32_t)((1ULL << 32) + raw - borrow);
-            borrow = 1;
-        }
-        if (i == idx) return ~sub;
-    }
-    return 0xFFFFFFFFU;
+    return ~sub;
 }
 
 static JSBigInt *bi_from_twos_limbs(const uint32_t *limbs, size_t n, int neg) {
@@ -306,7 +308,6 @@ JSBigInt *js_bigint_from_str(const char *str) {
     const char *start = p;
     JSBigInt *acc = bi_zero();
     while (*p && !isspace((unsigned char)*p)) {
-        if (*p == '_') { p++; continue; }
         int d = digit_val(*p);
         if (d < 0 || (uint32_t)d >= base) {
             js_throw(js_error_new_named("SyntaxError", "Cannot convert string to a BigInt"));
@@ -351,7 +352,7 @@ char *js_bigint_to_string(const JSBigInt *a) {
     // 10^9 fits comfortably in uint32_t
     const uint32_t chunk_base = 1000000000U;
     size_t max_chunks = a->len * 2 + 2;
-    uint32_t *chunks = (uint32_t *)malloc(max_chunks * sizeof(uint32_t));
+    uint32_t *chunks = (uint32_t *)bi_xmalloc(max_chunks * sizeof(uint32_t));
     size_t nchunks = 0;
 
     JSBigInt *cur = bi_clone(a);
@@ -484,10 +485,12 @@ JSBigInt *js_bigint_not(const JSBigInt *a) {
 
 static JSBigInt *bi_bitwise_op(const JSBigInt *a, const JSBigInt *b, int op) {
     size_t n = (a->len > b->len ? a->len : b->len) + 1;
-    uint32_t *out = (uint32_t *)malloc(n * sizeof(uint32_t));
+    uint32_t *out = (uint32_t *)bi_xmalloc(n * sizeof(uint32_t));
+    uint32_t borrow_a = a->sign < 0 ? 1U : 0U;
+    uint32_t borrow_b = b->sign < 0 ? 1U : 0U;
     for (size_t i = 0; i < n; i++) {
-        uint32_t la = bi_twos_limb(a, i);
-        uint32_t lb = bi_twos_limb(b, i);
+        uint32_t la = bi_next_twos_limb(a, i, &borrow_a);
+        uint32_t lb = bi_next_twos_limb(b, i, &borrow_b);
         if (op == 0) out[i] = la & lb;
         else if (op == 1) out[i] = la | lb;
         else out[i] = la ^ lb;

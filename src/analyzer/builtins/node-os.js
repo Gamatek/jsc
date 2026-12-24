@@ -114,21 +114,22 @@ export function resolveNodeOsCallTarget(callee) {
 
 export function tryAnalyzeNodeOsConstIdent(ctx, expr) {
     if (expr.name === "__node_os__EOL") {
-        expr.nodeOsConst = "EOL";
+        expr.builtin = { mod: "os", kind: "const", name: "EOL" };
         return ctx.setNodeType(expr, T_STRING);
     }
     if (expr.name === "__node_os__devNull") {
-        expr.nodeOsConst = "devNull";
+        expr.builtin = { mod: "os", kind: "const", name: "devNull" };
         return ctx.setNodeType(expr, T_STRING);
     }
     return null;
 }
 
-export function tryAnalyzeNodeOsConstMember(ctx, expr) {
+export function tryAnalyzeNodeOsConstMember(ctx, expr, objType) {
+    if (objType !== null) return null;
     const obj = expr.object;
     if (obj.type === "Identifier" && obj.name === "__node_os") {
         if (expr.property === "EOL" || expr.property === "devNull") {
-            expr.nodeOsConst = expr.property;
+            expr.builtin = { mod: "os", kind: "const", name: expr.property };
             return ctx.setNodeType(expr, T_STRING);
         }
     }
@@ -143,7 +144,12 @@ export function tryAnalyzeNodeOsConstMember(ctx, expr) {
                 obj.object.property === "constants"));
     if (isPriorityObj) {
         if (Object.hasOwn(NODE_OS_PRIORITY_CONSTANTS, expr.property)) {
-            expr.mathConstantValue = NODE_OS_PRIORITY_CONSTANTS[expr.property];
+            expr.builtin = {
+                mod: "os",
+                kind: "numConst",
+                name: expr.property,
+                meta: { value: NODE_OS_PRIORITY_CONSTANTS[expr.property] },
+            };
             return ctx.setNodeType(expr, T_NUMBER);
         }
         throw new SemanticError(
@@ -155,7 +161,9 @@ export function tryAnalyzeNodeOsConstMember(ctx, expr) {
     return null;
 }
 
-export function tryAnalyzeNodeOsCall(ctx, expr, method, scope) {
+export function tryAnalyzeNodeOsCall(ctx, expr, scope) {
+    const method = resolveNodeOsCallTarget(expr.callee);
+    if (method === null) return null;
     const reqArgs = (min, max) => {
         if (expr.args.length < min || expr.args.length > max) {
             const expected = min === max ? `${min}` : `${min}..${max}`;
@@ -167,7 +175,7 @@ export function tryAnalyzeNodeOsCall(ctx, expr, method, scope) {
         }
     };
 
-    expr.nodeOsMethod = method;
+    expr.builtin = { mod: "os", kind: "call", name: method };
 
     switch (method) {
         case "arch":

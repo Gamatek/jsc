@@ -32,6 +32,8 @@ describe("CLI argument parser & commands", () => {
             "b",
             "--color=always",
             "--target=linux-x64",
+            "--native-cpu",
+            "--fast-int",
             "-obuild/app",
             "-Csub",
             "-O3",
@@ -39,6 +41,8 @@ describe("CLI argument parser & commands", () => {
         assert.equal(opts.command, "build");
         assert.equal(opts.colorMode, "always");
         assert.equal(opts.target, "linux-x64");
+        assert.equal(opts.nativeCpu, true);
+        assert.equal(opts.fastInt, true);
         assert.equal(opts.outputPath, "build/app");
         assert.equal(opts.changeDir, "sub");
         assert.equal(opts.optLevel, "O3");

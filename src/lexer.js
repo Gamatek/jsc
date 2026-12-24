@@ -332,6 +332,8 @@ function isWhitespace(ch) {
 export function tokenize(source) {
     const tokens = [];
     const templateBraceDepths = [];
+    const parenStack = [];
+    let lastClosedParenKind = null;
     let pos = 0;
     let line = 1;
     let col = 1;
@@ -439,7 +441,8 @@ export function tokenize(source) {
                         prev.type === TokenType.NULL ||
                         prev.type === TokenType.THIS ||
                         prev.type === TokenType.SUPER ||
-                        prev.type === TokenType.RPAREN ||
+                        (prev.type === TokenType.RPAREN &&
+                            lastClosedParenKind !== "stmt_cond") ||
                         prev.type === TokenType.RBRACKET ||
                         prev.type === TokenType.RBRACE ||
                         prev.type === TokenType.PLUS_PLUS ||
@@ -1328,6 +1331,21 @@ export function tokenize(source) {
         // Single-character operators and punctuation
         const singleType = SINGLE_CHAR_TOKENS[ch];
         if (singleType) {
+            if (singleType === TokenType.LPAREN) {
+                const prevTok =
+                    tokens.length > 0 ? tokens[tokens.length - 1] : null;
+                const isStmtCond =
+                    prevTok !== null &&
+                    (prevTok.type === TokenType.IF ||
+                        prevTok.type === TokenType.WHILE ||
+                        prevTok.type === TokenType.FOR ||
+                        (prevTok.type === TokenType.IDENT &&
+                            prevTok.value === "with"));
+                parenStack.push(isStmtCond ? "stmt_cond" : "expr");
+            } else if (singleType === TokenType.RPAREN) {
+                lastClosedParenKind =
+                    parenStack.length > 0 ? parenStack.pop() : "expr";
+            }
             advance();
             tokens.push({
                 type: singleType,

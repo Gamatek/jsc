@@ -6,6 +6,7 @@ import {
     T_NUMBER,
     T_STRING,
     T_VOID,
+    createOpaqueType,
     resolve,
     unify,
 } from "../types.js";
@@ -38,23 +39,7 @@ export const NODE_BUFFER_OBJ_CONSTANTS = Object.freeze({
 });
 
 export function createBlobType(isFile = false) {
-    return {
-        kind: "Object",
-        isBlob: true,
-        isFile,
-        fields: isFile
-            ? new Map([
-                  ["size", T_NUMBER],
-                  ["type", T_STRING],
-                  ["name", T_STRING],
-              ])
-            : new Map([
-                  ["size", T_NUMBER],
-                  ["type", T_STRING],
-              ]),
-        open: false,
-        redirect: null,
-    };
+    return createOpaqueType(isFile ? "File" : "Blob");
 }
 
 export function resolveNodeBufferCallTarget(callee) {
@@ -97,21 +82,53 @@ export function tryAnalyzeNodeBufferConstIdent(ctx, expr) {
     if (expr.name.startsWith("__node_buffer__")) {
         const key = expr.name.slice("__node_buffer__".length);
         if (Object.hasOwn(NODE_BUFFER_NUMBER_CONSTANTS, key)) {
-            expr.builtinNumberConst = NODE_BUFFER_NUMBER_CONSTANTS[key];
+            expr.builtin = {
+                mod: "buffer",
+                kind: "numConst",
+                name: key,
+                meta: { value: NODE_BUFFER_NUMBER_CONSTANTS[key] },
+            };
             return ctx.setNodeType(expr, T_NUMBER);
         }
     }
     return null;
 }
 
-export function tryAnalyzeNodeBufferConstMember(ctx, expr) {
+export function tryAnalyzeNodeBufferMember(ctx, expr, objType) {
+    if (
+        objType?.kind === "Opaque" &&
+        (objType.name === "Blob" || objType.name === "File")
+    ) {
+        if (
+            expr.property === "size" ||
+            expr.property === "type" ||
+            (objType.name === "File" && expr.property === "name")
+        ) {
+            expr.builtin = {
+                mod: "buffer",
+                kind: "prop",
+                name: `blob.${expr.property}`,
+            };
+            return ctx.setNodeType(
+                expr,
+                expr.property === "size" ? T_NUMBER : T_STRING,
+            );
+        }
+        return null;
+    }
+    if (objType !== null) return null;
     const obj = expr.object;
     if (
         obj.type === "Identifier" &&
         obj.name === "__node_buffer" &&
         Object.hasOwn(NODE_BUFFER_NUMBER_CONSTANTS, expr.property)
     ) {
-        expr.mathConstantValue = NODE_BUFFER_NUMBER_CONSTANTS[expr.property];
+        expr.builtin = {
+            mod: "buffer",
+            kind: "numConst",
+            name: expr.property,
+            meta: { value: NODE_BUFFER_NUMBER_CONSTANTS[expr.property] },
+        };
         return ctx.setNodeType(expr, T_NUMBER);
     }
     const isConstObj =
@@ -122,7 +139,12 @@ export function tryAnalyzeNodeBufferConstMember(ctx, expr) {
             obj.property === "constants");
     if (isConstObj) {
         if (Object.hasOwn(NODE_BUFFER_OBJ_CONSTANTS, expr.property)) {
-            expr.mathConstantValue = NODE_BUFFER_OBJ_CONSTANTS[expr.property];
+            expr.builtin = {
+                mod: "buffer",
+                kind: "numConst",
+                name: expr.property,
+                meta: { value: NODE_BUFFER_OBJ_CONSTANTS[expr.property] },
+            };
             return ctx.setNodeType(expr, T_NUMBER);
         }
         throw new SemanticError(
@@ -152,7 +174,7 @@ export function tryAnalyzeNodeBufferNew(ctx, expr, scope) {
                 unify(T_STRING, ot.fields.get("type"), expr.args[1]);
             }
         }
-        expr.isBuiltinBlobNew = true;
+        expr.builtin = { mod: "buffer", kind: "new", name: "Blob" };
         return ctx.setNodeType(expr, createBlobType(false));
     }
     if (expr.className === "File" || expr.className === "__node_buffer__File") {
@@ -171,21 +193,30 @@ export function tryAnalyzeNodeBufferNew(ctx, expr, scope) {
                 unify(T_STRING, ot.fields.get("type"), expr.args[2]);
             }
         }
-        expr.isBuiltinFileNew = true;
+        expr.builtin = { mod: "buffer", kind: "new", name: "File" };
         return ctx.setNodeType(expr, createBlobType(true));
     }
     return null;
 }
 
 export function tryAnalyzeBlobMethodCall(ctx, expr, objType, scope) {
-    if (objType?.kind !== "Object" || !objType.isBlob) return null;
+    if (
+        objType?.kind !== "Opaque" ||
+        (objType.name !== "Blob" && objType.name !== "File")
+    ) {
+        return null;
+    }
     const m = expr.callee.property;
-    expr.blobMethod = m;
+    expr.builtin = { mod: "buffer", kind: "method", name: `blob.${m}` };
     if (m === "text") {
-        return ctx.setNodeType(expr, T_STRING);
+        const prom = { kind: "Promise", value: T_STRING };
+        ctx.trackedPromises.push(prom);
+        return ctx.setNodeType(expr, prom);
     }
     if (m === "bytes") {
-        return ctx.setNodeType(expr, T_BUFFER);
+        const prom = { kind: "Promise", value: T_BUFFER };
+        ctx.trackedPromises.push(prom);
+        return ctx.setNodeType(expr, prom);
     }
     if (m === "slice") {
         for (let i = 0; i < Math.min(2, expr.args.length); i++) {
@@ -199,7 +230,9 @@ export function tryAnalyzeBlobMethodCall(ctx, expr, objType, scope) {
     throw new SemanticError(`Unsupported Blob method '.${m}()'`, expr.line, expr.col);
 }
 
-export function tryAnalyzeNodeBufferCall(ctx, expr, target, scope) {
+export function tryAnalyzeNodeBufferCall(ctx, expr, scope) {
+    const target = resolveNodeBufferCallTarget(expr.callee);
+    if (target === null) return null;
     const { ns, method } = target;
     const req = (min, max) => {
         if (expr.args.length < min || expr.args.length > max) {
@@ -213,24 +246,25 @@ export function tryAnalyzeNodeBufferCall(ctx, expr, target, scope) {
     };
 
     if (ns === "Buffer") {
-        expr.bufferStaticMethod = method;
+        const meta = {};
+        expr.builtin = { mod: "buffer", kind: "static", name: method, meta };
         switch (method) {
             case "from": {
                 req(1, 2);
                 const t0 = resolve(ctx.analyzeExpression(expr.args[0], scope));
                 if (t0.kind === "Concrete" && t0.name === PrimitiveType.STRING) {
-                    expr.bufferFromMode = "string";
+                    meta.fromMode = "string";
                     if (expr.args.length === 2) {
                         unify(T_STRING, ctx.analyzeExpression(expr.args[1], scope), expr.args[1]);
                     }
                 } else if (t0.kind === "Array") {
                     unify(T_NUMBER, t0.elem, expr.args[0]);
-                    expr.bufferFromMode = "array";
+                    meta.fromMode = "array";
                 } else if (t0.kind === "Concrete" && t0.name === PrimitiveType.BUFFER) {
-                    expr.bufferFromMode = "buffer";
+                    meta.fromMode = "buffer";
                 } else {
                     unify(T_STRING, t0, expr.args[0]);
-                    expr.bufferFromMode = "string";
+                    meta.fromMode = "string";
                 }
                 return ctx.setNodeType(expr, T_BUFFER);
             }
@@ -251,7 +285,8 @@ export function tryAnalyzeNodeBufferCall(ctx, expr, target, scope) {
             case "isBuffer": {
                 req(1, 1);
                 const t = resolve(ctx.analyzeExpression(expr.args[0], scope));
-                expr.isBufferResult = t.kind === "Concrete" && t.name === PrimitiveType.BUFFER;
+                meta.isBufferResult =
+                    t.kind === "Concrete" && t.name === PrimitiveType.BUFFER;
                 return ctx.setNodeType(expr, T_BOOLEAN);
             }
             case "byteLength":
@@ -275,7 +310,7 @@ export function tryAnalyzeNodeBufferCall(ctx, expr, target, scope) {
         }
     }
 
-    expr.nodeBufferMethod = method;
+    expr.builtin = { mod: "buffer", kind: "call", name: method };
     switch (method) {
         case "SlowBuffer":
             req(1, 1);

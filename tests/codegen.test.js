@@ -5,11 +5,11 @@ import { parse } from "../src/parser.js";
 import { analyze } from "../src/analyzer.js";
 import { generateLLVM } from "../src/codegen.js";
 
-function compileToIR(source) {
+function compileToIR(source, options = {}) {
     const tokens = tokenize(source);
     const ast = parse(tokens);
     const analyzed = analyze(ast);
-    return generateLLVM(analyzed);
+    return generateLLVM(analyzed, options);
 }
 
 test("generates valid LLVM IR for arithmetic and console.log", () => {
@@ -28,8 +28,8 @@ test("generates valid LLVM IR for arithmetic and console.log", () => {
     assert.match(ir, /ret i32 0/);
 });
 
-test("generates LLVM IR for recursive function (Fibonacci)", () => {
-    const ir = compileToIR(`
+test("generates LLVM IR for recursive function (Fibonacci, default double vs --fast-int)", () => {
+    const src = `
         function fib(n) {
             if (n <= 1) {
                 return n;
@@ -37,12 +37,15 @@ test("generates LLVM IR for recursive function (Fibonacci)", () => {
             return fib(n - 1) + fib(n - 2);
         }
         console.log(fib(10));
-    `);
+    `;
+    const defaultIr = compileToIR(src);
+    assert.match(defaultIr, /define internal double @js_fn_fib\(ptr %env, double %param_0\)/);
 
-    assert.match(ir, /define internal fastcc i64 @js_fn_fib\(i64 %param_0\)/);
-    assert.match(ir, /icmp sle i64 %t\d+, 1/);
-    assert.match(ir, /call fastcc i64 @js_fn_fib\(i64 %t\d+\)/);
-    assert.match(ir, /call fastcc i64 @js_fn_fib\(i64 10\)/);
+    const fastIr = compileToIR(src, { fastInt: true });
+    assert.match(fastIr, /define internal fastcc i64 @js_fn_fib\(i64 %param_0\)/);
+    assert.match(fastIr, /icmp sle i64 %t\d+, 1/);
+    assert.match(fastIr, /call fastcc i64 @js_fn_fib\(i64 %t\d+\)/);
+    assert.match(fastIr, /call fastcc i64 @js_fn_fib\(i64 10\)/);
 });
 
 test("generates UTF-8 string constants and string concatenation calls", () => {
@@ -98,7 +101,8 @@ test("generates loop blocks for for and while loops", () => {
 });
 
 test("regression: i32Symbols excludes params, handles int64 TernaryExpr, emits distinct TBAA tags and zeroext", () => {
-    const ir = compileToIR(`
+    const ir = compileToIR(
+        `
         function bitParam(x) {
             x |= 1;
             return x;
@@ -112,7 +116,9 @@ test("regression: i32Symbols excludes params, handles int64 TernaryExpr, emits d
         const arr = [1, 2, 3];
         arr.push(absI64(-4));
         console.log(bitParam(4), m, arr.length, true);
-    `);
+    `,
+        { fastInt: true },
+    );
 
     assert.match(
         ir,
@@ -126,7 +132,15 @@ test("regression: i32Symbols excludes params, handles int64 TernaryExpr, emits d
     assert.match(ir, /js_array_len/);
     assert.match(ir, /js_array_cap/);
     assert.match(ir, /declare void @js_print_bool\(i1 zeroext\)/);
-    assert.match(ir, /@js_array_sort/);
+    assert.doesNotMatch(ir, /@js_array_sort/);
+});
+
+test("selective runtime declarations omit unused module symbols", () => {
+    const ir = compileToIR('console.log("hi");');
+    assert.match(ir, /declare void @js_print_string/);
+    assert.doesNotMatch(ir, /@js_fs_read_file_sync/);
+    assert.doesNotMatch(ir, /@js_os_cpus/);
+    assert.doesNotMatch(ir, /@js_bigint_add/);
 });
 
 test("regression: JSON.stringify on objects uses StringBuilder instead of concat chains", () => {

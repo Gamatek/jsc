@@ -3,6 +3,7 @@ import {
     SemanticError,
     T_UNDEFINED,
     T_VOID,
+    checkAssignable,
     finalizeType,
     formatType,
     isNullishType,
@@ -41,6 +42,7 @@ function isPrintableType(t) {
 function isConsolePrintable(t, visited = new Set()) {
     const r = resolve(t);
     if (r.kind === "Concrete") return r.name !== PrimitiveType.VOID;
+    if (r.kind === "Opaque") return true;
     if (visited.has(r)) return true;
     visited.add(r);
     let ok = false;
@@ -73,24 +75,18 @@ function isConsolePrintable(t, visited = new Set()) {
     return ok;
 }
 
-export function finalizeAnalysis(ctx) {
-    const {
-        functions,
-        classes,
-        classMethods,
-        lambdas,
-        trackedPromises,
-        constraints,
-        trackedSymbols,
-        trackedNodes,
-    } = ctx;
+const DEFERRED_KINDS = new Set([
+    "DeferredMethodCall",
+    "ObjectValues",
+    "ObjectAssign",
+    "ObjectRest",
+    "DeferredArrayCtor",
+]);
 
-    const allFunctions = [...functions.values(), ...classMethods, ...lambdas];
-
-    // 1. Resolve deferred method calls on TypeVars before defaulting return types / array ctors / uninit vars
-    for (const c of constraints) {
-        if (c.kind !== "DeferredMethodCall") continue;
+function trySolveDeferredConstraint(ctx, c, allowOpenObjects) {
+    if (c.kind === "DeferredMethodCall") {
         const resolved = resolve(c.type);
+        if (resolved.kind === "TypeVar") return false;
         const { expr, prop, argTypes, retType, enclosingClass = null } = c;
 
         if (resolved.kind === "Class") {
@@ -114,7 +110,7 @@ export function finalizeAnalysis(ctx) {
                     ctx.setNodeType(expr.callee, fieldType);
                     expr.isIndirectCall = true;
                     expr.defaultArgNodes = [];
-                    continue;
+                    return true;
                 }
                 throw new SemanticError(
                     `Method '${prop}' does not exist on class '${resolved.classInfo.name}'`,
@@ -153,17 +149,22 @@ export function finalizeAnalysis(ctx) {
                         expr.args[i].col,
                     );
                 }
-                unify(mInfo.rawParamTypes[i + 1], argTypes[i], expr.args[i]);
+                checkAssignable(
+                    mInfo.rawParamTypes[i + 1],
+                    argTypes[i],
+                    expr.args[i],
+                );
             }
             unify(mInfo.rawReturnType, retType, expr);
             expr.classMethodInfo = mInfo;
             expr.classReceiver = expr.callee.object;
             expr.defaultArgNodes = defaultArgNodes;
-            continue;
+            return true;
         }
 
         if (resolved.kind === "Object") {
             if (!resolved.fields.has(prop)) {
+                if (resolved.open && !allowOpenObjects) return false;
                 throw new SemanticError(
                     `Property '${prop}' does not exist on object type '${formatType(resolved)}'`,
                     expr.line,
@@ -180,7 +181,7 @@ export function finalizeAnalysis(ctx) {
             ctx.setNodeType(expr.callee, fieldFnType);
             expr.isIndirectCall = true;
             expr.defaultArgNodes = [];
-            continue;
+            return true;
         }
 
         throw new SemanticError(
@@ -190,103 +191,213 @@ export function finalizeAnalysis(ctx) {
         );
     }
 
-    // 2. Resolve deferred Object.values / Object.assign unifications before defaulting uninit vars
-    for (const c of constraints) {
-        if (c.kind === "ObjectValues") {
-            const resolved = resolve(c.type);
-            if (resolved.kind === "Object") {
-                for (const v of resolved.fields.values()) {
-                    unify(c.elemType, v, c.node);
-                }
-            } else if (resolved.kind === "Class") {
-                const seen = new Set();
-                let cur = resolved.classInfo;
-                while (cur !== null) {
-                    for (const [k, v] of cur.ownFields.entries()) {
-                        if (!k.startsWith("#") && !seen.has(k)) {
-                            seen.add(k);
-                            unify(c.elemType, v, c.node);
-                        }
-                    }
-                    cur = cur.superClass;
-                }
-            } else {
-                throw new SemanticError(
-                    `Object.values() expects an object or class instance, got '${formatType(resolved)}'`,
-                    c.node.line,
-                    c.node.col,
-                );
+    if (c.kind === "ObjectValues") {
+        const resolved = resolve(c.type);
+        if (resolved.kind === "TypeVar") return false;
+        if (resolved.kind === "Object") {
+            if (resolved.open && !allowOpenObjects) return false;
+            for (const v of resolved.fields.values()) {
+                unify(c.elemType, v, c.node);
             }
-        } else if (c.kind === "ObjectAssign") {
-            const src = resolve(c.type);
-            const dst = resolve(c.targetType);
-            const srcFields = new Map();
-            if (src.kind === "Object") {
-                for (const [k, v] of src.fields.entries()) srcFields.set(k, v);
-            } else if (src.kind === "Class") {
-                let cur = src.classInfo;
-                while (cur !== null) {
-                    for (const [k, v] of cur.ownFields.entries()) {
-                        if (!k.startsWith("#") && !srcFields.has(k))
-                            srcFields.set(k, v);
+            return true;
+        }
+        if (resolved.kind === "Class") {
+            const seen = new Set();
+            let cur = resolved.classInfo;
+            while (cur !== null) {
+                for (const [k, v] of cur.ownFields.entries()) {
+                    if (!k.startsWith("#") && !seen.has(k)) {
+                        seen.add(k);
+                        unify(c.elemType, v, c.node);
                     }
-                    cur = cur.superClass;
                 }
-            } else {
-                throw new SemanticError(
-                    `Object.assign() source must be an object or class instance, got '${formatType(src)}'`,
-                    c.node.line,
-                    c.node.col,
-                );
+                cur = cur.superClass;
             }
-            for (const [k, v] of srcFields.entries()) {
-                if (dst.kind === "Object") {
-                    if (!dst.fields.has(k)) {
-                        throw new SemanticError(
-                            `Property '${k}' does not exist on target object type '${formatType(dst)}'`,
-                            c.node.line,
-                            c.node.col,
-                        );
-                    }
-                    unify(dst.fields.get(k), v, c.node);
-                } else if (dst.kind === "Class") {
-                    const found = lookupClassField(dst.classInfo, k);
-                    if (!found) {
-                        throw new SemanticError(
-                            `Property '${k}' does not exist on class '${dst.classInfo.name}'`,
-                            c.node.line,
-                            c.node.col,
-                        );
-                    }
-                    unify(found, v, c.node);
-                } else {
+            return true;
+        }
+        throw new SemanticError(
+            `Object.values() expects an object or class instance, got '${formatType(resolved)}'`,
+            c.node.line,
+            c.node.col,
+        );
+    }
+
+    if (c.kind === "ObjectAssign") {
+        const src = resolve(c.type);
+        const dst = resolve(c.targetType);
+        if (src.kind === "TypeVar" || dst.kind === "TypeVar") return false;
+        if (
+            !allowOpenObjects &&
+            ((src.kind === "Object" && src.open) ||
+                (dst.kind === "Object" && dst.open))
+        ) {
+            return false;
+        }
+        const srcFields = new Map();
+        if (src.kind === "Object") {
+            for (const [k, v] of src.fields.entries()) srcFields.set(k, v);
+        } else if (src.kind === "Class") {
+            let cur = src.classInfo;
+            while (cur !== null) {
+                for (const [k, v] of cur.ownFields.entries()) {
+                    if (!k.startsWith("#") && !srcFields.has(k))
+                        srcFields.set(k, v);
+                }
+                cur = cur.superClass;
+            }
+        } else {
+            throw new SemanticError(
+                `Object.assign() source must be an object or class instance, got '${formatType(src)}'`,
+                c.node.line,
+                c.node.col,
+            );
+        }
+        for (const [k, v] of srcFields.entries()) {
+            if (dst.kind === "Object") {
+                if (!dst.fields.has(k)) {
                     throw new SemanticError(
-                        `Object.assign() target must be an object or class instance, got '${formatType(dst)}'`,
+                        `Property '${k}' does not exist on target object type '${formatType(dst)}'`,
                         c.node.line,
                         c.node.col,
                     );
                 }
-            }
-        }
-        if (c.kind === "ObjectRest") {
-            const src = resolve(c.srcType);
-            const dst = resolve(c.dstType);
-            if (src.kind === "Object" && dst.kind === "Object") {
-                const excluded = new Set(c.excludedKeys);
-                for (const [k, v] of src.fields.entries()) {
-                    if (excluded.has(k)) continue;
-                    if (dst.fields.has(k)) {
-                        unify(dst.fields.get(k), v, c.node);
-                    } else {
-                        dst.fields.set(k, v);
-                    }
+                unify(dst.fields.get(k), v, c.node);
+            } else if (dst.kind === "Class") {
+                const found = lookupClassField(dst.classInfo, k);
+                if (!found) {
+                    throw new SemanticError(
+                        `Property '${k}' does not exist on class '${dst.classInfo.name}'`,
+                        c.node.line,
+                        c.node.col,
+                    );
                 }
-                dst.open = false;
+                unify(found, v, c.node);
+            } else {
+                throw new SemanticError(
+                    `Object.assign() target must be an object or class instance, got '${formatType(dst)}'`,
+                    c.node.line,
+                    c.node.col,
+                );
             }
         }
+        return true;
     }
 
-    // 3. Default unconstrained function return types to void (only when no value is returned)
+    if (c.kind === "ObjectRest") {
+        const src = resolve(c.srcType);
+        const dst = resolve(c.dstType);
+        if (src.kind === "TypeVar") return false;
+        if (src.kind === "Object" && src.open && !allowOpenObjects) return false;
+        if (src.kind === "Object" && dst.kind === "Object") {
+            const excluded = new Set(c.excludedKeys);
+            for (const [k, v] of src.fields.entries()) {
+                if (excluded.has(k)) continue;
+                if (dst.fields.has(k)) {
+                    unify(dst.fields.get(k), v, c.node);
+                } else {
+                    dst.fields.set(k, v);
+                }
+            }
+            dst.open = false;
+        }
+        return true;
+    }
+
+    if (c.kind === "DeferredArrayCtor") {
+        const resolvedArg = resolve(c.argType);
+        if (resolvedArg.kind === "TypeVar") return false;
+        if (
+            resolvedArg.kind === "Concrete" &&
+            resolvedArg.name === PrimitiveType.NUMBER
+        ) {
+            c.expr.arrayCtorMode = "sized";
+        } else {
+            c.expr.arrayCtorMode = "elements";
+            unify(c.elemType, c.argType, c.node);
+        }
+        return true;
+    }
+
+    return false;
+}
+
+function failUnresolvedDeferredConstraint(c) {
+    if (c.kind === "DeferredMethodCall") {
+        const resolved = resolve(c.type);
+        throw new SemanticError(
+            `Cannot call method '.${c.prop}()' on type '${formatType(resolved)}'`,
+            c.expr.line,
+            c.expr.col,
+        );
+    }
+    if (c.kind === "ObjectValues") {
+        const resolved = resolve(c.type);
+        throw new SemanticError(
+            `Object.values() expects an object or class instance, got '${formatType(resolved)}'`,
+            c.node.line,
+            c.node.col,
+        );
+    }
+    if (c.kind === "ObjectAssign") {
+        const src = resolve(c.type);
+        throw new SemanticError(
+            `Object.assign() expects an object or class instance, got '${formatType(src)}'`,
+            c.node.line,
+            c.node.col,
+        );
+    }
+    if (c.kind === "DeferredArrayCtor") {
+        c.expr.arrayCtorMode = "elements";
+        unify(c.elemType, c.argType, c.node);
+        return;
+    }
+    throw new SemanticError(
+        "Cannot infer concrete type for expression",
+        c.node.line,
+        c.node.col,
+    );
+}
+
+export function finalizeAnalysis(ctx) {
+    const {
+        functions,
+        classes,
+        classMethods,
+        lambdas,
+        trackedPromises,
+        constraints,
+        trackedSymbols,
+        trackedNodes,
+    } = ctx;
+
+    const allFunctions = [...functions.values(), ...classMethods, ...lambdas];
+
+    // 1. Solve deferred constraints to a fixpoint before applying defaults
+    const pending = constraints.filter((c) => DEFERRED_KINDS.has(c.kind));
+    const runFixpoint = (allowOpenObjects) => {
+        let progress = true;
+        while (progress && pending.length > 0) {
+            progress = false;
+            for (let i = 0; i < pending.length; ) {
+                if (
+                    trySolveDeferredConstraint(
+                        ctx,
+                        pending[i],
+                        allowOpenObjects,
+                    )
+                ) {
+                    pending.splice(i, 1);
+                    progress = true;
+                } else {
+                    i++;
+                }
+            }
+        }
+    };
+
+    runFixpoint(false);
+
+    // 2. Default unconstrained function return types to void (only when no value is returned)
     for (const fnInfo of allFunctions) {
         if (!fnInfo.hasValueReturn) {
             const raw = fnInfo.isAsync
@@ -299,7 +410,7 @@ export function finalizeAnalysis(ctx) {
         }
     }
 
-    // 4. Default unconstrained Promise value types (e.g. Promise.reject().catch(() => {})) to void
+    // 3. Default unconstrained Promise value types (e.g. Promise.reject().catch(() => {})) to void
     for (const prom of trackedPromises) {
         const inner = resolve(prom.value);
         if (inner.kind === "TypeVar") {
@@ -307,22 +418,7 @@ export function finalizeAnalysis(ctx) {
         }
     }
 
-    // 5. Resolve deferred new Array(x) constructor modes (sized vs single-element)
-    for (const c of constraints) {
-        if (c.kind !== "DeferredArrayCtor") continue;
-        const resolvedArg = resolve(c.argType);
-        if (
-            resolvedArg.kind === "Concrete" &&
-            resolvedArg.name === PrimitiveType.NUMBER
-        ) {
-            c.expr.arrayCtorMode = "sized";
-        } else {
-            c.expr.arrayCtorMode = "elements";
-            unify(c.elemType, c.argType, c.node);
-        }
-    }
-
-    // 6. Default uninitialized let/var bindings with no inferred value type to undefined
+    // 4. Default uninitialized let/var bindings with no inferred value type to undefined
     for (const sym of trackedSymbols) {
         if (sym.isUninitializedVarDecl) {
             const r = resolve(sym.rawType);
@@ -332,7 +428,7 @@ export function finalizeAnalysis(ctx) {
         }
     }
 
-    // 7. Default unconstrained synthetic arguments rest-element types to undefined
+    // 5. Default unconstrained synthetic arguments rest-element types to undefined
     for (const fnInfo of allFunctions) {
         if (fnInfo.isSyntheticArgsRest && fnInfo.restElemType) {
             const r = resolve(fnInfo.restElemType);
@@ -342,16 +438,15 @@ export function finalizeAnalysis(ctx) {
         }
     }
 
+    // 6. Final fixpoint pass after defaults (allowing settled open objects), then reject unresolved
+    runFixpoint(true);
+    for (const c of pending) {
+        failUnresolvedDeferredConstraint(c);
+    }
+
     // Validate deferred constraints
     for (const c of constraints) {
-        if (
-            c.kind === "DeferredMethodCall" ||
-            c.kind === "DeferredArrayCtor" ||
-            c.kind === "ObjectValues" ||
-            c.kind === "ObjectAssign" ||
-            c.kind === "ObjectRest"
-        )
-            continue;
+        if (DEFERRED_KINDS.has(c.kind)) continue;
         const resolved = resolve(c.type);
 
         if (c.kind === "NonVoid") {
@@ -591,7 +686,8 @@ export function finalizeAnalysis(ctx) {
                 resolved.kind === "Class" ||
                 resolved.kind === "Map" ||
                 resolved.kind === "Set" ||
-                resolved.kind === "Promise";
+                resolved.kind === "Promise" ||
+                resolved.kind === "Opaque";
             if (
                 !isRef &&
                 (resolved.kind !== "Concrete" ||

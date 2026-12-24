@@ -55,4 +55,13 @@ describe("RegExp", () => {
         assert.notEqual(res.status, 0);
         assert.match(res.stderr, /SyntaxError|regular expression/);
     });
+
+    test("handles long quantified matches without stack overflow", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(`
+            const longA = "a".repeat(10000);
+            console.log("long:", /a+/.test(longA), /^a+$/.test(longA), /a+b/.test(longA));
+        `);
+    });
 });

@@ -11,6 +11,7 @@ import {
     isMapType,
     isNullableType,
     isObjectType,
+    isOpaqueType,
     isPromiseType,
     isSetType,
     isTupleType,
@@ -121,6 +122,12 @@ export function createValueHelpers(fn) {
             emit(`br label %${doneLabel}`);
 
             emitLabel(doneLabel);
+            return;
+        }
+        if (isOpaqueType(type)) {
+            emit(
+                `call void @js_print_string(ptr ${internString(`[object ${type.name}]`)})`,
+            );
             return;
         }
         if (isClassType(type)) {
@@ -384,7 +391,8 @@ export function createValueHelpers(fn) {
             isClassType(type) ||
             isMapType(type) ||
             isSetType(type) ||
-            isPromiseType(type)
+            isPromiseType(type) ||
+            isOpaqueType(type)
         ) {
             const tmp = freshTemp();
             emit(`${tmp} = icmp eq ptr ${lhs}, ${rhs}`);
@@ -565,6 +573,9 @@ export function createValueHelpers(fn) {
             const res = freshTemp("jarr_out");
             emit(`${res} = call ptr @js_sb_finish(ptr ${sb})`);
             return res;
+        }
+        if (isOpaqueType(type)) {
+            return internString("{}");
         }
         if (isObjectType(type) || isClassType(type)) {
             const layout = getStructLayout(type);

@@ -1,1 +1,1 @@
-export { generateLLVM } from "./codegen/index.js";
+export { generateLLVM, generateLLVMWithMeta } from "./codegen/index.js";

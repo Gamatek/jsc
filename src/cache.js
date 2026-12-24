@@ -72,13 +72,13 @@ function getFingerprintPath(outputPath, entryPath = null) {
 
 export function getStandaloneRunOutputPath(
     inputPath,
-    { optLevel, strip, target },
+    { optLevel, strip, target, nativeCpu = false, fastInt = false },
 ) {
     const absIn = path.resolve(inputPath);
     const key = crypto
         .createHash("sha256")
         .update(
-            `${absIn}\0${optLevel}\0${strip ? "1" : "0"}\0${target ?? "host"}`,
+            `${absIn}\0${optLevel}\0${strip ? "1" : "0"}\0${target ?? "host"}\0${nativeCpu ? "1" : "0"}\0${fastInt ? "1" : "0"}`,
         )
         .digest("hex")
         .slice(0, 16);
@@ -100,13 +100,17 @@ export function computeBuildFingerprint({
     optLevel,
     strip,
     target,
+    nativeCpu = false,
+    fastInt = false,
     runtimeKey,
 }) {
     const hash = crypto.createHash("sha256");
     hash.update(`compiler:${getCompilerSignature()}\0`);
     hash.update(`entry:${path.resolve(entryPath)}\0`);
     hash.update(`tc:${toolchainKind}:${toolchainVersion}\0`);
-    hash.update(`opts:${optLevel}:${strip ? "1" : "0"}:${target ?? "host"}\0`);
+    hash.update(
+        `opts:${optLevel}:${strip ? "1" : "0"}:${target ?? "host"}:${nativeCpu ? "1" : "0"}:${fastInt ? "1" : "0"}\0`,
+    );
     hash.update(`rt:${runtimeKey}\0`);
 
     for (const file of moduleFiles) {
@@ -128,6 +132,8 @@ export function checkBuildCache({
     optLevel,
     strip,
     target,
+    nativeCpu = false,
+    fastInt = false,
     runtimeKey,
 }) {
     const absOut = path.resolve(outputPath);
@@ -170,6 +176,8 @@ export function checkBuildCache({
         optLevel,
         strip,
         target,
+        nativeCpu,
+        fastInt,
         runtimeKey,
     });
 
@@ -207,6 +215,8 @@ export function writeBuildCache({
     optLevel,
     strip,
     target,
+    nativeCpu = false,
+    fastInt = false,
     runtimeKey,
 }) {
     const absOut = path.resolve(outputPath);
@@ -218,6 +228,8 @@ export function writeBuildCache({
         optLevel,
         strip,
         target,
+        nativeCpu,
+        fastInt,
         runtimeKey,
     });
     if (fingerprint === null) return;

@@ -161,6 +161,38 @@ JSPromise *js_ee_once_promise(JSEventEmitter *ee, const char *event, int64_t val
     return p;
 }
 
+typedef struct {
+    JSPromise **wsnap;
+    int64_t count;
+    const void *payload;
+    int64_t payload_size;
+} JSWaiterEmitCtx;
+
+static void js_ee_emit_waiters_body(void *raw) {
+    JSWaiterEmitCtx *ctx = (JSWaiterEmitCtx *)raw;
+    for (int64_t i = 0; i < ctx->count; i++) {
+        void *slot = js_promise_fulfill_slot(ctx->wsnap[i]);
+        if (ctx->payload && ctx->payload_size > 0 && slot) {
+            memcpy(slot, ctx->payload, (size_t)ctx->payload_size);
+        }
+        js_promise_notify_fulfilled(ctx->wsnap[i]);
+    }
+}
+
+typedef struct {
+    JSEventListener *snap;
+    int64_t count;
+    const void *payload;
+    JSEventInvokeFn invoke;
+} JSEmitCtx;
+
+static void js_ee_emit_body(void *raw) {
+    JSEmitCtx *ctx = (JSEmitCtx *)raw;
+    for (int64_t i = 0; i < ctx->count; i++) {
+        ctx->invoke(ctx->snap[i].fn_ptr, ctx->snap[i].env_ptr, ctx->payload);
+    }
+}
+
 bool js_ee_emit(
     JSEventEmitter *ee,
     const char *event,
@@ -179,14 +211,10 @@ bool js_ee_emit(
         JSPromise **wsnap = (JSPromise **)malloc((size_t)wn * sizeof(JSPromise *));
         memcpy(wsnap, e->waiters, (size_t)wn * sizeof(JSPromise *));
         e->waiter_len = 0;
-        for (int64_t i = 0; i < wn; i++) {
-            void *slot = js_promise_fulfill_slot(wsnap[i]);
-            if (payload && payload_size > 0 && slot) {
-                memcpy(slot, payload, (size_t)payload_size);
-            }
-            js_promise_notify_fulfilled(wsnap[i]);
-        }
+        JSWaiterEmitCtx wctx = { wsnap, wn, payload, payload_size };
+        bool wthrew = js_try_exec(js_ee_emit_waiters_body, &wctx);
         free(wsnap);
+        if (wthrew) js_rethrow();
     }
 
     if (e->len == 0) return true;
@@ -203,9 +231,9 @@ bool js_ee_emit(
     }
     e->len = w;
 
-    for (int64_t i = 0; i < n; i++) {
-        invoke(snap[i].fn_ptr, snap[i].env_ptr, payload);
-    }
+    JSEmitCtx ctx = { snap, n, payload, invoke };
+    bool threw = js_try_exec(js_ee_emit_body, &ctx);
     free(snap);
+    if (threw) js_rethrow();
     return true;
 }

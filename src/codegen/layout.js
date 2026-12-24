@@ -38,6 +38,10 @@ export function isPromiseType(type) {
     return typeof type === "object" && type !== null && type.kind === "Promise";
 }
 
+export function isOpaqueType(type) {
+    return typeof type === "object" && type !== null && type.kind === "Opaque";
+}
+
 export function isNullableType(type) {
     return (
         typeof type === "object" && type !== null && type.kind === "Nullable"
@@ -86,7 +90,8 @@ export function toLlvmType(type) {
         isClassCtorType(type) ||
         isMapType(type) ||
         isSetType(type) ||
-        isPromiseType(type)
+        isPromiseType(type) ||
+        isOpaqueType(type)
     )
         return "ptr";
     switch (type) {
@@ -123,7 +128,8 @@ export function alignOf(type) {
         isClassCtorType(type) ||
         isMapType(type) ||
         isSetType(type) ||
-        isPromiseType(type)
+        isPromiseType(type) ||
+        isOpaqueType(type)
     )
         return 8;
     switch (type) {
@@ -157,7 +163,8 @@ export function zeroValueOf(type) {
         isClassCtorType(type) ||
         isMapType(type) ||
         isSetType(type) ||
-        isPromiseType(type)
+        isPromiseType(type) ||
+        isOpaqueType(type)
     )
         return "null";
     switch (type) {

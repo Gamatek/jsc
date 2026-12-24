@@ -14,25 +14,15 @@ import {
     T_STRING,
     T_UNDEFINED,
     T_VOID,
+    checkAssignable,
     createErrorType,
+    formatType,
     isNullishType,
     lookupClassMethod,
     resolve,
     unify,
 } from "../types.js";
-import { tryAnalyzeNodeFsConstantsMember } from "./node-fs.js";
-import { tryAnalyzeNodePathConstMember } from "./node-path.js";
-import { tryAnalyzeNodeOsConstMember } from "./node-os.js";
-import { tryAnalyzeUspMethodCall, tryAnalyzeUrlPatMethodCall } from "./node-url.js";
-import {
-    tryAnalyzeBlobMethodCall,
-    tryAnalyzeNodeBufferConstMember,
-} from "./node-buffer.js";
-import {
-    tryAnalyzeEventEmitterMethod,
-    tryAnalyzeNodeEventsConstMember,
-} from "./node-events.js";
-import { tryAnalyzeTextCodecMethod } from "./node-util.js";
+import { builtinRegistry } from "../../builtins/registry.js";
 
 export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -75,7 +65,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
         }
         for (let i = 0; i < expr.args.length; i++) {
             const argType = ctx.analyzeExpression(expr.args[i], scope);
-            unify(ctor.rawParamTypes[i + 1], argType, expr.args[i]);
+            checkAssignable(ctor.rawParamTypes[i + 1], argType, expr.args[i]);
         }
         expr.isSuperCtorCall = true;
         expr.superClassInfo = superCls;
@@ -128,7 +118,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
         }
         for (let i = 0; i < expr.args.length; i++) {
             const argType = ctx.analyzeExpression(expr.args[i], scope);
-            unify(mInfo.rawParamTypes[i + 1], argType, expr.args[i]);
+            checkAssignable(mInfo.rawParamTypes[i + 1], argType, expr.args[i]);
         }
         expr.isSuperMethodCall = true;
         expr.classMethodInfo = mInfo;
@@ -199,7 +189,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
             }
             for (let i = 0; i < expr.args.length; i++) {
                 const argType = ctx.analyzeExpression(expr.args[i], scope);
-                unify(mInfo.rawParamTypes[i], argType, expr.args[i]);
+                checkAssignable(mInfo.rawParamTypes[i], argType, expr.args[i]);
             }
             expr.isStaticMethodCall = true;
             expr.classMethodInfo = mInfo;
@@ -245,7 +235,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                     message: `Cannot pass 'void' as argument ${i + 1} to '${mInfo.name}'`,
                     node: expr.args[i],
                 });
-                unify(mInfo.rawParamTypes[i + 1], argType, expr.args[i]);
+                checkAssignable(mInfo.rawParamTypes[i + 1], argType, expr.args[i]);
             }
             expr.classMethodInfo = mInfo;
             expr.classReceiver = expr.callee.object;
@@ -352,21 +342,21 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
         );
     }
 
-    // Map instance methods
-    const uspRes = tryAnalyzeUspMethodCall(ctx, expr, resolvedObj, scope);
-    if (uspRes !== null) return uspRes;
-
-    const upatRes = tryAnalyzeUrlPatMethodCall(ctx, expr, resolvedObj, scope);
-    if (upatRes !== null) return upatRes;
-
-    const blobRes = tryAnalyzeBlobMethodCall(ctx, expr, resolvedObj, scope);
-    if (blobRes !== null) return blobRes;
-
-    const eeRes = tryAnalyzeEventEmitterMethod(ctx, expr, resolvedObj, scope);
-    if (eeRes !== null) return eeRes;
-
-    const tcRes = tryAnalyzeTextCodecMethod(ctx, expr, resolvedObj, scope);
-    if (tcRes !== null) return tcRes;
+    // Opaque built-in instance methods (Blob, File, URLSearchParams, URLPattern, EventEmitter, TextEncoder, TextDecoder)
+    if (resolvedObj.kind === "Opaque") {
+        const opaqueRes = builtinRegistry.tryAnalyzeOpaqueMethod(
+            ctx,
+            expr,
+            resolvedObj,
+            scope,
+        );
+        if (opaqueRes !== null) return opaqueRes;
+        throw new SemanticError(
+            `Unsupported method '.${prop}()' on '${formatType(resolvedObj)}'`,
+            expr.line,
+            expr.col,
+        );
+    }
 
     if (
         resolvedObj.kind === "Concrete" &&
@@ -823,7 +813,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                     message: `Cannot ${prop} 'void' into array`,
                     node: arg,
                 });
-                unify(elemType, argType, arg);
+                checkAssignable(elemType, argType, arg);
             }
             return ctx.setNodeType(expr, T_NUMBER);
         }
@@ -935,7 +925,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                     expr.args[0],
                 );
             } else {
-                unify(elemType, fillType, expr.args[0]);
+                checkAssignable(elemType, fillType, expr.args[0]);
             }
             return ctx.setNodeType(expr, { kind: "Array", elem: elemType });
         }
@@ -987,7 +977,7 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
                 );
             }
             const argType = ctx.analyzeExpression(expr.args[0], scope);
-            unify(elemType, argType, expr.args[0]);
+            checkAssignable(elemType, argType, expr.args[0]);
             constraints.push({
                 kind: "RefEquatable",
                 type: elemType,
@@ -1110,16 +1100,8 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
 export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
     const { classes } = ctx;
-    const fsConst = tryAnalyzeNodeFsConstantsMember(ctx, expr);
-    if (fsConst !== null) return fsConst;
-    const pathConst = tryAnalyzeNodePathConstMember(ctx, expr);
-    if (pathConst !== null) return pathConst;
-    const osConst = tryAnalyzeNodeOsConstMember(ctx, expr);
-    if (osConst !== null) return osConst;
-    const bufConst = tryAnalyzeNodeBufferConstMember(ctx, expr);
-    if (bufConst !== null) return bufConst;
-    const evConst = tryAnalyzeNodeEventsConstMember(ctx, expr);
-    if (evConst !== null) return evConst;
+    const builtinConst = builtinRegistry.tryAnalyzeMember(ctx, expr, null);
+    if (builtinConst !== null) return builtinConst;
 
     const resolveStaticMember = (clsInfo) => {
         ctx.assertPrivateAccess(clsInfo, expr.property, expr);

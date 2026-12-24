@@ -53,6 +53,19 @@ describe("node:events built-in module", () => {
                 ee.removeAllListeners("msg");
                 console.log("afterAll:", ee.listenerCount("msg"));
 
+                // listener throw caught cleanly via try/catch (js_try_exec safety)
+                const errEe = new EventEmitter();
+                errEe.on("boom", (x) => {
+                    throw new Error("listener-err:" + x);
+                });
+                let caughtMsg = "";
+                try {
+                    errEe.emit("boom", "ok");
+                } catch (e) {
+                    caughtMsg = e.message;
+                }
+                console.log("caught:", caughtMsg);
+
                 // async events.once()
                 const numEe = new EventEmitter();
                 const waiter = once(numEe, "tick");
@@ -89,6 +102,7 @@ describe("node:events built-in module", () => {
                 "afterOff: 1",
                 "log2: [ 'pre:A', 'on:A', 'once:A', 'pre:B', 'on:B', 'pre:C' ]",
                 "afterAll: 0",
+                "caught: listener-err:ok",
                 "awaited: 42",
                 "",
             ].join("\n");

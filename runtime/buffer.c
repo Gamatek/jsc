@@ -305,8 +305,11 @@ char *js_buffer_to_string(const JSBuffer *b, const char *encoding) {
         free(buf);
         return out;
     }
-    if (strcmp(encoding, "base64") == 0) {
-        static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if (strcmp(encoding, "base64") == 0 || strcmp(encoding, "base64url") == 0) {
+        int is_url = strcmp(encoding, "base64url") == 0;
+        static const char b64_std[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        static const char b64_url[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        const char *b64 = is_url ? b64_url : b64_std;
         size_t out_len = ((len + 2) / 3) * 4;
         char *buf = (char *)malloc(out_len + 1);
         size_t o = 0;
@@ -316,8 +319,10 @@ char *js_buffer_to_string(const JSBuffer *b, const char *encoding) {
             if (i + 2 < len) v |= (uint32_t)b->data[i + 2];
             buf[o++] = b64[(v >> 18) & 63];
             buf[o++] = b64[(v >> 12) & 63];
-            buf[o++] = (i + 1 < len) ? b64[(v >> 6) & 63] : '=';
-            buf[o++] = (i + 2 < len) ? b64[v & 63] : '=';
+            if (i + 1 < len) buf[o++] = b64[(v >> 6) & 63];
+            else if (!is_url) buf[o++] = '=';
+            if (i + 2 < len) buf[o++] = b64[v & 63];
+            else if (!is_url) buf[o++] = '=';
         }
         buf[o] = '\0';
         char *out = js_str_dup_len(buf, o);

@@ -6,6 +6,7 @@ import {
     T_NUMBER,
     T_STRING,
     T_VOID,
+    createOpaqueType,
     resolve,
     unify,
 } from "../types.js";
@@ -43,23 +44,23 @@ function createMimeTypeObj() {
 }
 
 function createTextEncoderType() {
-    return {
-        kind: "Object",
-        isTextEncoder: true,
-        fields: new Map([["encoding", T_STRING]]),
-        open: false,
-        redirect: null,
-    };
+    return createOpaqueType("TextEncoder");
 }
 
 function createTextDecoderType() {
-    return {
-        kind: "Object",
-        isTextDecoder: true,
-        fields: new Map([["encoding", T_STRING]]),
-        open: false,
-        redirect: null,
-    };
+    return createOpaqueType("TextDecoder");
+}
+
+export function tryAnalyzeNodeUtilMember(ctx, expr, objType) {
+    if (
+        objType?.kind === "Opaque" &&
+        (objType.name === "TextEncoder" || objType.name === "TextDecoder") &&
+        expr.property === "encoding"
+    ) {
+        expr.builtin = { mod: "util", kind: "prop", name: "codec.encoding" };
+        return ctx.setNodeType(expr, T_STRING);
+    }
+    return null;
 }
 
 export function resolveNodeUtilCallTarget(callee) {
@@ -89,7 +90,7 @@ export function tryAnalyzeNodeUtilNew(ctx, expr, scope) {
         expr.className === "TextEncoder" ||
         expr.className === "__node_util__TextEncoder"
     ) {
-        expr.isBuiltinTextEncoderNew = true;
+        expr.builtin = { mod: "util", kind: "new", name: "TextEncoder" };
         return ctx.setNodeType(expr, createTextEncoderType());
     }
     if (
@@ -106,7 +107,7 @@ export function tryAnalyzeNodeUtilNew(ctx, expr, scope) {
         if (expr.args.length === 1) {
             unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
         }
-        expr.isBuiltinTextDecoderNew = true;
+        expr.builtin = { mod: "util", kind: "new", name: "TextDecoder" };
         return ctx.setNodeType(expr, createTextDecoderType());
     }
     if (
@@ -121,15 +122,15 @@ export function tryAnalyzeNodeUtilNew(ctx, expr, scope) {
             );
         }
         unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-        expr.isBuiltinMimeTypeNew = true;
+        expr.builtin = { mod: "util", kind: "new", name: "MIMEType" };
         return ctx.setNodeType(expr, createMimeTypeObj());
     }
     return null;
 }
 
 export function tryAnalyzeTextCodecMethod(ctx, expr, objType, scope) {
-    if (objType?.kind !== "Object") return null;
-    if (objType.isTextEncoder && expr.callee.property === "encode") {
+    if (objType?.kind !== "Opaque") return null;
+    if (objType.name === "TextEncoder" && expr.callee.property === "encode") {
         if (expr.args.length !== 1) {
             throw new SemanticError(
                 `TextEncoder.encode() expects 1 argument, got ${expr.args.length}`,
@@ -138,10 +139,10 @@ export function tryAnalyzeTextCodecMethod(ctx, expr, objType, scope) {
             );
         }
         unify(T_STRING, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-        expr.textCodecMethod = "encode";
+        expr.builtin = { mod: "util", kind: "method", name: "encode" };
         return ctx.setNodeType(expr, T_BUFFER);
     }
-    if (objType.isTextDecoder && expr.callee.property === "decode") {
+    if (objType.name === "TextDecoder" && expr.callee.property === "decode") {
         if (expr.args.length !== 1) {
             throw new SemanticError(
                 `TextDecoder.decode() expects 1 argument, got ${expr.args.length}`,
@@ -150,13 +151,15 @@ export function tryAnalyzeTextCodecMethod(ctx, expr, objType, scope) {
             );
         }
         unify(T_BUFFER, ctx.analyzeExpression(expr.args[0], scope), expr.args[0]);
-        expr.textCodecMethod = "decode";
+        expr.builtin = { mod: "util", kind: "method", name: "decode" };
         return ctx.setNodeType(expr, T_STRING);
     }
     return null;
 }
 
-export function tryAnalyzeNodeUtilCall(ctx, expr, target, scope) {
+export function tryAnalyzeNodeUtilCall(ctx, expr, scope) {
+    const target = resolveNodeUtilCallTarget(expr.callee);
+    if (target === null) return null;
     const { ns, method } = target;
     if (ns === "types") {
         if (expr.args.length !== 1) {
@@ -167,27 +170,27 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, target, scope) {
             );
         }
         const t = resolve(ctx.analyzeExpression(expr.args[0], scope));
-        expr.nodeUtilTypesConst = false;
+        let constVal = false;
         switch (method) {
             case "isRegExp":
-                expr.nodeUtilTypesConst = t.kind === "Concrete" && t.name === PrimitiveType.REGEXP;
+                constVal = t.kind === "Concrete" && t.name === PrimitiveType.REGEXP;
                 break;
             case "isPromise":
-                expr.nodeUtilTypesConst = t.kind === "Promise";
+                constVal = t.kind === "Promise";
                 break;
             case "isMap":
-                expr.nodeUtilTypesConst = t.kind === "Map";
+                constVal = t.kind === "Map";
                 break;
             case "isSet":
-                expr.nodeUtilTypesConst = t.kind === "Set";
+                constVal = t.kind === "Set";
                 break;
             case "isUint8Array":
             case "isTypedArray":
             case "isArrayBufferView":
-                expr.nodeUtilTypesConst = t.kind === "Concrete" && t.name === PrimitiveType.BUFFER;
+                constVal = t.kind === "Concrete" && t.name === PrimitiveType.BUFFER;
                 break;
             case "isNativeError":
-                expr.nodeUtilTypesConst = t.kind === "Object" && t.fields.has("name") && t.fields.has("message");
+                constVal = t.kind === "Object" && t.fields.has("name") && t.fields.has("message");
                 break;
             case "isDate":
             case "isArrayBuffer":
@@ -195,7 +198,7 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, target, scope) {
             case "isBoxedPrimitive":
             case "isModuleNamespaceObject":
             case "isAsyncFunction":
-                expr.nodeUtilTypesConst = false;
+                constVal = false;
                 break;
             default:
                 throw new SemanticError(
@@ -204,10 +207,17 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, target, scope) {
                     expr.col,
                 );
         }
+        expr.builtin = {
+            mod: "util",
+            kind: "types",
+            name: method,
+            meta: { value: constVal },
+        };
         return ctx.setNodeType(expr, T_BOOLEAN);
     }
 
-    expr.nodeUtilMethod = method;
+    const meta = {};
+    expr.builtin = { mod: "util", kind: "call", name: method, meta };
     switch (method) {
         case "format":
             if (expr.args.length < 1) {
@@ -248,7 +258,7 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, target, scope) {
                 throw new SemanticError("util.isArray() expects 1 argument", expr.line, expr.col);
             }
             const t = resolve(ctx.analyzeExpression(expr.args[0], scope));
-            expr.isArrayResult = t.kind === "Array" || t.kind === "Tuple";
+            meta.isArrayResult = t.kind === "Array" || t.kind === "Tuple";
             return ctx.setNodeType(expr, T_BOOLEAN);
         }
 

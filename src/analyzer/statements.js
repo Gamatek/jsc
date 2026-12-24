@@ -3,8 +3,10 @@ import {
     Scope,
     SemanticError,
     T_BOOLEAN,
+    T_NUMBER,
     T_UNDEFINED,
     T_VOID,
+    checkAssignable,
     createErrorType,
     isNullishType,
     resolve,
@@ -192,17 +194,17 @@ export function createStatementAnalyzer(ctx) {
                     message: `Default value for parameter '${fnInfo.params[i]}' cannot be 'void'`,
                     node: defExpr,
                 });
-                unify(fnInfo.rawParamTypes[i], defType, defExpr);
+                checkAssignable(fnInfo.rawParamTypes[i], defType, defExpr);
             }
         }
 
         const prevReturnTarget = ctx.returnTargetFunction;
-        const prevTryReturnState = ctx.currentTryReturnState;
+        const prevTryControlState = ctx.currentTryControlState;
         const prevActiveLabels = ctx.activeLabels;
         functionStack.push(fnInfo);
         ctx.currentFunction = fnInfo;
         ctx.returnTargetFunction = fnInfo;
-        ctx.currentTryReturnState = null;
+        ctx.currentTryControlState = null;
         ctx.activeLabels = [];
 
         for (let i = 0; i < fnInfo.params.length; i++) {
@@ -226,7 +228,7 @@ export function createStatementAnalyzer(ctx) {
         functionStack.pop();
         ctx.currentFunction = prevFunction;
         ctx.returnTargetFunction = prevReturnTarget;
-        ctx.currentTryReturnState = prevTryReturnState;
+        ctx.currentTryControlState = prevTryControlState;
         ctx.activeLabels = prevActiveLabels;
         ctx.loopDepth = prevLoopDepth;
         ctx.switchDepth = prevSwitchDepth;
@@ -509,10 +511,10 @@ export function createStatementAnalyzer(ctx) {
                                     stmt,
                                 );
                             } else {
-                                unify(existing.rawType, initType, stmt);
+                                checkAssignable(existing.rawType, initType, stmt);
                             }
                         } else {
-                            unify(existing.rawType, initType, stmt);
+                            checkAssignable(existing.rawType, initType, stmt);
                         }
                     }
                     stmt.symbol = existing;
@@ -756,6 +758,22 @@ export function createStatementAnalyzer(ctx) {
                             stmt.col,
                         );
                     }
+                    const ctrl = ctx.currentTryControlState;
+                    if (ctrl !== null && ctrl.outerLabels.has(stmt.label)) {
+                        let idx = ctrl.jumps.findIndex(
+                            (j) => j.kind === "break" && j.label === stmt.label,
+                        );
+                        if (idx === -1) {
+                            idx = ctrl.jumps.length;
+                            ctrl.jumps.push({
+                                kind: "break",
+                                label: stmt.label,
+                                outerTryJump: null,
+                            });
+                        }
+                        ctx.captureVariable(ctrl.exitKindSym);
+                        stmt.tryJump = { state: ctrl, code: 2 + idx };
+                    }
                     return;
                 }
                 if (ctx.loopDepth === 0 && ctx.switchDepth === 0) {
@@ -764,6 +782,26 @@ export function createStatementAnalyzer(ctx) {
                         stmt.line,
                         stmt.col,
                     );
+                }
+                const ctrl = ctx.currentTryControlState;
+                if (
+                    ctrl !== null &&
+                    ctx.loopDepth === ctrl.outerLoopDepth &&
+                    ctx.switchDepth === ctrl.outerSwitchDepth
+                ) {
+                    let idx = ctrl.jumps.findIndex(
+                        (j) => j.kind === "break" && j.label === null,
+                    );
+                    if (idx === -1) {
+                        idx = ctrl.jumps.length;
+                        ctrl.jumps.push({
+                            kind: "break",
+                            label: null,
+                            outerTryJump: null,
+                        });
+                    }
+                    ctx.captureVariable(ctrl.exitKindSym);
+                    stmt.tryJump = { state: ctrl, code: 2 + idx };
                 }
                 return;
             }
@@ -780,6 +818,23 @@ export function createStatementAnalyzer(ctx) {
                             stmt.col,
                         );
                     }
+                    const ctrl = ctx.currentTryControlState;
+                    if (ctrl !== null && ctrl.outerLabels.has(stmt.label)) {
+                        let idx = ctrl.jumps.findIndex(
+                            (j) =>
+                                j.kind === "continue" && j.label === stmt.label,
+                        );
+                        if (idx === -1) {
+                            idx = ctrl.jumps.length;
+                            ctrl.jumps.push({
+                                kind: "continue",
+                                label: stmt.label,
+                                outerTryJump: null,
+                            });
+                        }
+                        ctx.captureVariable(ctrl.exitKindSym);
+                        stmt.tryJump = { state: ctrl, code: 2 + idx };
+                    }
                     return;
                 }
                 if (ctx.loopDepth === 0) {
@@ -788,6 +843,22 @@ export function createStatementAnalyzer(ctx) {
                         stmt.line,
                         stmt.col,
                     );
+                }
+                const ctrl = ctx.currentTryControlState;
+                if (ctrl !== null && ctx.loopDepth === ctrl.outerLoopDepth) {
+                    let idx = ctrl.jumps.findIndex(
+                        (j) => j.kind === "continue" && j.label === null,
+                    );
+                    if (idx === -1) {
+                        idx = ctrl.jumps.length;
+                        ctrl.jumps.push({
+                            kind: "continue",
+                            label: null,
+                            outerTryJump: null,
+                        });
+                    }
+                    ctx.captureVariable(ctrl.exitKindSym);
+                    stmt.tryJump = { state: ctrl, code: 2 + idx };
                 }
                 return;
             }
@@ -817,25 +888,34 @@ export function createStatementAnalyzer(ctx) {
                             ? enclosingRetFn.rawInnerReturnType
                             : enclosingRetFn.rawReturnType
                         : null;
-                const tryRetState =
-                    enclosingRetFn !== null
-                        ? {
-                              didReturnSym: ctx.createSymbol(
-                                  `__try_did_ret_${tryId}`,
-                                  "let",
-                                  T_BOOLEAN,
-                                  scope,
-                              ),
-                              retValSym: ctx.createSymbol(
-                                  `__try_ret_val_${tryId}`,
-                                  "let",
-                                  effectiveRetType,
-                                  scope,
-                              ),
-                              used: false,
-                              enclosingFn: enclosingRetFn,
-                          }
-                        : null;
+                const exitKindSym = ctx.createSymbol(
+                    `__try_exit_${tryId}`,
+                    "let",
+                    T_NUMBER,
+                    scope,
+                );
+                exitKindSym.isTopLevelGlobal = false;
+                let retValSym = null;
+                if (effectiveRetType !== null) {
+                    retValSym = ctx.createSymbol(
+                        `__try_ret_${tryId}`,
+                        "let",
+                        effectiveRetType,
+                        scope,
+                    );
+                    retValSym.isTopLevelGlobal = false;
+                }
+                const tryControlState = {
+                    exitKindSym,
+                    retValSym,
+                    jumps: [],
+                    hasReturn: false,
+                    enclosingFn: enclosingRetFn,
+                    outerLoopDepth: ctx.loopDepth,
+                    outerSwitchDepth: ctx.switchDepth,
+                    outerLabels: new Set(ctx.activeLabels.map((e) => e.label)),
+                    outerReturnState: null,
+                };
 
                 function liftBlockAsTryFn(blockNode, extraScopeSetup) {
                     const fnId = ctx.nextLambdaId++;
@@ -859,13 +939,13 @@ export function createStatementAnalyzer(ctx) {
                     const prevFn = ctx.currentFunction;
                     const prevLoop = ctx.loopDepth;
                     const prevSwitch = ctx.switchDepth;
-                    const prevTryRet = ctx.currentTryReturnState;
+                    const prevTryCtrl = ctx.currentTryControlState;
                     const prevLabels = ctx.activeLabels;
 
                     const innerScope = new Scope(scope);
                     functionStack.push(fnInfo);
                     ctx.currentFunction = fnInfo;
-                    ctx.currentTryReturnState = tryRetState;
+                    ctx.currentTryControlState = tryControlState;
 
                     if (extraScopeSetup) extraScopeSetup(innerScope);
                     hoistNestedFunctions(blockNode.body, innerScope);
@@ -877,13 +957,13 @@ export function createStatementAnalyzer(ctx) {
                     ctx.currentFunction = prevFn;
                     ctx.loopDepth = prevLoop;
                     ctx.switchDepth = prevSwitch;
-                    ctx.currentTryReturnState = prevTryRet;
+                    ctx.currentTryControlState = prevTryCtrl;
                     ctx.activeLabels = prevLabels;
                     return fnInfo;
                 }
 
                 stmt.tryFnInfo = liftBlockAsTryFn(stmt.block, null);
-                stmt.tryRetState = tryRetState;
+                stmt.tryControlState = tryControlState;
 
                 if (stmt.handler !== null) {
                     if (stmt.finalizer !== null) {
@@ -939,6 +1019,49 @@ export function createStatementAnalyzer(ctx) {
                     }
                 }
 
+                // Propagate abrupt exits to any enclosing tryControlState (nested try/finally)
+                const outerCtrl = ctx.currentTryControlState;
+                if (outerCtrl !== null) {
+                    if (tryControlState.hasReturn) {
+                        outerCtrl.hasReturn = true;
+                        ctx.captureVariable(outerCtrl.exitKindSym);
+                        if (outerCtrl.retValSym !== null) {
+                            ctx.captureVariable(outerCtrl.retValSym);
+                        }
+                        tryControlState.outerReturnState = outerCtrl;
+                    }
+                    for (const j of tryControlState.jumps) {
+                        const crossesOuter =
+                            j.label !== null
+                                ? outerCtrl.outerLabels.has(j.label)
+                                : j.kind === "break"
+                                  ? ctx.loopDepth ===
+                                        outerCtrl.outerLoopDepth &&
+                                    ctx.switchDepth ===
+                                        outerCtrl.outerSwitchDepth
+                                  : ctx.loopDepth === outerCtrl.outerLoopDepth;
+                        if (crossesOuter) {
+                            let idx = outerCtrl.jumps.findIndex(
+                                (oj) =>
+                                    oj.kind === j.kind && oj.label === j.label,
+                            );
+                            if (idx === -1) {
+                                idx = outerCtrl.jumps.length;
+                                outerCtrl.jumps.push({
+                                    kind: j.kind,
+                                    label: j.label,
+                                    outerTryJump: null,
+                                });
+                            }
+                            ctx.captureVariable(outerCtrl.exitKindSym);
+                            j.outerTryJump = {
+                                state: outerCtrl,
+                                code: 2 + idx,
+                            };
+                        }
+                    }
+                }
+
                 return;
             }
 
@@ -950,10 +1073,10 @@ export function createStatementAnalyzer(ctx) {
                         stmt.col,
                     );
                 }
-                if (ctx.currentTryReturnState !== null) {
-                    ctx.currentTryReturnState.used = true;
-                    ctx.captureVariable(ctx.currentTryReturnState.didReturnSym);
-                    stmt.tryReturnState = ctx.currentTryReturnState;
+                if (ctx.currentTryControlState !== null) {
+                    ctx.currentTryControlState.hasReturn = true;
+                    ctx.captureVariable(ctx.currentTryControlState.exitKindSym);
+                    stmt.tryControlState = ctx.currentTryControlState;
                 }
                 const targetRet = ctx.returnTargetFunction.isAsync
                     ? ctx.returnTargetFunction.rawInnerReturnType
@@ -970,16 +1093,23 @@ export function createStatementAnalyzer(ctx) {
                         ctx.returnTargetFunction.isAsync &&
                         resolvedArg.kind === "Promise"
                     ) {
-                        unify(targetRet, resolvedArg.value, stmt.argument);
+                        checkAssignable(
+                            targetRet,
+                            resolvedArg.value,
+                            stmt.argument,
+                        );
                         stmt.unwrapsReturnedPromise = true;
                         ctx.setNodeType(stmt, resolvedArg.value);
                     } else {
-                        unify(targetRet, argType, stmt.argument);
+                        checkAssignable(targetRet, argType, stmt.argument);
                         ctx.setNodeType(stmt, argType);
                     }
-                    if (ctx.currentTryReturnState !== null) {
+                    if (
+                        ctx.currentTryControlState !== null &&
+                        ctx.currentTryControlState.retValSym !== null
+                    ) {
                         ctx.captureVariable(
-                            ctx.currentTryReturnState.retValSym,
+                            ctx.currentTryControlState.retValSym,
                         );
                     }
                 } else if (ctx.returnTargetFunction.isConstructor) {
@@ -987,11 +1117,14 @@ export function createStatementAnalyzer(ctx) {
                     ctx.setNodeType(stmt, T_VOID);
                 } else {
                     ctx.returnTargetFunction.hasValueReturn = true;
-                    unify(targetRet, T_UNDEFINED, stmt);
+                    checkAssignable(targetRet, T_UNDEFINED, stmt);
                     ctx.setNodeType(stmt, T_UNDEFINED);
-                    if (ctx.currentTryReturnState !== null) {
+                    if (
+                        ctx.currentTryControlState !== null &&
+                        ctx.currentTryControlState.retValSym !== null
+                    ) {
                         ctx.captureVariable(
-                            ctx.currentTryReturnState.retValSym,
+                            ctx.currentTryControlState.retValSym,
                         );
                     }
                 }

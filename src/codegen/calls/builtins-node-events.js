@@ -1,13 +1,31 @@
-import { alignOf, sizeOf, toLlvmType } from "../layout.js";
+import { alignOf, formatDouble, sizeOf, toLlvmType } from "../layout.js";
 
 export const NODE_EVENTS_UNHANDLED = Symbol("node_events_unhandled");
 
-export function emitBuiltinNodeEvents(fn, expr, emitCallbackTarget) {
+export function emitBuiltinNodeEvents(fn, expr, helpers = {}) {
+    const b = expr.builtin;
+    if (!b || b.mod !== "events") return NODE_EVENTS_UNHANDLED;
     const { emit, emitAlloca, freshTemp, freshName, emitExpression } = fn;
+    const { emitCallbackTarget } = helpers;
 
-    if (expr.eeMethod) {
+    if (b.kind === "const") {
+        const c = b.meta;
+        return c.type === "number"
+            ? formatDouble(c.value)
+            : c.value
+              ? "true"
+              : "false";
+    }
+
+    if (b.kind === "new") {
+        const tmp = freshTemp("ee");
+        emit(`${tmp} = call ptr @js_ee_new()`);
+        return tmp;
+    }
+
+    if (b.kind === "method") {
         const recv = emitExpression(expr.callee.object);
-        const m = expr.eeMethod;
+        const m = b.name;
         switch (m) {
             case "on":
             case "once":
@@ -85,8 +103,8 @@ export function emitBuiltinNodeEvents(fn, expr, emitCallbackTarget) {
         }
     }
 
-    if (expr.nodeEventsMethod) {
-        const m = expr.nodeEventsMethod;
+    if (b.kind === "call") {
+        const m = b.name;
         switch (m) {
             case "listenerCount": {
                 const ee = emitExpression(expr.args[0]);

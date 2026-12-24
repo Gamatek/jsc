@@ -10,6 +10,7 @@ import {
     T_STRING,
     T_UNDEFINED,
     T_VOID,
+    checkAssignable,
     formatType,
     isNullishType,
     isSubclassOf,
@@ -21,10 +22,7 @@ import {
 } from "../types.js";
 import { tryAnalyzeBuiltinMember, tryAnalyzeBuiltinNew } from "../builtins.js";
 import { registerClass } from "../hoist.js";
-import { tryAnalyzeNodePathConstIdent } from "../builtins/node-path.js";
-import { tryAnalyzeNodeOsConstIdent } from "../builtins/node-os.js";
-import { tryAnalyzeNodeBufferConstIdent } from "../builtins/node-buffer.js";
-import { tryAnalyzeNodeEventsConstIdent } from "../builtins/node-events.js";
+import { builtinRegistry } from "../../builtins/registry.js";
 
 const UNHANDLED = Symbol("unhandled");
 
@@ -100,6 +98,20 @@ function typesCompatibleForArray(a, b, visited = new Set()) {
         return typesCompatibleForArray(t1.elem, t2.elem, visited);
     if (t1.kind === "Promise" && t2.kind === "Promise")
         return typesCompatibleForArray(t1.value, t2.value, visited);
+    if (t1.kind === "Opaque" && t2.kind === "Opaque") {
+        if (t1.name !== t2.name) {
+            return (
+                (t1.name === "Blob" && t2.name === "File") ||
+                (t1.name === "File" && t2.name === "Blob")
+            );
+        }
+        const a1 = t1.typeArgs ?? [];
+        const a2 = t2.typeArgs ?? [];
+        return (
+            a1.length === a2.length &&
+            a1.every((x, i) => typesCompatibleForArray(x, a2[i], visited))
+        );
+    }
     if (t1.kind === "Object" && t2.kind === "Object") {
         if (t1.open || t2.open) return true;
         if (t1.fields.size !== t2.fields.size) return false;
@@ -232,13 +244,26 @@ export function analyzeLiteralOrMemberExpr(
                     }
                 }
             }
+            const anyNullable = analyzed.some(
+                (item) =>
+                    item !== null &&
+                    !item.spread &&
+                    resolve(item.type).kind === "Nullable",
+            );
+            if (anyNullable) {
+                unify(
+                    elemType,
+                    { kind: "Nullable", inner: ctx.freshTypeVar() },
+                    expr,
+                );
+            }
             for (const item of analyzed) {
                 if (item === null || item.spread) continue;
                 if (hasHole && isNullishType(resolve(item.type))) {
                     continue;
                 }
                 hasNonNullish = true;
-                unify(elemType, item.type, item.elem);
+                checkAssignable(elemType, item.type, item.elem);
             }
             if (hasHole && !hasSpread) {
                 if (!hasNonNullish) {
@@ -398,7 +423,7 @@ export function analyzeLiteralOrMemberExpr(
                 const sSetter = clsInfo.staticSetters?.get(expr.property);
                 if (sSetter && (expr.operator ?? "=") === "=") {
                     const valueType = analyzeExpression(expr.value, scope);
-                    unify(sSetter.rawParamTypes[0], valueType, expr.value);
+                    checkAssignable(sSetter.rawParamTypes[0], valueType, expr.value);
                     expr.staticSetterInfo = sSetter;
                     return ctx.setNodeType(expr, valueType);
                 }
@@ -413,7 +438,7 @@ export function analyzeLiteralOrMemberExpr(
                 const valueType = analyzeExpression(expr.value, scope);
                 const op = expr.operator ?? "=";
                 if (op === "=") {
-                    unify(sf.rawType, valueType, expr);
+                    checkAssignable(sf.rawType, valueType, expr);
                 } else if (op === "+=") {
                     unify(sf.rawType, valueType, expr);
                     constraints.push({
@@ -478,7 +503,7 @@ export function analyzeLiteralOrMemberExpr(
                 );
                 if (setter && (expr.operator ?? "=") === "=") {
                     const valueType = analyzeExpression(expr.value, scope);
-                    unify(setter.rawParamTypes[1], valueType, expr.value);
+                    checkAssignable(setter.rawParamTypes[1], valueType, expr.value);
                     expr.setterMethodInfo = setter;
                     return ctx.setNodeType(expr, valueType);
                 }
@@ -536,7 +561,7 @@ export function analyzeLiteralOrMemberExpr(
                     setterFnType.kind === "Fn" &&
                     setterFnType.params.length === 1
                 ) {
-                    unify(setterFnType.params[0], valueType, expr.value);
+                    checkAssignable(setterFnType.params[0], valueType, expr.value);
                 }
                 expr.isObjectSetter = true;
                 return ctx.setNodeType(expr, valueType);
@@ -561,7 +586,7 @@ export function analyzeLiteralOrMemberExpr(
 
             const op = expr.operator ?? "=";
             if (op === "=") {
-                unify(fieldType, valueType, expr);
+                checkAssignable(fieldType, valueType, expr);
             } else if (op === "+=") {
                 unify(fieldType, valueType, expr);
                 constraints.push({
@@ -703,7 +728,7 @@ export function analyzeLiteralOrMemberExpr(
 
             const op = expr.operator ?? "=";
             if (op === "=") {
-                unify(elemType, valueType, expr);
+                checkAssignable(elemType, valueType, expr);
             } else if (op === "+=") {
                 unify(elemType, valueType, expr);
                 constraints.push({
@@ -901,7 +926,7 @@ export function analyzeLiteralOrMemberExpr(
                     message: `Cannot pass 'void' as argument ${i + 1} to 'new ${classInfo.name}'`,
                     node: expr.args[i],
                 });
-                unify(ctor.rawParamTypes[i + 1], argType, expr.args[i]);
+                checkAssignable(ctor.rawParamTypes[i + 1], argType, expr.args[i]);
             }
 
             expr.classInfo = classInfo;
@@ -913,14 +938,8 @@ export function analyzeLiteralOrMemberExpr(
             if (expr.symbol) {
                 return ctx.setNodeType(expr, expr.symbol.rawType);
             }
-            const pathConst = tryAnalyzeNodePathConstIdent(ctx, expr);
-            if (pathConst !== null) return pathConst;
-            const osConst = tryAnalyzeNodeOsConstIdent(ctx, expr);
-            if (osConst !== null) return osConst;
-            const bufConst = tryAnalyzeNodeBufferConstIdent(ctx, expr);
-            if (bufConst !== null) return bufConst;
-            const evConst = tryAnalyzeNodeEventsConstIdent(ctx, expr);
-            if (evConst !== null) return evConst;
+            const builtinIdent = builtinRegistry.tryAnalyzeIdent(ctx, expr);
+            if (builtinIdent !== null) return builtinIdent;
             const sym = scope.lookup(expr.name);
             if (sym) {
                 ctx.captureVariable(sym);

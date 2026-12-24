@@ -275,30 +275,38 @@ export function createStatementEmitter(ctx) {
             }
 
             case "TryStmt": {
-                const retState = stmt.tryRetState;
-                const useRetCells = retState !== null && retState.used;
-                const retType = useRetCells
-                    ? retState.enclosingFn.isAsync
-                        ? retState.enclosingFn.innerReturnType
-                        : retState.enclosingFn.returnType
-                    : PrimitiveType.VOID;
-                const hasValRet = useRetCells && retType !== PrimitiveType.VOID;
+                const ctrlState = stmt.tryControlState;
+                const useControlCells =
+                    ctrlState !== null &&
+                    (ctrlState.hasReturn || ctrlState.jumps.length > 0);
+                const retType =
+                    ctrlState !== null &&
+                    ctrlState.hasReturn &&
+                    ctrlState.enclosingFn !== null
+                        ? ctrlState.enclosingFn.isAsync
+                            ? ctrlState.enclosingFn.innerReturnType
+                            : ctrlState.enclosingFn.returnType
+                        : PrimitiveType.VOID;
+                const hasValRet =
+                    useControlCells &&
+                    ctrlState.hasReturn &&
+                    retType !== PrimitiveType.VOID;
 
-                if (useRetCells) {
+                if (useControlCells) {
                     emitAlloca(
-                        `${retState.didReturnSym.uniqueName}_cellslot`,
+                        `${ctrlState.exitKindSym.uniqueName}_cellslot`,
                         PrimitiveType.STRING,
                     );
-                    const didCell = freshTemp("cell");
-                    emit(`${didCell} = call ptr @js_alloc(i64 8)`);
+                    const exitCell = freshTemp("cell");
+                    emit(`${exitCell} = call ptr @js_alloc(i64 8)`);
                     emit(
-                        `store ptr ${didCell}, ptr %${retState.didReturnSym.uniqueName}_cellslot, align 8`,
+                        `store ptr ${exitCell}, ptr %${ctrlState.exitKindSym.uniqueName}_cellslot, align 8`,
                     );
-                    emit(`store i1 false, ptr ${didCell}, align 1`);
+                    emit(`store double 0.0, ptr ${exitCell}, align 8`);
 
                     if (hasValRet) {
                         emitAlloca(
-                            `${retState.retValSym.uniqueName}_cellslot`,
+                            `${ctrlState.retValSym.uniqueName}_cellslot`,
                             PrimitiveType.STRING,
                         );
                         const valCell = freshTemp("cell");
@@ -306,7 +314,7 @@ export function createStatementEmitter(ctx) {
                             `${valCell} = call ptr @js_alloc(i64 ${sizeOf(retType)})`,
                         );
                         emit(
-                            `store ptr ${valCell}, ptr %${retState.retValSym.uniqueName}_cellslot, align 8`,
+                            `store ptr ${valCell}, ptr %${ctrlState.retValSym.uniqueName}_cellslot, align 8`,
                         );
                         emit(
                             `store ${toLlvmType(retType)} ${zeroValueOf(retType)}, ptr ${valCell}, align ${alignOf(retType)}`,
@@ -416,45 +424,106 @@ export function createStatementEmitter(ctx) {
                     }
                 }
 
-                if (!state.blockTerminated && useRetCells) {
-                    const didPtr = emitSymPtr(retState.didReturnSym);
-                    const didRet = freshTemp("didret");
-                    const doRetLabel = freshLabel("try_doret");
+                if (!state.blockTerminated && useControlCells) {
+                    const exitPtr = emitSymPtr(ctrlState.exitKindSym);
+                    const exitD = freshTemp("try_ekd");
+                    const exitCode = freshTemp("try_ek");
                     const doneLabel = freshLabel("try_done");
-                    emit(`${didRet} = load i1, ptr ${didPtr}, align 1`);
+                    emit(`${exitD} = load double, ptr ${exitPtr}, align 8`);
+                    emit(`${exitCode} = fptosi double ${exitD} to i32`);
+
+                    const cases = [];
+                    const doRetLabel = ctrlState.hasReturn
+                        ? freshLabel("try_doret")
+                        : null;
+                    if (doRetLabel !== null) {
+                        cases.push(`i32 1, label %${doRetLabel}`);
+                    }
+                    const jumpLabels = ctrlState.jumps.map((_, idx) => {
+                        const lbl = freshLabel(`try_jmp_${idx}`);
+                        cases.push(`i32 ${2 + idx}, label %${lbl}`);
+                        return lbl;
+                    });
+
                     emit(
-                        `br i1 ${didRet}, label %${doRetLabel}, label %${doneLabel}`,
+                        `switch i32 ${exitCode}, label %${doneLabel} [ ${cases.join(" ")} ]`,
                     );
 
-                    emitLabel(doRetLabel);
-                    if (asyncPromisePtr !== null) {
-                        if (hasValRet) {
-                            const valPtr = emitSymPtr(retState.retValSym);
+                    if (doRetLabel !== null) {
+                        emitLabel(doRetLabel);
+                        if (ctrlState.outerReturnState) {
+                            const outer = ctrlState.outerReturnState;
+                            if (hasValRet) {
+                                const srcPtr = emitSymPtr(ctrlState.retValSym);
+                                const dstPtr = emitSymPtr(outer.retValSym);
+                                const rv = freshTemp("trv");
+                                emit(
+                                    `${rv} = load ${toLlvmType(retType)}, ptr ${srcPtr}, align ${alignOf(retType)}`,
+                                );
+                                emit(
+                                    `store ${toLlvmType(retType)} ${rv}, ptr ${dstPtr}, align ${alignOf(retType)}`,
+                                );
+                            }
+                            const outerExitPtr = emitSymPtr(outer.exitKindSym);
+                            emit(
+                                `store double 1.0, ptr ${outerExitPtr}, align 8`,
+                            );
+                            emit("ret void");
+                        } else if (asyncPromisePtr !== null) {
+                            if (hasValRet) {
+                                const valPtr = emitSymPtr(ctrlState.retValSym);
+                                const rv = freshTemp("trv");
+                                const pslot = freshTemp("apslot");
+                                emit(
+                                    `${rv} = load ${toLlvmType(retType)}, ptr ${valPtr}, align ${alignOf(retType)}`,
+                                );
+                                emit(
+                                    `${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`,
+                                );
+                                emit(
+                                    `store ${toLlvmType(retType)} ${rv}, ptr ${pslot}, align ${alignOf(retType)}`,
+                                );
+                            }
+                            emit(
+                                `call void @js_promise_notify_fulfilled(ptr ${asyncPromisePtr})`,
+                            );
+                            emit("ret void");
+                        } else if (hasValRet) {
+                            const valPtr = emitSymPtr(ctrlState.retValSym);
                             const rv = freshTemp("trv");
-                            const pslot = freshTemp("apslot");
                             emit(
                                 `${rv} = load ${toLlvmType(retType)}, ptr ${valPtr}, align ${alignOf(retType)}`,
                             );
-                            emit(
-                                `${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`,
-                            );
-                            emit(
-                                `store ${toLlvmType(retType)} ${rv}, ptr ${pslot}, align ${alignOf(retType)}`,
-                            );
+                            emit(`ret ${toLlvmType(retType)} ${rv}`);
+                        } else {
+                            emit("ret void");
                         }
-                        emit(
-                            `call void @js_promise_notify_fulfilled(ptr ${asyncPromisePtr})`,
-                        );
-                        emit("ret void");
-                    } else if (hasValRet) {
-                        const valPtr = emitSymPtr(retState.retValSym);
-                        const rv = freshTemp("trv");
-                        emit(
-                            `${rv} = load ${toLlvmType(retType)}, ptr ${valPtr}, align ${alignOf(retType)}`,
-                        );
-                        emit(`ret ${toLlvmType(retType)} ${rv}`);
-                    } else {
-                        emit("ret void");
+                    }
+
+                    for (let idx = 0; idx < ctrlState.jumps.length; idx++) {
+                        const j = ctrlState.jumps[idx];
+                        emitLabel(jumpLabels[idx]);
+                        if (j.outerTryJump) {
+                            const outerExitPtr = emitSymPtr(
+                                j.outerTryJump.state.exitKindSym,
+                            );
+                            emit(
+                                `store double ${j.outerTryJump.code}.0, ptr ${outerExitPtr}, align 8`,
+                            );
+                            emit("ret void");
+                        } else {
+                            const target =
+                                j.kind === "break"
+                                    ? j.label !== null
+                                        ? labelTargets.get(j.label).breakLabel
+                                        : breakTargets[breakTargets.length - 1]
+                                    : j.label !== null
+                                      ? labelTargets.get(j.label).continueLabel
+                                      : continueTargets[
+                                            continueTargets.length - 1
+                                        ];
+                            emit(`br label %${target}`);
+                        }
                     }
 
                     emitLabel(doneLabel);
@@ -469,8 +538,9 @@ export function createStatementEmitter(ctx) {
                         : t === PrimitiveType.UNDEFINED
                           ? "2"
                           : zeroValueOf(t);
-                if (stmt.tryReturnState) {
-                    const rs = stmt.tryReturnState;
+                if (stmt.tryControlState) {
+                    const cs = stmt.tryControlState;
+                    const targetType = cs.retValSym?.type ?? PrimitiveType.VOID;
                     if (stmt.argument !== null) {
                         let val = emitExpression(stmt.argument);
                         let valType = stmt.argument.inferredType;
@@ -487,23 +557,25 @@ export function createStatementEmitter(ctx) {
                                 );
                             }
                         }
-                        if (valType !== PrimitiveType.VOID) {
-                            const valPtr = emitSymPtr(rs.retValSym);
+                        if (targetType !== PrimitiveType.VOID) {
+                            const coerced = emitCoerceValue(
+                                val,
+                                valType,
+                                targetType,
+                            );
+                            const valPtr = emitSymPtr(cs.retValSym);
                             emit(
-                                `store ${toLlvmType(valType)} ${val}, ptr ${valPtr}, align ${alignOf(valType)}`,
+                                `store ${toLlvmType(targetType)} ${coerced}, ptr ${valPtr}, align ${alignOf(targetType)}`,
                             );
                         }
-                    } else if (
-                        rs.retValSym.type &&
-                        rs.retValSym.type !== PrimitiveType.VOID
-                    ) {
-                        const valPtr = emitSymPtr(rs.retValSym);
+                    } else if (targetType !== PrimitiveType.VOID) {
+                        const valPtr = emitSymPtr(cs.retValSym);
                         emit(
-                            `store ${toLlvmType(rs.retValSym.type)} ${undefinedValOf(rs.retValSym.type)}, ptr ${valPtr}, align ${alignOf(rs.retValSym.type)}`,
+                            `store ${toLlvmType(targetType)} ${undefinedValOf(targetType)}, ptr ${valPtr}, align ${alignOf(targetType)}`,
                         );
                     }
-                    const didPtr = emitSymPtr(rs.didReturnSym);
-                    emit(`store i1 true, ptr ${didPtr}, align 1`);
+                    const exitPtr = emitSymPtr(cs.exitKindSym);
+                    emit(`store double 1.0, ptr ${exitPtr}, align 8`);
                     emit("ret void");
                     state.blockTerminated = true;
                     return;
@@ -526,13 +598,21 @@ export function createStatementEmitter(ctx) {
                                 );
                             }
                         }
-                        if (valType !== PrimitiveType.VOID) {
+                        if (
+                            asyncInnerReturnType &&
+                            asyncInnerReturnType !== PrimitiveType.VOID
+                        ) {
+                            const coerced = emitCoerceValue(
+                                val,
+                                valType,
+                                asyncInnerReturnType,
+                            );
                             const pslot = freshTemp("apslot");
                             emit(
                                 `${pslot} = call ptr @js_promise_fulfill_slot(ptr ${asyncPromisePtr})`,
                             );
                             emit(
-                                `store ${toLlvmType(valType)} ${val}, ptr ${pslot}, align ${alignOf(valType)}`,
+                                `store ${toLlvmType(asyncInnerReturnType)} ${coerced}, ptr ${pslot}, align ${alignOf(asyncInnerReturnType)}`,
                             );
                         }
                     } else if (
@@ -563,11 +643,16 @@ export function createStatementEmitter(ctx) {
                 }
 
                 if (stmt.argument !== null) {
-                    const val = emitExpression(stmt.argument);
-                    if (stmt.argument.inferredType === PrimitiveType.VOID) {
+                    const rawVal = emitExpression(stmt.argument);
+                    if (returnType === PrimitiveType.VOID) {
                         emit("ret void");
                     } else {
-                        const llvmType = toLlvmType(stmt.argument.inferredType);
+                        const val = emitCoerceValue(
+                            rawVal,
+                            stmt.argument.inferredType,
+                            returnType,
+                        );
+                        const llvmType = toLlvmType(returnType);
                         emit(`ret ${llvmType} ${val}`);
                     }
                 } else if (returnType === PrimitiveType.VOID) {
@@ -1012,6 +1097,14 @@ export function createStatementEmitter(ctx) {
             }
 
             case "BreakStmt": {
+                if (stmt.tryJump) {
+                    const { state: ts, code } = stmt.tryJump;
+                    const exitPtr = emitSymPtr(ts.exitKindSym);
+                    emit(`store double ${code}.0, ptr ${exitPtr}, align 8`);
+                    emit("ret void");
+                    state.blockTerminated = true;
+                    return;
+                }
                 const target =
                     stmt.label != null
                         ? labelTargets.get(stmt.label).breakLabel
@@ -1022,6 +1115,14 @@ export function createStatementEmitter(ctx) {
             }
 
             case "ContinueStmt": {
+                if (stmt.tryJump) {
+                    const { state: ts, code } = stmt.tryJump;
+                    const exitPtr = emitSymPtr(ts.exitKindSym);
+                    emit(`store double ${code}.0, ptr ${exitPtr}, align 8`);
+                    emit("ret void");
+                    state.blockTerminated = true;
+                    return;
+                }
                 const target =
                     stmt.label != null
                         ? labelTargets.get(stmt.label).continueLabel

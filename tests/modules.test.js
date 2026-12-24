@@ -509,4 +509,50 @@ describe("ES modules", () => {
             cleanupTempDir(tempDir);
         }
     });
+
+    test("rest parameter shadows module-level variable of the same name", {
+        skip: !hasToolchain,
+    }, () => {
+        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jsc-mod-rest-"));
+        try {
+            fs.writeFileSync(
+                path.join(tempDir, "package.json"),
+                JSON.stringify({ type: "module" }),
+                "utf8",
+            );
+            fs.writeFileSync(
+                path.join(tempDir, "helper.js"),
+                `
+                export const x = 999;
+                export function sumRest(...x) {
+                    let s = 0;
+                    for (const v of x) s += v;
+                    return s;
+                }
+                `,
+                "utf8",
+            );
+            const mainFile = path.join(tempDir, "main.js");
+            fs.writeFileSync(
+                mainFile,
+                `
+                import { x, sumRest } from "./helper.js";
+                console.log(x, sumRest(1, 2, 3, 4));
+                `,
+                "utf8",
+            );
+            const compiled = compileFile({
+                inputPath: mainFile,
+                outputPath: path.join(tempDir, "app"),
+                noCache: true,
+            });
+            const nativeRes = spawnSync(compiled.outputPath, [], {
+                encoding: "utf8",
+            });
+            assert.equal(nativeRes.status, 0, nativeRes.stderr);
+            assert.equal(nativeRes.stdout.replace(/\r\n/g, "\n"), "999 10\n");
+        } finally {
+            cleanupTempDir(tempDir);
+        }
+    });
 });

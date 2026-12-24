@@ -156,6 +156,8 @@ try {
             outputPath: outFile,
             optLevel: "O3",
             strip: true,
+            nativeCpu: true,
+            fastInt: true,
             noCache: true,
         });
         const jscRes = timeRun(compiled.outputPath, []);

@@ -10,6 +10,7 @@ import {
     T_STRING,
     T_UNDEFINED,
     T_VOID,
+    checkAssignable,
     formatType,
     isNullishType,
     lookupClassField,
@@ -24,6 +25,7 @@ import {
     tryAnalyzeMemberMethodCall,
     tryAnalyzeStaticBuiltinCall,
 } from "../builtins.js";
+import { builtinRegistry } from "../../builtins/registry.js";
 
 const BUILTIN_TYPEOF = new Map([
     ["Math", "object"],
@@ -300,7 +302,7 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
 
             const op = expr.operator ?? "=";
             if (op === "=") {
-                unify(sym.rawType, valueType, expr);
+                checkAssignable(sym.rawType, valueType, expr);
             } else if (op === "??=") {
                 const resolvedSym = resolve(sym.rawType);
                 if (resolvedSym.kind === "Nullable") {
@@ -689,7 +691,7 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                         message: `Cannot pass 'void' as argument ${i + 1} to '${fnName}'`,
                         node: expr.args[i],
                     });
-                    unify(fnInfo.rawParamTypes[i], argType, expr.args[i]);
+                    checkAssignable(fnInfo.rawParamTypes[i], argType, expr.args[i]);
                 }
 
                 if (hasRest) {
@@ -713,7 +715,7 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                                 message: `Cannot pass 'void' as rest argument to '${fnName}'`,
                                 node: arg,
                             });
-                            unify(fnInfo.restElemType, argType, arg);
+                            checkAssignable(fnInfo.restElemType, argType, arg);
                         }
                     }
                     expr.packRestFromIndex = fixedCount;
@@ -796,7 +798,7 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                     }
                     for (let i = fixedCount; i < expr.args.length; i++) {
                         if (expr.args[i].type !== "SpreadElement") {
-                            unify(
+                            checkAssignable(
                                 directFn.restElemType,
                                 argTypes[i],
                                 expr.args[i],
@@ -840,7 +842,25 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 );
             }
 
-            unify(calleeType, expectedFnType, expr);
+            if (resolvedCallee.kind === "Fn") {
+                if (resolvedCallee.params.length !== argTypes.length) {
+                    throw new SemanticError(
+                        `Function arity mismatch: expected ${resolvedCallee.params.length} parameter(s), got ${argTypes.length}`,
+                        expr.line,
+                        expr.col,
+                    );
+                }
+                for (let i = 0; i < argTypes.length; i++) {
+                    checkAssignable(
+                        resolvedCallee.params[i],
+                        argTypes[i],
+                        expr.args[i] ?? expr,
+                    );
+                }
+                unify(resolvedCallee.ret, retType, expr);
+            } else {
+                unify(calleeType, expectedFnType, expr);
+            }
             expr.isIndirectCall = true;
             expr.defaultArgNodes = defaultArgNodes;
             return ctx.setNodeType(expr, retType);
@@ -868,27 +888,18 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 );
             }
 
-            if (
-                resolvedObj.kind === "Object" &&
-                resolvedObj.isBlob &&
-                (expr.property === "size" ||
-                    expr.property === "type" ||
-                    (resolvedObj.isFile && expr.property === "name"))
-            ) {
-                expr.blobProp = expr.property;
-                return ctx.setNodeType(
+            if (resolvedObj.kind === "Opaque") {
+                const opaqueProp = builtinRegistry.tryAnalyzeMember(
+                    ctx,
                     expr,
-                    expr.property === "size" ? T_NUMBER : T_STRING,
+                    resolvedObj,
                 );
-            }
-
-            if (
-                expr.property === "size" &&
-                resolvedObj.kind === "Object" &&
-                resolvedObj.isUrlSearchParams
-            ) {
-                expr.isUspSize = true;
-                return ctx.setNodeType(expr, T_NUMBER);
+                if (opaqueProp !== null) return opaqueProp;
+                throw new SemanticError(
+                    `Property '${expr.property}' does not exist on '${formatType(resolvedObj)}'`,
+                    expr.line,
+                    expr.col,
+                );
             }
 
             if (
@@ -1219,6 +1230,44 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                     unify(rAlt.inner, consType, expr);
                     return ctx.setNodeType(expr, altType);
                 }
+            }
+            const rc = resolve(consType);
+            const ra = resolve(altType);
+            if (rc.kind === "Nullable" && isNullishType(ra)) {
+                return ctx.setNodeType(expr, rc);
+            }
+            if (ra.kind === "Nullable" && isNullishType(rc)) {
+                return ctx.setNodeType(expr, ra);
+            }
+            if (
+                rc.kind === "Nullable" &&
+                ra.kind !== "Nullable" &&
+                ra.kind !== "TypeVar"
+            ) {
+                unify(rc.inner, ra, expr);
+                return ctx.setNodeType(expr, rc);
+            }
+            if (
+                ra.kind === "Nullable" &&
+                rc.kind !== "Nullable" &&
+                rc.kind !== "TypeVar"
+            ) {
+                unify(ra.inner, rc, expr);
+                return ctx.setNodeType(expr, ra);
+            }
+            if (
+                isNullishType(rc) &&
+                !isNullishType(ra) &&
+                ra.kind !== "TypeVar"
+            ) {
+                return ctx.setNodeType(expr, { kind: "Nullable", inner: ra });
+            }
+            if (
+                isNullishType(ra) &&
+                !isNullishType(rc) &&
+                rc.kind !== "TypeVar"
+            ) {
+                return ctx.setNodeType(expr, { kind: "Nullable", inner: rc });
             }
             unify(consType, altType, expr);
             return ctx.setNodeType(expr, consType);
