@@ -330,6 +330,7 @@ function scanNode(node, usage, shadowed) {
             scanNode(node.index, usage, shadowed);
             break;
         case "MemberUpdateExpr":
+        case "ObjectRestExpr":
             scanNode(node.object, usage, shadowed);
             break;
         case "AssignExpr":
@@ -680,6 +681,7 @@ export function lowerArgumentsObjects(programBody) {
                 break;
             case "MemberExpr":
             case "MemberUpdateExpr":
+            case "ObjectRestExpr":
                 visit(node.object);
                 break;
             case "AssignExpr":

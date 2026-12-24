@@ -706,6 +706,9 @@ function renameNode(
                 args: node.args.map((a) => r(a)),
             };
 
+        case "ObjectRestExpr":
+            return { ...node, object: r(node.object) };
+
         case "MemberExpr": {
             if (modulePath && node.object.type === "ImportMetaExpr") {
                 const metaVal = getImportMetaValue(modulePath, node.property);

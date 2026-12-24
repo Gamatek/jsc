@@ -203,4 +203,19 @@ describe("objects", () => {
             console.log(obj.val, stored, calls);
         `);
     });
+
+    test("object rest destructuring in declarations and parameters", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(`
+            const all = { a: 1, b: "two", c: true, d: 4 };
+            const { a, c, ...rest } = all;
+            console.log(a, c, rest, rest.b, rest.d);
+
+            function pick({ a, ...other }) {
+                return other;
+            }
+            console.log(pick({ a: 10, x: 20, y: 30 }));
+        `);
+    });
 });

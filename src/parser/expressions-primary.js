@@ -176,9 +176,15 @@ export function createPrimaryExprParsers(p) {
                 TokenType.GT,
                 TokenType.GTE,
                 TokenType.INSTANCEOF,
-            )
+            ) ||
+            (state.allowIn !== false &&
+                check(TokenType.IDENT) &&
+                peek().value === "in")
         ) {
-            const op = previous();
+            const op =
+                check(TokenType.IDENT) && peek().value === "in"
+                    ? advance()
+                    : previous();
             const right = parseShift();
             left = {
                 type: "BinaryExpr",
@@ -676,6 +682,25 @@ export function createPrimaryExprParsers(p) {
         }
 
         if (match(TokenType.NEW)) {
+            const newTok = previous();
+            if (match(TokenType.DOT)) {
+                const prop = expect(
+                    TokenType.IDENT,
+                    "Expected 'target' after 'new.'",
+                );
+                if (prop.value !== "target") {
+                    throw new ParseError(
+                        `Unknown meta-property 'new.${prop.value}'`,
+                        prop.line,
+                        prop.col,
+                    );
+                }
+                return {
+                    type: "NewTargetExpr",
+                    line: newTok.line,
+                    col: newTok.col,
+                };
+            }
             let className = null;
             let classExpr = null;
             if (check(TokenType.CLASS)) {

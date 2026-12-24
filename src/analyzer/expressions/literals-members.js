@@ -264,6 +264,46 @@ export function analyzeLiteralOrMemberExpr(
             return ctx.setNodeType(expr, { kind: "Array", elem: elemType });
         }
 
+        case "ObjectRestExpr": {
+            const srcType = resolve(analyzeExpression(expr.object, scope));
+            if (srcType.kind === "Object" && srcType.open) {
+                const restType = {
+                    kind: "Object",
+                    fields: new Map(),
+                    open: true,
+                    redirect: null,
+                };
+                constraints.push({
+                    kind: "ObjectRest",
+                    srcType,
+                    dstType: restType,
+                    excludedKeys: expr.excludedKeys,
+                    node: expr,
+                });
+                return ctx.setNodeType(expr, restType);
+            }
+            if (srcType.kind !== "Object") {
+                throw new SemanticError(
+                    `Cannot rest-destructure non-object or unknown type '${formatType(srcType)}'`,
+                    expr.line,
+                    expr.col,
+                );
+            }
+            const excluded = new Set(expr.excludedKeys);
+            const restFields = new Map();
+            for (const [k, v] of srcType.fields.entries()) {
+                if (!excluded.has(k)) {
+                    restFields.set(k, v);
+                }
+            }
+            return ctx.setNodeType(expr, {
+                kind: "Object",
+                fields: restFields,
+                open: false,
+                redirect: null,
+            });
+        }
+
         case "ObjectLiteral": {
             const fields = new Map();
             const getterKeys = new Set();
@@ -705,6 +745,24 @@ export function analyzeLiteralOrMemberExpr(
             }
             unify(T_NUMBER, elemType, expr);
             return ctx.setNodeType(expr, T_NUMBER);
+        }
+
+        case "NewTargetExpr": {
+            if (ctx.currentFunction === null && !ctx.inConstructor) {
+                throw new SemanticError(
+                    "'new.target' is only allowed inside a function or constructor",
+                    expr.line,
+                    expr.col,
+                );
+            }
+            if (ctx.inConstructor && ctx.currentClass !== null) {
+                expr.isNewTargetClass = true;
+                return ctx.setNodeType(expr, {
+                    kind: "ClassCtor",
+                    classInfo: ctx.currentClass,
+                });
+            }
+            return ctx.setNodeType(expr, T_UNDEFINED);
         }
 
         case "ImportMetaExpr": {

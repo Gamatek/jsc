@@ -70,7 +70,32 @@ export function createBindingParsers(p) {
         }
         if (match(TokenType.LBRACE)) {
             const properties = [];
+            let rest = null;
             while (!check(TokenType.RBRACE) && !isAtEnd()) {
+                if (match(TokenType.DOT_DOT_DOT)) {
+                    const restTok = previous();
+                    const argument = parseBindingPattern();
+                    if (argument.type !== "IdentPattern") {
+                        throw new ParseError(
+                            "Rest element in object destructuring must be an identifier",
+                            argument.line,
+                            argument.col,
+                        );
+                    }
+                    rest = {
+                        argument,
+                        line: restTok.line,
+                        col: restTok.col,
+                    };
+                    if (check(TokenType.COMMA)) {
+                        throw new ParseError(
+                            "Rest element must be last element",
+                            peek().line,
+                            peek().col,
+                        );
+                    }
+                    break;
+                }
                 const keyTok = peek();
                 const isKwPropName =
                     keyTok.type !== TokenType.EOF &&
@@ -131,6 +156,7 @@ export function createBindingParsers(p) {
             return {
                 type: "ObjectPattern",
                 properties,
+                rest,
                 line: tok.line,
                 col: tok.col,
             };
@@ -321,6 +347,21 @@ export function createBindingParsers(p) {
                     };
                 }
                 desugarBinding(prop.value, rhsExpr, kind, outStmts);
+            }
+            if (pattern.rest) {
+                const restExpr = {
+                    type: "ObjectRestExpr",
+                    object: {
+                        type: "Identifier",
+                        name: tmpName,
+                        line: pattern.rest.line,
+                        col: pattern.rest.col,
+                    },
+                    excludedKeys: pattern.properties.map((p) => p.key),
+                    line: pattern.rest.line,
+                    col: pattern.rest.col,
+                };
+                desugarBinding(pattern.rest.argument, restExpr, kind, outStmts);
             }
         }
     }

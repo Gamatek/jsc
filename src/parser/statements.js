@@ -563,12 +563,16 @@ export function createStatementParsers(p) {
             const savedPos = state.pos;
             const savedDestrId = state.nextDestrId;
             let lhsExpr = null;
+            const prevAllowIn = state.allowIn;
+            state.allowIn = false;
             try {
                 lhsExpr = p.parseTernary();
             } catch {
                 state.pos = savedPos;
                 state.nextDestrId = savedDestrId;
                 lhsExpr = null;
+            } finally {
+                state.allowIn = prevAllowIn;
             }
             if (
                 lhsExpr !== null &&

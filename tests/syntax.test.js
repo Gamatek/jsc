@@ -484,4 +484,56 @@ describe("syntax & control flow", () => {
             console.log(typeof fn, typeof (() => 2));
         `);
     });
+
+    test("'in' operator on objects, classes, arrays, tuples, and alongside for...in", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(`
+            const obj = { a: 1, b: "two" };
+            const k = "b";
+            console.log("obj:", "a" in obj, "z" in obj, k in obj);
+
+            class Box {
+                constructor(x) { this.x = x; }
+                get val() { return this.x; }
+                show() { return this.x; }
+            }
+            const box = new Box(7);
+            console.log("cls:", "x" in box, "val" in box, "show" in box, "nope" in box);
+
+            const arr = [10, 20, 30];
+            const idx = 2;
+            console.log("arr:", 0 in arr, idx in arr, 5 in arr, "length" in arr);
+
+            const tup = ["hi", 42];
+            console.log("tup:", 0 in tup, 2 in tup);
+
+            function hasA(o) { return "a" in o; }
+            console.log("fn:", hasA({ a: 1, b: 2 }), "c" in { a: 1, b: 2 });
+
+            let key;
+            let keys = "";
+            for (key in obj) keys += key;
+            console.log("forin:", keys);
+        `);
+    });
+
+    test("'new.target' in functions and class constructors", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(`
+            function plain() {
+                return new.target === undefined && !new.target;
+            }
+            console.log("plain:", plain());
+
+            class Widget {
+                constructor() {
+                    this.isNew = new.target !== undefined && !(!new.target);
+                }
+            }
+            const w = new Widget();
+            console.log("ctor:", w.isNew);
+        `);
+    });
 });

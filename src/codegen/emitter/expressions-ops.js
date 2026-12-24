@@ -306,6 +306,9 @@ export function emitOperatorExpr(ctx, expr) {
                 return tmp;
             }
             if (expr.operator === "!") {
+                if (expr.isNotNewTarget) {
+                    return expr.argument.isNewTargetClass ? "false" : "true";
+                }
                 const tmp = freshTemp();
                 emit(`${tmp} = xor i1 ${arg}, true`);
                 return tmp;
@@ -412,6 +415,59 @@ export function emitOperatorExpr(ctx, expr) {
                     `${out} = load ${llvmRes}, ptr ${resPtr}, align ${alignRes}`,
                 );
                 return out;
+            }
+
+            if (op === "in") {
+                if (expr.inConst !== undefined) {
+                    emitExpression(expr.left);
+                    emitExpression(expr.right);
+                    return expr.inConst ? "true" : "false";
+                }
+                if (expr.inArrayLenCheck) {
+                    const idxD = emitExpression(expr.left);
+                    const arrPtr = emitExpression(expr.right);
+                    const lenD = freshTemp("in_len");
+                    const ge0 = freshTemp("in_ge");
+                    const ltL = freshTemp("in_lt");
+                    const res = freshTemp("in_res");
+                    emit(`${lenD} = call double @js_array_length(ptr ${arrPtr})`);
+                    emit(`${ge0} = fcmp oge double ${idxD}, 0.0`);
+                    emit(`${ltL} = fcmp olt double ${idxD}, ${lenD}`);
+                    emit(`${res} = and i1 ${ge0}, ${ltL}`);
+                    return res;
+                }
+                if (expr.inTupleLen !== undefined) {
+                    const idxD = emitExpression(expr.left);
+                    emitExpression(expr.right);
+                    const ge0 = freshTemp("in_ge");
+                    const ltL = freshTemp("in_lt");
+                    const res = freshTemp("in_res");
+                    emit(`${ge0} = fcmp oge double ${idxD}, 0.0`);
+                    emit(`${ltL} = fcmp olt double ${idxD}, ${expr.inTupleLen}.0`);
+                    emit(`${res} = and i1 ${ge0}, ${ltL}`);
+                    return res;
+                }
+                if (expr.inRuntimeKeys) {
+                    const keyStr = emitExpression(expr.left);
+                    emitExpression(expr.right);
+                    if (expr.inRuntimeKeys.length === 0) return "false";
+                    let acc = "false";
+                    for (const k of expr.inRuntimeKeys) {
+                        const eq = freshTemp("in_eq");
+                        emit(
+                            `${eq} = call i1 @js_string_eq(ptr ${keyStr}, ptr ${internString(k)})`,
+                        );
+                        if (acc === "false") {
+                            acc = eq;
+                        } else {
+                            const next = freshTemp("in_or");
+                            emit(`${next} = or i1 ${acc}, ${eq}`);
+                            acc = next;
+                        }
+                    }
+                    return acc;
+                }
+                return "false";
             }
 
             if (op === "instanceof") {

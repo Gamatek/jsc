@@ -408,6 +408,10 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 return ctx.setNodeType(expr, T_NUMBER);
             }
             if (expr.operator === "!") {
+                if (expr.argument.type === "NewTargetExpr") {
+                    expr.isNotNewTarget = true;
+                    return ctx.setNodeType(expr, T_BOOLEAN);
+                }
                 unify(T_BOOLEAN, argType, expr.argument);
                 return ctx.setNodeType(expr, T_BOOLEAN);
             }
@@ -424,6 +428,30 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
         case "BinaryExpr": {
             const op = expr.operator;
             const leftType = analyzeExpression(expr.left, scope);
+            if (op === "in") {
+                const rightType = analyzeExpression(expr.right, scope);
+                const resolvedLeft = resolve(leftType);
+                if (
+                    resolvedLeft.kind === "Concrete" &&
+                    resolvedLeft.name !== PrimitiveType.STRING &&
+                    resolvedLeft.name !== PrimitiveType.NUMBER
+                ) {
+                    throw new SemanticError(
+                        `Operator 'in' key must be a string or number, got '${formatType(resolvedLeft)}'`,
+                        expr.left.line,
+                        expr.left.col,
+                    );
+                }
+                constraints.push({
+                    kind: "InOperator",
+                    type: rightType,
+                    leftType,
+                    leftNode: expr.left,
+                    expr,
+                    node: expr,
+                });
+                return ctx.setNodeType(expr, T_BOOLEAN);
+            }
             if (op === "instanceof") {
                 const rhsSymCls =
                     expr.right.type === "Identifier"

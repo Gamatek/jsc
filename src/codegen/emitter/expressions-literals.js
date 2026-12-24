@@ -122,6 +122,9 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
         case "BooleanLiteral":
             return expr.value ? "true" : "false";
 
+        case "NewTargetExpr":
+            return expr.isNewTargetClass ? "null" : "2";
+
         case "NullLiteral":
             return "0";
 
@@ -455,6 +458,32 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             else emit(`${newVal} = fsub double ${oldVal}, 1.0`);
             emit(`store double ${newVal}, ptr ${elemPtr}, align 8, !tbaa !4`);
             return expr.prefix ? newVal : oldVal;
+        }
+
+        case "ObjectRestExpr": {
+            const srcPtr = emitExpression(expr.object);
+            const srcLayout = getObjectLayout(expr.object.inferredType);
+            const dstLayout = getObjectLayout(expr.inferredType);
+            const dstPtr = emitInlineAlloc(dstLayout.totalSize);
+            for (const [key, dstInfo] of dstLayout.fieldMap.entries()) {
+                const srcInfo = srcLayout.fieldMap.get(key);
+                const sptr = freshTemp("or_sp");
+                const sval = freshTemp("or_sv");
+                const dptr = freshTemp("or_dp");
+                emit(
+                    `${sptr} = getelementptr inbounds i8, ptr ${srcPtr}, i64 ${srcInfo.offset}`,
+                );
+                emit(
+                    `${sval} = load ${srcInfo.llvmType}, ptr ${sptr}, align ${srcInfo.align}`,
+                );
+                emit(
+                    `${dptr} = getelementptr inbounds i8, ptr ${dstPtr}, i64 ${dstInfo.offset}`,
+                );
+                emit(
+                    `store ${dstInfo.llvmType} ${sval}, ptr ${dptr}, align ${dstInfo.align}`,
+                );
+            }
+            return dstPtr;
         }
 
         case "ObjectLiteral": {

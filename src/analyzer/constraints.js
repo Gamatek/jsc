@@ -268,6 +268,22 @@ export function finalizeAnalysis(ctx) {
                 }
             }
         }
+        if (c.kind === "ObjectRest") {
+            const src = resolve(c.srcType);
+            const dst = resolve(c.dstType);
+            if (src.kind === "Object" && dst.kind === "Object") {
+                const excluded = new Set(c.excludedKeys);
+                for (const [k, v] of src.fields.entries()) {
+                    if (excluded.has(k)) continue;
+                    if (dst.fields.has(k)) {
+                        unify(dst.fields.get(k), v, c.node);
+                    } else {
+                        dst.fields.set(k, v);
+                    }
+                }
+                dst.open = false;
+            }
+        }
     }
 
     // 3. Default unconstrained function return types to void (only when no value is returned)
@@ -332,7 +348,8 @@ export function finalizeAnalysis(ctx) {
             c.kind === "DeferredMethodCall" ||
             c.kind === "DeferredArrayCtor" ||
             c.kind === "ObjectValues" ||
-            c.kind === "ObjectAssign"
+            c.kind === "ObjectAssign" ||
+            c.kind === "ObjectRest"
         )
             continue;
         const resolved = resolve(c.type);
@@ -350,6 +367,71 @@ export function finalizeAnalysis(ctx) {
         if (resolved.kind === "TypeVar") {
             throw new SemanticError(
                 "Cannot infer concrete type for expression",
+                c.node.line,
+                c.node.col,
+            );
+        }
+
+        if (c.kind === "InOperator") {
+            const { expr, leftNode } = c;
+            const resolvedLeft = resolve(c.leftType);
+            const isConstStr = leftNode.type === "StringLiteral";
+            const isConstNum =
+                leftNode.type === "NumberLiteral" &&
+                Number.isInteger(leftNode.value) &&
+                leftNode.value >= 0;
+            const constKey = isConstStr
+                ? leftNode.value
+                : isConstNum
+                  ? String(leftNode.value)
+                  : null;
+
+            if (resolved.kind === "Object") {
+                if (constKey !== null) {
+                    expr.inConst =
+                        resolved.fields.has(constKey) ||
+                        Boolean(resolved.setters?.has(constKey));
+                } else {
+                    expr.inRuntimeKeys = [...resolved.fields.keys()];
+                }
+                continue;
+            }
+            if (resolved.kind === "Class") {
+                if (constKey !== null) {
+                    expr.inConst =
+                        lookupClassField(resolved.classInfo, constKey) !==
+                            null ||
+                        lookupClassMethod(resolved.classInfo, constKey) !==
+                            null ||
+                        lookupClassGetter(resolved.classInfo, constKey) !==
+                            null;
+                } else {
+                    expr.inRuntimeKeys = [...resolved.classInfo.ownFields.keys()];
+                }
+                continue;
+            }
+            if (resolved.kind === "Tuple") {
+                if (isConstNum) {
+                    expr.inConst =
+                        leftNode.value >= 0 &&
+                        leftNode.value < resolved.elems.length;
+                } else {
+                    expr.inTupleLen = resolved.elems.length;
+                }
+                continue;
+            }
+            if (resolved.kind === "Array") {
+                if (resolvedLeft.name === PrimitiveType.NUMBER) {
+                    expr.inArrayLenCheck = true;
+                } else if (constKey === "length") {
+                    expr.inConst = true;
+                } else {
+                    expr.inConst = false;
+                }
+                continue;
+            }
+            throw new SemanticError(
+                `Cannot use 'in' operator to search on type '${formatType(resolved)}'`,
                 c.node.line,
                 c.node.col,
             );
