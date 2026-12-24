@@ -149,6 +149,10 @@ flowchart TD
   <img src="assets/test262.svg" alt="test262 Core JS progress"/>
 </p>
 
+<p align="center">
+  <img src="assets/nodejs.svg" alt="Node.js v24.24.0 LTS progress"/>
+</p>
+
 ## Testing
 
 The test suite compiles programs natively and compares their exact `stdout`/`stderr` output against Node.js:
