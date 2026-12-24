@@ -637,6 +637,28 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                 const fixedCount =
                     fnInfo.fixedParamCount ?? fnInfo.params.length;
                 const hasRest = Boolean(fnInfo.restParam);
+                const firstSpreadIdx = expr.args.findIndex(
+                    (a) => a.type === "SpreadElement",
+                );
+
+                if (firstSpreadIdx !== -1) {
+                    if (!hasRest) {
+                        const sp = expr.args[firstSpreadIdx];
+                        throw new SemanticError(
+                            `Spread arguments are only supported for rest parameters`,
+                            sp.line,
+                            sp.col,
+                        );
+                    }
+                    if (firstSpreadIdx < fixedCount) {
+                        const sp = expr.args[firstSpreadIdx];
+                        throw new SemanticError(
+                            `Spread argument before fixed parameter is not supported`,
+                            sp.line,
+                            sp.col,
+                        );
+                    }
+                }
 
                 if (!hasRest && expr.args.length > fixedCount) {
                     throw new SemanticError(
@@ -672,14 +694,27 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
 
                 if (hasRest) {
                     for (let i = fixedCount; i < expr.args.length; i++) {
-                        const argType = analyzeExpression(expr.args[i], scope);
-                        constraints.push({
-                            kind: "NonVoid",
-                            type: argType,
-                            message: `Cannot pass 'void' as rest argument to '${fnName}'`,
-                            node: expr.args[i],
-                        });
-                        unify(fnInfo.restElemType, argType, expr.args[i]);
+                        const arg = expr.args[i];
+                        if (arg.type === "SpreadElement") {
+                            const spreadType = analyzeExpression(
+                                arg.argument,
+                                scope,
+                            );
+                            unify(
+                                spreadType,
+                                { kind: "Array", elem: fnInfo.restElemType },
+                                arg.argument,
+                            );
+                        } else {
+                            const argType = analyzeExpression(arg, scope);
+                            constraints.push({
+                                kind: "NonVoid",
+                                type: argType,
+                                message: `Cannot pass 'void' as rest argument to '${fnName}'`,
+                                node: arg,
+                            });
+                            unify(fnInfo.restElemType, argType, arg);
+                        }
                     }
                     expr.packRestFromIndex = fixedCount;
                 }
@@ -691,19 +726,9 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
 
             // Indirect call (variable, callback parameter, arrow IIFE, object closure field, etc.)
             const calleeType = analyzeExpression(expr.callee, scope);
-            const argTypes = [];
-            for (let i = 0; i < expr.args.length; i++) {
-                const argType = analyzeExpression(expr.args[i], scope);
-                constraints.push({
-                    kind: "NonVoid",
-                    type: argType,
-                    message: `Cannot pass 'void' as argument ${i + 1}`,
-                    node: expr.args[i],
-                });
-                argTypes.push(argType);
-            }
-
-            const defaultArgNodes = [];
+            const firstSpreadIdx = expr.args.findIndex(
+                (a) => a.type === "SpreadElement",
+            );
             const directFn =
                 expr.callee.type === "Identifier" &&
                 expr.callee.symbol?.directFnInfo
@@ -711,6 +736,50 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                     : expr.callee.type === "FunctionExpr"
                       ? expr.callee.fnInfo
                       : null;
+            if (firstSpreadIdx !== -1) {
+                const sp = expr.args[firstSpreadIdx];
+                if (!directFn?.restParam) {
+                    throw new SemanticError(
+                        `Spread arguments are only supported for rest parameters`,
+                        sp.line,
+                        sp.col,
+                    );
+                }
+                const fixedCount =
+                    directFn.fixedParamCount ?? directFn.params.length;
+                if (firstSpreadIdx < fixedCount) {
+                    throw new SemanticError(
+                        `Spread argument before fixed parameter is not supported`,
+                        sp.line,
+                        sp.col,
+                    );
+                }
+            }
+
+            const argTypes = [];
+            for (let i = 0; i < expr.args.length; i++) {
+                const arg = expr.args[i];
+                if (arg.type === "SpreadElement") {
+                    const spreadType = analyzeExpression(arg.argument, scope);
+                    unify(
+                        spreadType,
+                        { kind: "Array", elem: directFn.restElemType },
+                        arg.argument,
+                    );
+                    argTypes.push(spreadType);
+                    continue;
+                }
+                const argType = analyzeExpression(arg, scope);
+                constraints.push({
+                    kind: "NonVoid",
+                    type: argType,
+                    message: `Cannot pass 'void' as argument ${i + 1}`,
+                    node: arg,
+                });
+                argTypes.push(argType);
+            }
+
+            const defaultArgNodes = [];
             if (directFn) {
                 const fixedCount =
                     directFn.fixedParamCount ?? directFn.params.length;
@@ -725,8 +794,14 @@ export function analyzeOperatorExpr(ctx, expr, scope, analyzeExpression) {
                             fixedTypes.push(directFn.rawParamTypes[i]);
                         }
                     }
-                    for (let i = fixedCount; i < argTypes.length; i++) {
-                        unify(directFn.restElemType, argTypes[i], expr.args[i]);
+                    for (let i = fixedCount; i < expr.args.length; i++) {
+                        if (expr.args[i].type !== "SpreadElement") {
+                            unify(
+                                directFn.restElemType,
+                                argTypes[i],
+                                expr.args[i],
+                            );
+                        }
                     }
                     argTypes.length = 0;
                     argTypes.push(...fixedTypes, {

@@ -38,6 +38,8 @@ describe("node:util built-in module", () => {
 
                 console.log("fmt1:", format("%s=%d%% (%s)", "ok", 100, "done"));
                 console.log("fmt2:", format("extra", "a", 2));
+                const fmtArgs = ["k", "v"];
+                console.log("fmtSpread:", format("%s=%s", ...fmtArgs));
                 console.log("inspect:", inspect("hi"), inspect(42));
                 console.log("isArray:", isArray([1, 2]), isArray("no"));
                 console.log(
@@ -103,6 +105,7 @@ describe("node:util built-in module", () => {
             const expected = [
                 "fmt1: ok=100% (done)",
                 "fmt2: extra a 2",
+                "fmtSpread: k=v",
                 "inspect: hi 42",
                 "isArray: true false",
                 "dseq: true true false true false",

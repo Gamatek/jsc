@@ -536,4 +536,34 @@ describe("syntax & control flow", () => {
             console.log("ctor:", w.isNew);
         `);
     });
+
+    test("spread arguments in rest-param calls and parse support in new", {
+        skip: !hasToolchain,
+    }, () => {
+        compareWithNode(`
+            function sum(...nums) {
+                let s = 0;
+                for (const n of nums) s += n;
+                return s;
+            }
+            const a = [1, 2, 3];
+            const b = [4, 5];
+            console.log("direct:", sum(...a), sum(10, ...a, 20, ...b));
+
+            const joinWith = (sep, ...parts) => parts.join(sep);
+            const words = ["x", "y", "z"];
+            console.log("indirect:", joinWith("-", ...words), joinWith(",", "a", ...words));
+        `);
+
+        // Verify `new Foo(...args)` parses cleanly (no syntax error) and fails semantically when ctor has no rest support
+        assert.throws(
+            () =>
+                analyzeSource(`
+                    class Box { constructor(x) { this.x = x; } }
+                    const args = [1];
+                    new Box(...args);
+                `),
+            /Spread arguments are not supported in 'new Box/,
+        );
+    });
 });

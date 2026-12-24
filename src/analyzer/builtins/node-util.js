@@ -213,7 +213,27 @@ export function tryAnalyzeNodeUtilCall(ctx, expr, target, scope) {
             if (expr.args.length < 1) {
                 throw new SemanticError("util.format() expects at least 1 argument", expr.line, expr.col);
             }
-            for (const arg of expr.args) ctx.analyzeExpression(arg, scope);
+            if (expr.args[0].type === "SpreadElement") {
+                throw new SemanticError(
+                    "Spread argument as first argument to util.format() is not supported",
+                    expr.args[0].line,
+                    expr.args[0].col,
+                );
+            }
+            ctx.analyzeExpression(expr.args[0], scope);
+            for (let i = 1; i < expr.args.length; i++) {
+                const arg = expr.args[i];
+                if (arg.type === "SpreadElement") {
+                    const spreadType = ctx.analyzeExpression(arg.argument, scope);
+                    unify(
+                        spreadType,
+                        { kind: "Array", elem: ctx.freshTypeVar() },
+                        arg.argument,
+                    );
+                } else {
+                    ctx.analyzeExpression(arg, scope);
+                }
+            }
             return ctx.setNodeType(expr, T_STRING);
 
         case "inspect":

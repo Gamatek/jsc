@@ -862,6 +862,14 @@ export function analyzeLiteralOrMemberExpr(
             }
             ctx.analyzeClass(classInfo);
             const ctor = classInfo.constructorInfo;
+            const spreadArg = expr.args.find((a) => a.type === "SpreadElement");
+            if (spreadArg) {
+                throw new SemanticError(
+                    `Spread arguments are not supported in 'new ${classInfo.name}(...)' constructors yet`,
+                    spreadArg.line,
+                    spreadArg.col,
+                );
+            }
             const expectedMax = ctor.params.length - 1;
 
             if (expr.args.length > expectedMax) {

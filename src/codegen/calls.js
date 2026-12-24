@@ -45,12 +45,17 @@ import {
 export function emitCallExpr(fn, expr) {
     const {
         emit,
+        emitLabel,
         emitAlloca,
         freshTemp,
+        freshName,
+        freshLabel,
         internString,
         emitSymPtr,
+        emitLoadArrayLen,
         emitLoadArrayData,
         emitUncheckedElemPtr,
+        emitInlinePushSlot,
         canEmitExprAsI64,
         tryEmitExprAsI64,
         int64Fns,
@@ -388,6 +393,85 @@ export function emitCallExpr(fn, expr) {
             const elemType = restArrType.elem;
             const elemLlvm = toLlvmType(elemType);
             const elemAlign = alignOf(elemType);
+            const hasSpread = restNodes.some((n) => n.type === "SpreadElement");
+
+            if (
+                restNodes.length === 1 &&
+                restNodes[0].type === "SpreadElement"
+            ) {
+                const restArr = emitExpression(restNodes[0].argument);
+                argParts.push(`ptr ${restArr}`);
+                return argParts;
+            }
+
+            if (hasSpread) {
+                const restArr = freshTemp("rest_arr");
+                emit(
+                    `${restArr} = call ptr @js_array_new(i64 ${sizeOf(elemType)}, i64 ${Math.max(4, restNodes.length)})`,
+                );
+                for (const rn of restNodes) {
+                    if (rn.type === "SpreadElement") {
+                        const srcArr = emitExpression(rn.argument);
+                        const len = emitLoadArrayLen(srcArr);
+                        const srcData = emitLoadArrayData(srcArr);
+                        const idxPtr = emitAlloca(
+                            freshName("rsidx"),
+                            PrimitiveType.STRING,
+                        );
+                        emit(`store i64 0, ptr ${idxPtr}, align 8`);
+
+                        const condLabel = freshLabel("rspread_cond");
+                        const bodyLabel = freshLabel("rspread_body");
+                        const doneLabel = freshLabel("rspread_done");
+
+                        emit(`br label %${condLabel}`);
+                        emitLabel(condLabel);
+                        const curIdx = freshTemp("rsi");
+                        const more = freshTemp("rsmore");
+                        emit(`${curIdx} = load i64, ptr ${idxPtr}, align 8`);
+                        emit(`${more} = icmp slt i64 ${curIdx}, ${len}`);
+                        emit(
+                            `br i1 ${more}, label %${bodyLabel}, label %${doneLabel}`,
+                        );
+
+                        emitLabel(bodyLabel);
+                        const srcSlot = emitUncheckedElemPtr(
+                            srcData,
+                            curIdx,
+                            elemType,
+                        );
+                        const val = freshTemp("rsval");
+                        emit(
+                            `${val} = load ${elemLlvm}, ptr ${srcSlot}, align ${elemAlign}, !tbaa !4`,
+                        );
+                        const dstSlot = emitInlinePushSlot(restArr, elemType);
+                        emit(
+                            `store ${elemLlvm} ${val}, ptr ${dstSlot}, align ${elemAlign}, !tbaa !4`,
+                        );
+
+                        const nextIdx = freshTemp("rsnext");
+                        emit(`${nextIdx} = add nuw nsw i64 ${curIdx}, 1`);
+                        emit(`store i64 ${nextIdx}, ptr ${idxPtr}, align 8`);
+                        emit(`br label %${condLabel}`);
+
+                        emitLabel(doneLabel);
+                        continue;
+                    }
+                    const rawRv = emitExpression(rn);
+                    const rv = emitCoerceValue(
+                        rawRv,
+                        rn.inferredType,
+                        elemType,
+                    );
+                    const dstSlot = emitInlinePushSlot(restArr, elemType);
+                    emit(
+                        `store ${elemLlvm} ${rv}, ptr ${dstSlot}, align ${elemAlign}, !tbaa !4`,
+                    );
+                }
+                argParts.push(`ptr ${restArr}`);
+                return argParts;
+            }
+
             const restArr = freshTemp("rest_arr");
             emit(
                 `${restArr} = call ptr @js_array_new_sized(i64 ${sizeOf(elemType)}, i64 ${restNodes.length})`,

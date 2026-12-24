@@ -446,14 +446,7 @@ export function createPrimaryExprParsers(p) {
                     });
                 }
             } else if (match(TokenType.LPAREN)) {
-                const args = [];
-                if (!check(TokenType.RPAREN)) {
-                    do {
-                        if (check(TokenType.RPAREN)) break;
-                        args.push(parseAssignment());
-                    } while (match(TokenType.COMMA));
-                }
-                expect(TokenType.RPAREN, "Expected ')' after arguments");
+                const args = parseCallArgs("Expected ')' after arguments");
                 if (optionalSteps !== null) {
                     optionalSteps.push({
                         kind: "call",
@@ -573,6 +566,28 @@ export function createPrimaryExprParsers(p) {
         }
 
         return expr;
+    }
+
+    function parseCallArgs(closingMsg) {
+        const args = [];
+        if (!check(TokenType.RPAREN)) {
+            do {
+                if (check(TokenType.RPAREN)) break;
+                if (match(TokenType.DOT_DOT_DOT)) {
+                    const spreadTok = previous();
+                    args.push({
+                        type: "SpreadElement",
+                        argument: parseAssignment(),
+                        line: spreadTok.line,
+                        col: spreadTok.col,
+                    });
+                } else {
+                    args.push(parseAssignment());
+                }
+            } while (match(TokenType.COMMA));
+        }
+        expect(TokenType.RPAREN, closingMsg);
+        return args;
     }
 
     function parsePrimary() {
@@ -722,19 +737,9 @@ export function createPrimaryExprParsers(p) {
                     className = `${className}.${propTok.value}`;
                 }
             }
-            const args = [];
-            if (match(TokenType.LPAREN)) {
-                if (!check(TokenType.RPAREN)) {
-                    do {
-                        if (check(TokenType.RPAREN)) break;
-                        args.push(parseAssignment());
-                    } while (match(TokenType.COMMA));
-                }
-                expect(
-                    TokenType.RPAREN,
-                    "Expected ')' after constructor arguments",
-                );
-            }
+            const args = match(TokenType.LPAREN)
+                ? parseCallArgs("Expected ')' after constructor arguments")
+                : [];
             return {
                 type: "NewExpr",
                 className,
