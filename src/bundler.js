@@ -4,8 +4,32 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { tokenize } from "./lexer.js";
 import { parse } from "./parser.js";
+import { NODE_FS_EXPORTS } from "./analyzer/builtins/node-fs.js";
 
 const NODE_BUILTINS = new Set(builtinModules);
+const SUPPORTED_NODE_BUILTINS = new Map([
+    [
+        "fs",
+        () => {
+            const exports = new Map([["default", "__node_fs"]]);
+            for (const name of NODE_FS_EXPORTS) {
+                exports.set(name, `__node_fs__${name}`);
+            }
+            return {
+                isBuiltin: true,
+                absPath: "node:fs",
+                source: "",
+                ast: { type: "Program", body: [] },
+                imports: [],
+                reExports: [],
+                cjsDeps: new Map(),
+                cjsHasModuleExports: false,
+                exports,
+                namespaces: new Map(),
+            };
+        },
+    ],
+]);
 const MODULE_EXTENSIONS = [".js", ".mjs", ".cjs"];
 
 export class ModuleError extends Error {
@@ -135,6 +159,10 @@ function resolvePackageExports(exportsField, subpath, preferRequire) {
 
 function resolveImportPath(fromFile, specifier, { preferRequire = false } = {}) {
     if (specifier.startsWith("node:")) {
+        const bare = specifier.slice(5);
+        if (SUPPORTED_NODE_BUILTINS.has(bare)) {
+            return `node:${bare}`;
+        }
         throw new ModuleError(
             `Node.js built-in module '${specifier}' is not supported yet (imported from '${fromFile}')`,
         );
@@ -190,6 +218,9 @@ function resolveImportPath(fromFile, specifier, { preferRequire = false } = {}) 
     }
 
     if (NODE_BUILTINS.has(specifier)) {
+        if (SUPPORTED_NODE_BUILTINS.has(specifier)) {
+            return `node:${specifier}`;
+        }
         throw new ModuleError(
             `Node.js built-in module '${specifier}' is not supported yet (imported from '${fromFile}')`,
         );
@@ -860,6 +891,16 @@ export function bundleEntryFile(entryPath) {
         if (modules.has(absPath)) {
             return modules.get(absPath);
         }
+        if (absPath.startsWith("node:")) {
+            const bare = absPath.slice(5);
+            const factory = SUPPORTED_NODE_BUILTINS.get(bare);
+            if (factory) {
+                const mod = { id: nextModId++, ...factory() };
+                modules.set(absPath, mod);
+                ordered.push(mod);
+                return mod;
+            }
+        }
         if (visiting.has(absPath)) {
             throw new ModuleError(
                 `Circular module dependency detected involving '${absPath}'`,
@@ -949,6 +990,7 @@ export function bundleEntryFile(entryPath) {
     let nextLineOffset = 0;
 
     for (const mod of ordered) {
+        if (mod.isBuiltin) continue;
         const lineCount = mod.source.split(/\r\n|\r|\n|\u2028|\u2029/).length;
         const lineOffset = nextLineOffset;
         moduleSourceMap.push({
@@ -1040,6 +1082,21 @@ export function bundleEntryFile(entryPath) {
                 }
                 nsMap.set(vDecl.name, depMod.exports);
                 return true;
+            }
+            if (
+                vDecl.init &&
+                vDecl.init.type === "MemberExpr" &&
+                vDecl.init.object.type === "Identifier" &&
+                nsMap.has(vDecl.init.object.name)
+            ) {
+                const target = nsMap.get(vDecl.init.object.name);
+                if (target instanceof Map && target.has(vDecl.init.property)) {
+                    const mapped = target.get(vDecl.init.property);
+                    if (mapped.startsWith("__node_")) {
+                        renameMap.set(vDecl.name, mapped);
+                        return true;
+                    }
+                }
             }
             return false;
         };

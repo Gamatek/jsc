@@ -494,10 +494,10 @@ describe("ES modules", () => {
 
             // Node built-ins report a clear ModuleError
             const builtinFile = path.join(tempDir, "builtin.js");
-            fs.writeFileSync(builtinFile, 'import fs from "node:fs";\n', "utf8");
+            fs.writeFileSync(builtinFile, 'import crypto from "node:crypto";\n', "utf8");
             assert.throws(
                 () => bundleEntryFile(builtinFile),
-                /Node\.js built-in module 'node:fs' is not supported yet/,
+                /Node\.js built-in module 'node:crypto' is not supported yet/,
             );
             const bareBuiltinFile = path.join(tempDir, "bare-builtin.js");
             fs.writeFileSync(bareBuiltinFile, 'import path from "path";\n', "utf8");

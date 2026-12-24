@@ -13,6 +13,10 @@ import {
     emitBuiltinArrayCall,
     ARRAY_UNHANDLED,
 } from "./calls/builtins-array.js";
+import {
+    emitBuiltinNodeFs,
+    NODE_FS_UNHANDLED,
+} from "./calls/builtins-node-fs.js";
 
 export function emitCallExpr(fn, expr) {
     const {
@@ -70,6 +74,9 @@ export function emitCallExpr(fn, expr) {
 
     const objGlobalRes = emitBuiltinObjectGlobals(fn, expr, emitCallbackTarget);
     if (objGlobalRes !== OBJECT_GLOBALS_UNHANDLED) return objGlobalRes;
+
+    const fsRes = emitBuiltinNodeFs(fn, expr);
+    if (fsRes !== NODE_FS_UNHANDLED) return fsRes;
 
     if (expr.stringMethod || expr.regExpMethod) {
         return emitBuiltinStringCall(fn, expr);

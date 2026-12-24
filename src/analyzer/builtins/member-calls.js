@@ -19,6 +19,7 @@ import {
     resolve,
     unify,
 } from "../types.js";
+import { tryAnalyzeNodeFsConstantsMember } from "./node-fs.js";
 
 export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -1007,6 +1008,8 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
 export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
     const { classes } = ctx;
+    const fsConst = tryAnalyzeNodeFsConstantsMember(ctx, expr);
+    if (fsConst !== null) return fsConst;
 
     const resolveStaticMember = (clsInfo) => {
         ctx.assertPrivateAccess(clsInfo, expr.property, expr);

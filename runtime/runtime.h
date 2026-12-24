@@ -152,4 +152,31 @@ JSArray *js_string_match_regex(const char *str, JSRegExp *re);
 char *js_string_replace_regex(const char *str, JSRegExp *re, const char *repl, uint8_t force_all);
 JSArray *js_string_split_regex(const char *str, JSRegExp *re);
 
+// fs.c
+typedef struct {
+    double size;
+    double mtime_ms;
+    double mode;
+    uint8_t is_file;
+    uint8_t is_dir;
+    uint8_t is_symlink;
+} JSFsStat;
+bool js_fs_exists_sync(const char *path);
+char *js_fs_read_file_sync(const char *path);
+void js_fs_write_file_sync(const char *path, const char *data, uint8_t append);
+void js_fs_unlink_sync(const char *path);
+void js_fs_rename_sync(const char *old_path, const char *new_path);
+void js_fs_copy_file_sync(const char *src, const char *dest, int32_t mode);
+void js_fs_mkdir_sync(const char *path, uint8_t recursive);
+void js_fs_rmdir_sync(const char *path);
+void js_fs_rm_sync(const char *path, uint8_t recursive, uint8_t force);
+JSArray *js_fs_readdir_sync(const char *path);
+JSFsStat *js_fs_stat_sync(const char *path, uint8_t is_lstat);
+bool js_fs_stat_is_file(const JSFsStat *st);
+bool js_fs_stat_is_dir(const JSFsStat *st);
+bool js_fs_stat_is_symlink(const JSFsStat *st);
+char *js_fs_realpath_sync(const char *path);
+void js_fs_access_sync(const char *path, int32_t mode);
+char *js_fs_mkdtemp_sync(const char *prefix);
+
 #endif

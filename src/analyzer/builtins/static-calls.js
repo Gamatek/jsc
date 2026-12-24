@@ -14,6 +14,7 @@ import {
     resolve,
     unify,
 } from "../types.js";
+import { tryAnalyzeNodeFsCall } from "./node-fs.js";
 
 export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -192,6 +193,17 @@ export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
 export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
     const { constraints, trackedPromises } = ctx;
     if (
+        expr.callee.type === "Identifier" &&
+        expr.callee.name.startsWith("__node_fs__")
+    ) {
+        return tryAnalyzeNodeFsCall(
+            ctx,
+            expr,
+            expr.callee.name.slice("__node_fs__".length),
+            scope,
+        );
+    }
+    if (
         expr.callee.type !== "MemberExpr" ||
         expr.callee.object.type !== "Identifier"
     ) {
@@ -200,6 +212,10 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
 
     const objName = expr.callee.object.name;
     const prop = expr.callee.property;
+
+    if (objName === "__node_fs") {
+        return tryAnalyzeNodeFsCall(ctx, expr, prop, scope);
+    }
 
     if (
         objName === "console" &&
