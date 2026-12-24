@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { NODE_FS_EXPORTS } from "../src/analyzer/builtins/node-fs.js";
+import { NODE_PATH_EXPORTS } from "../src/analyzer/builtins/node-path.js";
 import { squarify } from "./test262/svg-treemap.js";
 import {
     escXml,
@@ -13,7 +14,10 @@ const TARGET_NODE_VERSION = "v24.24.0 LTS";
 
 // Registry of jsc-implemented built-in module exports.
 // Add new modules here as their C99 runtime & analyzer bindings land.
-const IMPLEMENTED_MODULES = new Map([["fs", new Set(NODE_FS_EXPORTS)]]);
+const IMPLEMENTED_MODULES = new Map([
+    ["fs", new Set(NODE_FS_EXPORTS)],
+    ["path", new Set(NODE_PATH_EXPORTS)],
+]);
 
 // Modules intentionally outside jsc's static AOT target (require V8/JIT/REPL internals).
 const OUT_OF_SCOPE_MODULES = new Set([

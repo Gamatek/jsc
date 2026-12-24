@@ -179,4 +179,32 @@ char *js_fs_realpath_sync(const char *path);
 void js_fs_access_sync(const char *path, int32_t mode);
 char *js_fs_mkdtemp_sync(const char *prefix);
 
+// path.c
+typedef struct {
+    const char *root;
+    const char *dir;
+    const char *base;
+    const char *ext;
+    const char *name;
+} JSPathParts;
+const char *js_path_sep(int8_t mode);
+const char *js_path_delimiter(int8_t mode);
+bool js_path_is_absolute(const char *p, int8_t mode);
+char *js_path_normalize(const char *p, int8_t mode);
+char *js_path_join(const JSArray *parts, int8_t mode);
+char *js_path_resolve(const JSArray *parts, int8_t mode);
+char *js_path_dirname(const char *p, int8_t mode);
+char *js_path_basename(const char *p, const char *suffix, int8_t mode);
+char *js_path_extname(const char *p, int8_t mode);
+JSPathParts *js_path_parse(const char *p, int8_t mode);
+const char *js_path_part_root(const JSPathParts *pp);
+const char *js_path_part_dir(const JSPathParts *pp);
+const char *js_path_part_base(const JSPathParts *pp);
+const char *js_path_part_ext(const JSPathParts *pp);
+const char *js_path_part_name(const JSPathParts *pp);
+char *js_path_format(const char *root, const char *dir, const char *base, const char *name, const char *ext, int8_t mode);
+char *js_path_relative(const char *from, const char *to, int8_t mode);
+char *js_path_to_namespaced_path(const char *p, int8_t mode);
+bool js_path_matches_glob(const char *p, const char *pattern, int8_t mode);
+
 #endif

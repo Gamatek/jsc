@@ -20,6 +20,7 @@ import {
     unify,
 } from "../types.js";
 import { tryAnalyzeNodeFsConstantsMember } from "./node-fs.js";
+import { tryAnalyzeNodePathConstMember } from "./node-path.js";
 
 export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -1010,6 +1011,8 @@ export function tryAnalyzeBuiltinMember(ctx, expr, scope) {
     const { classes } = ctx;
     const fsConst = tryAnalyzeNodeFsConstantsMember(ctx, expr);
     if (fsConst !== null) return fsConst;
+    const pathConst = tryAnalyzeNodePathConstMember(ctx, expr);
+    if (pathConst !== null) return pathConst;
 
     const resolveStaticMember = (clsInfo) => {
         ctx.assertPrivateAccess(clsInfo, expr.property, expr);

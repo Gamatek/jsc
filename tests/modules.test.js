@@ -500,10 +500,10 @@ describe("ES modules", () => {
                 /Node\.js built-in module 'node:crypto' is not supported yet/,
             );
             const bareBuiltinFile = path.join(tempDir, "bare-builtin.js");
-            fs.writeFileSync(bareBuiltinFile, 'import path from "path";\n', "utf8");
+            fs.writeFileSync(bareBuiltinFile, 'import os from "os";\n', "utf8");
             assert.throws(
                 () => bundleEntryFile(bareBuiltinFile),
-                /Node\.js built-in module 'path' is not supported yet/,
+                /Node\.js built-in module 'os' is not supported yet/,
             );
         } finally {
             cleanupTempDir(tempDir);

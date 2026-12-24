@@ -549,6 +549,13 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             if (expr.mathConstantValue !== undefined) {
                 return formatDouble(expr.mathConstantValue);
             }
+            if (expr.nodePathConst) {
+                const { prop, mode } = expr.nodePathConst;
+                const fnName = prop === "sep" ? "js_path_sep" : "js_path_delimiter";
+                const tmp = freshTemp("pconst");
+                emit(`${tmp} = call ptr @${fnName}(i8 ${mode})`);
+                return tmp;
+            }
             if (expr.isCollectionSize) {
                 const colPtr = emitExpression(expr.object);
                 const tmp = freshTemp("size");
@@ -1172,6 +1179,13 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
             if (expr.isUndefinedLiteral) return "2";
             if (expr.builtinNumberConst !== undefined)
                 return formatDouble(expr.builtinNumberConst);
+            if (expr.nodePathConst) {
+                const { prop, mode } = expr.nodePathConst;
+                const fnName = prop === "sep" ? "js_path_sep" : "js_path_delimiter";
+                const tmp = freshTemp("pconst");
+                emit(`${tmp} = call ptr @${fnName}(i8 ${mode})`);
+                return tmp;
+            }
             if (expr.fnRef) return `{ ptr @${expr.fnRef.llvmName}, ptr null }`;
             const sym = expr.symbol;
             const ptr = emitSymPtr(sym);

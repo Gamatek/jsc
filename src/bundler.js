@@ -5,30 +5,32 @@ import { pathToFileURL } from "node:url";
 import { tokenize } from "./lexer.js";
 import { parse } from "./parser.js";
 import { NODE_FS_EXPORTS } from "./analyzer/builtins/node-fs.js";
+import { NODE_PATH_EXPORTS } from "./analyzer/builtins/node-path.js";
 
 const NODE_BUILTINS = new Set(builtinModules);
+function makeVirtualBuiltin(absPath, defaultIdent, exportPrefix, exportNames) {
+    const exports = new Map([["default", defaultIdent]]);
+    for (const name of exportNames) {
+        exports.set(name, `${exportPrefix}${name}`);
+    }
+    return {
+        isBuiltin: true,
+        absPath,
+        source: "",
+        ast: { type: "Program", body: [] },
+        imports: [],
+        reExports: [],
+        cjsDeps: new Map(),
+        cjsHasModuleExports: false,
+        exports,
+        namespaces: new Map(),
+    };
+}
 const SUPPORTED_NODE_BUILTINS = new Map([
-    [
-        "fs",
-        () => {
-            const exports = new Map([["default", "__node_fs"]]);
-            for (const name of NODE_FS_EXPORTS) {
-                exports.set(name, `__node_fs__${name}`);
-            }
-            return {
-                isBuiltin: true,
-                absPath: "node:fs",
-                source: "",
-                ast: { type: "Program", body: [] },
-                imports: [],
-                reExports: [],
-                cjsDeps: new Map(),
-                cjsHasModuleExports: false,
-                exports,
-                namespaces: new Map(),
-            };
-        },
-    ],
+    ["fs", () => makeVirtualBuiltin("node:fs", "__node_fs", "__node_fs__", NODE_FS_EXPORTS)],
+    ["path", () => makeVirtualBuiltin("node:path", "__node_path", "__node_path__", NODE_PATH_EXPORTS)],
+    ["path/posix", () => makeVirtualBuiltin("node:path/posix", "__node_path_posix", "__node_path_posix__", NODE_PATH_EXPORTS)],
+    ["path/win32", () => makeVirtualBuiltin("node:path/win32", "__node_path_win32", "__node_path_win32__", NODE_PATH_EXPORTS)],
 ]);
 const MODULE_EXTENSIONS = [".js", ".mjs", ".cjs"];
 
@@ -217,10 +219,11 @@ function resolveImportPath(fromFile, specifier, { preferRequire = false } = {}) 
         }
     }
 
+    if (SUPPORTED_NODE_BUILTINS.has(specifier)) {
+        return `node:${specifier}`;
+    }
+
     if (NODE_BUILTINS.has(specifier)) {
-        if (SUPPORTED_NODE_BUILTINS.has(specifier)) {
-            return `node:${specifier}`;
-        }
         throw new ModuleError(
             `Node.js built-in module '${specifier}' is not supported yet (imported from '${fromFile}')`,
         );

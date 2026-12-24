@@ -15,6 +15,10 @@ import {
     unify,
 } from "../types.js";
 import { tryAnalyzeNodeFsCall } from "./node-fs.js";
+import {
+    resolveNodePathCallTarget,
+    tryAnalyzeNodePathCall,
+} from "./node-path.js";
 
 export function tryAnalyzeBuiltinNew(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -202,6 +206,10 @@ export function tryAnalyzeStaticBuiltinCall(ctx, expr, scope) {
             expr.callee.name.slice("__node_fs__".length),
             scope,
         );
+    }
+    const pathTarget = resolveNodePathCallTarget(expr.callee);
+    if (pathTarget !== null) {
+        return tryAnalyzeNodePathCall(ctx, expr, pathTarget, scope);
     }
     if (
         expr.callee.type !== "MemberExpr" ||
