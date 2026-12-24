@@ -37,6 +37,10 @@ import {
     emitBuiltinNodeEvents,
     NODE_EVENTS_UNHANDLED,
 } from "./calls/builtins-node-events.js";
+import {
+    emitBuiltinNodeUtil,
+    NODE_UTIL_UNHANDLED,
+} from "./calls/builtins-node-util.js";
 
 export function emitCallExpr(fn, expr) {
     const {
@@ -112,6 +116,9 @@ export function emitCallExpr(fn, expr) {
 
     const evRes = emitBuiltinNodeEvents(fn, expr, emitCallbackTarget);
     if (evRes !== NODE_EVENTS_UNHANDLED) return evRes;
+
+    const utilRes = emitBuiltinNodeUtil(fn, expr);
+    if (utilRes !== NODE_UTIL_UNHANDLED) return utilRes;
 
     if (expr.bufferMethod) {
         const recv = emitExpression(expr.callee.object);

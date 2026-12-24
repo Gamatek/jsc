@@ -6,6 +6,7 @@ import { NODE_OS_EXPORTS } from "../src/analyzer/builtins/node-os.js";
 import { NODE_URL_EXPORTS } from "../src/analyzer/builtins/node-url.js";
 import { NODE_BUFFER_EXPORTS } from "../src/analyzer/builtins/node-buffer.js";
 import { NODE_EVENTS_EXPORTS } from "../src/analyzer/builtins/node-events.js";
+import { NODE_UTIL_EXPORTS } from "../src/analyzer/builtins/node-util.js";
 import { squarify } from "./test262/svg-treemap.js";
 import {
     escXml,
@@ -25,6 +26,7 @@ const IMPLEMENTED_MODULES = new Map([
     ["url", new Set(NODE_URL_EXPORTS)],
     ["buffer", new Set(NODE_BUFFER_EXPORTS)],
     ["events", new Set(NODE_EVENTS_EXPORTS)],
+    ["util", new Set(NODE_UTIL_EXPORTS)],
 ]);
 
 // Modules intentionally outside jsc's static AOT target (require V8/JIT/REPL internals).

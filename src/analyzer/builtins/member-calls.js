@@ -32,6 +32,7 @@ import {
     tryAnalyzeEventEmitterMethod,
     tryAnalyzeNodeEventsConstMember,
 } from "./node-events.js";
+import { tryAnalyzeTextCodecMethod } from "./node-util.js";
 
 export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
     const { classes, constraints, trackedPromises } = ctx;
@@ -363,6 +364,9 @@ export function tryAnalyzeMemberMethodCall(ctx, expr, scope) {
 
     const eeRes = tryAnalyzeEventEmitterMethod(ctx, expr, resolvedObj, scope);
     if (eeRes !== null) return eeRes;
+
+    const tcRes = tryAnalyzeTextCodecMethod(ctx, expr, resolvedObj, scope);
+    if (tcRes !== null) return tcRes;
 
     if (
         resolvedObj.kind === "Concrete" &&

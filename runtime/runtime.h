@@ -409,4 +409,21 @@ double js_ee_get_max_listeners(JSEventEmitter *ee);
 JSPromise *js_ee_once_promise(JSEventEmitter *ee, const char *event, int64_t val_size);
 bool js_ee_emit(JSEventEmitter *ee, const char *event, const void *payload, int64_t payload_size, JSEventInvokeFn invoke);
 
+// util.c
+char *js_util_strip_vt(const char *str);
+char *js_util_style_text(const char *style, const char *text);
+char *js_util_format_args(const char *fmt, const JSArray *args);
+const char *js_util_sys_err_name(int32_t code);
+char *js_util_sys_err_message(int32_t code);
+JSMap *js_util_parse_env(const char *content);
+typedef struct {
+    const char *type;
+    const char *subtype;
+    const char *essence;
+} JSMimeType;
+JSMimeType *js_util_mime_parse(const char *input);
+const char *js_util_mime_type(const JSMimeType *mt);
+const char *js_util_mime_subtype(const JSMimeType *mt);
+const char *js_util_mime_essence(const JSMimeType *mt);
+
 #endif

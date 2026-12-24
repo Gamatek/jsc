@@ -10,6 +10,7 @@ import { NODE_OS_EXPORTS } from "./analyzer/builtins/node-os.js";
 import { NODE_URL_EXPORTS } from "./analyzer/builtins/node-url.js";
 import { NODE_BUFFER_EXPORTS } from "./analyzer/builtins/node-buffer.js";
 import { NODE_EVENTS_EXPORTS } from "./analyzer/builtins/node-events.js";
+import { NODE_UTIL_EXPORTS } from "./analyzer/builtins/node-util.js";
 
 const NODE_BUILTINS = new Set(builtinModules);
 function makeVirtualBuiltin(absPath, defaultIdent, exportPrefix, exportNames) {
@@ -39,6 +40,7 @@ const SUPPORTED_NODE_BUILTINS = new Map([
     ["url", () => makeVirtualBuiltin("node:url", "__node_url", "__node_url__", NODE_URL_EXPORTS)],
     ["buffer", () => makeVirtualBuiltin("node:buffer", "__node_buffer", "__node_buffer__", NODE_BUFFER_EXPORTS)],
     ["events", () => makeVirtualBuiltin("node:events", "__node_events", "__node_events__", NODE_EVENTS_EXPORTS)],
+    ["util", () => makeVirtualBuiltin("node:util", "__node_util", "__node_util__", NODE_UTIL_EXPORTS)],
 ]);
 const MODULE_EXTENSIONS = [".js", ".mjs", ".cjs"];
 

@@ -23,6 +23,11 @@ import {
     emitBuiltinUspNew,
 } from "../calls/builtins-node-url.js";
 import { emitBuiltinBlobNew } from "../calls/builtins-node-buffer.js";
+import {
+    emitBuiltinMimeTypeNew,
+    emitBuiltinTextDecoderNew,
+    emitBuiltinTextEncoderNew,
+} from "../calls/builtins-node-util.js";
 
 const UNHANDLED = Symbol("unhandled");
 
@@ -1212,6 +1217,15 @@ export function emitLiteralOrMemberExpr(ctx, expr) {
                 const tmp = freshTemp("ee");
                 emit(`${tmp} = call ptr @js_ee_new()`);
                 return tmp;
+            }
+            if (expr.isBuiltinTextEncoderNew) {
+                return emitBuiltinTextEncoderNew({ emit, freshTemp, internString, emitInlineAlloc }, expr);
+            }
+            if (expr.isBuiltinTextDecoderNew) {
+                return emitBuiltinTextDecoderNew({ emit, freshTemp, internString, emitInlineAlloc, emitExpression }, expr);
+            }
+            if (expr.isBuiltinMimeTypeNew) {
+                return emitBuiltinMimeTypeNew({ emit, freshTemp, emitInlineAlloc, emitExpression }, expr);
             }
             if (expr.isBuiltinBlobNew) {
                 return emitBuiltinBlobNew({ emit, freshTemp, internString, emitExpression }, expr, false);
